@@ -219,7 +219,9 @@ export const api = {
    */
   applyProposal: (tool: string, target: string) =>
     post<{ message: string; ok: boolean }>("/api/proposals", { target, tool }),
-  approveConfirmation: (id: number) => post<{ message: string; ok: boolean }>(`/api/confirmations/${id}/approve`),
+  /** `answer`: a batch card's rows, kept and taken off (A3). Without it the call runs as queued. */
+  approveConfirmation: (id: number, answer?: { drop: string[]; keep: string[] }) =>
+    post<{ message: string; ok: boolean }>(`/api/confirmations/${id}/approve`, answer),
   /** Approve one queued post, naming the content hash that was on screen; a changed post is refused (409). */
   approveInstagram: (id: string, hash: string) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/approve`, { hash }),
   archiveConversation: (id: number) =>

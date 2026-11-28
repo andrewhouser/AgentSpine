@@ -18,6 +18,7 @@ import * as store from "./memory/store.ts";
 import { confirmationPush, notify } from "./notify.ts";
 import type { NotifyResult } from "./notify.ts";
 import type { Tier } from "./tiers.ts";
+import type { Tool } from "./types.ts";
 
 export const PREFERENCE_KIND = "preference";
 
@@ -56,15 +57,65 @@ export interface DecideOpts {
    * a one-shot terminal command should not start an agent run in its own short-lived process.
    */
   resume?: boolean;
+  /**
+   * A batch card's answer (A3): the rows kept and the rows taken off. Absent on an ordinary approval, which
+   * runs the call as queued. Present, it must account for every row the call holds (see `narrowBatch`).
+   */
+  keep?: unknown;
+  drop?: unknown;
 }
 
+/**
+ * The call a batch card approved (A3, 2026-11-28), or why it cannot be run.
+ *
+ * The card shows every item of the tool's batch argument, and the answer must name each one as kept or
+ * taken off: nothing missing, nothing extra, nothing in both. So a card cannot hide a row (a row it never
+ * showed is missing from the answer), and a row added after the card was read voids the answer the same
+ * way. Today nothing rewrites a queued call's arguments, so that second case cannot arise; the rule is
+ * here so it never depends on that staying true. The approval only narrows: the call runs on the kept
+ * items in their queued order, and with everything kept it is the call as queued.
+ */
+export const narrowBatch = (
+  tool: Pick<Tool, "batch">,
+  args: unknown,
+  keep: unknown,
+  drop: unknown,
+): { args: unknown; dropped: string[]; kept: number; of: number } | { error: string } => {
+  if (keep === undefined && drop === undefined) return { args, dropped: [], kept: -1, of: -1 };
+  const arg = tool.batch?.arg;
+  const items = arg ? (args as Record<string, unknown> | null)?.[arg] : undefined;
+  if (!arg || !Array.isArray(items)) return { error: "this request has no rows to take off" };
+  const strings = (v: unknown): null | string[] => (Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null);
+  const kept = strings(keep ?? []);
+  const dropped = strings(drop ?? []);
+  if (!kept || !dropped) return { error: "the rows kept and taken off must be lists of the card's rows" };
+  if (!kept.length) return { error: "nothing is left on the card: reject it instead" };
+  const all = new Set(items.map(String));
+  const keepSet = new Set(kept);
+  const dropSet = new Set(dropped);
+  const answered = new Set([...kept, ...dropped]);
+  const matches =
+    keepSet.size === kept.length &&
+    dropSet.size === dropped.length &&
+    ![...keepSet].some((x) => dropSet.has(x)) &&
+    answered.size === all.size &&
+    [...answered].every((x) => all.has(x));
+  if (!matches) return { error: "the card no longer matches this request, so nothing ran. Open it again and answer what it shows now." };
+  return {
+    args: { ...(args as Record<string, unknown>), [arg]: items.filter((x) => keepSet.has(String(x))) },
+    dropped: items.map(String).filter((x) => dropSet.has(x)),
+    kept: keepSet.size,
+    of: all.size,
+  };
+};
+
 export const approveConfirmation = async (id: number, opts: DecideOpts = {}): Promise<ConfirmOutcome> => {
-  const outcome = await approveOnly(id);
+  const outcome = await approveOnly(id, opts);
   if (opts.resume !== false) await resumeConversation(store.getConfirmation(id)?.conversation_id, opts);
   return outcome;
 };
 
-const approveOnly = async (id: number): Promise<ConfirmOutcome> => {
+const approveOnly = async (id: number, opts: DecideOpts = {}): Promise<ConfirmOutcome> => {
   const row = store.getConfirmation(id);
   if (!row) return { ok: false, message: `No confirmation #${id}.` };
   if (row.state !== "pending") return { ok: false, message: `#${id} is already '${row.state}'.` };
@@ -90,7 +141,14 @@ const approveOnly = async (id: number): Promise<ConfirmOutcome> => {
   const tool = registry[row.tool];
   if (!tool) return { ok: false, message: `Tool '${row.tool}' no longer exists.` };
 
-  const args = JSON.parse(row.args);
+  // A batch card's answer narrows the call before any check, so the checks below see what will run. A
+  // mismatch leaves the row pending: the person answers the card as it is now, nothing is decided for them.
+  const narrowed = narrowBatch(tool, JSON.parse(row.args), opts.keep, opts.drop);
+  if ("error" in narrowed) return { ok: false, message: `#${id}: ${narrowed.error}` };
+  const args = narrowed.args as any;
+  const leftOut = narrowed.dropped.length
+    ? `Approved ${narrowed.kept} of ${narrowed.of}; taken off the card: ${narrowed.dropped.join(", ")}.\n`
+    : "";
   const policy = loadPolicy();
 
   // Re-check the allowlist at approval time — policy may have changed since it was queued.
@@ -127,8 +185,8 @@ const approveOnly = async (id: number): Promise<ConfirmOutcome> => {
     // The run that queued it rides along under its own name, so a tool can judge the context it was proposed in (the
     // draft tool's work-material rule, CP2). Not as `runId`: that would change what other tools record on approval.
     const output = await enqueue(() => tool.run(args, { policy, queuedByRunId: row.run_id ?? null }));
-    store.setConfirmation(id, "done", output);
-    return { ok: true, message: `#${id} executed: ${output}` };
+    store.setConfirmation(id, "done", leftOut + output);
+    return { ok: true, message: `#${id} executed: ${leftOut}${output}` };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     store.setConfirmation(id, "error", msg);

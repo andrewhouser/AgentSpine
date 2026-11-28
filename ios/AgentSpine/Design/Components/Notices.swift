@@ -571,6 +571,48 @@ struct AskBar: View {
     }
 }
 
+/// One card for many (A3), shared by the iPhone's `ApprovalCard` and the Mac's `MacApprovalCard`: every row
+/// the call holds, each with a way to take it off or put it back. Every row stays listed, taken off or not,
+/// because the answer must name each one (src/confirmations.ts, `narrowBatch`). A label is the sender's
+/// text, shown as text; the key is shown when there is none.
+struct BatchRowsView: View {
+    let rows: [DecisionCard.BatchRow]
+    @Binding var dropped: Set<String>
+
+    var body: some View {
+        let kept = rows.filter { !dropped.contains($0.key) }.count
+        VStack(alignment: .leading, spacing: Spine.Space.xs + 2) {
+            VStack(spacing: 0) {
+                ForEach(rows) { r in
+                    let off = dropped.contains(r.key)
+                    HStack(spacing: Spine.Space.sm) {
+                        Text(r.label ?? r.key)
+                            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                            .foregroundStyle(off ? Spine.Palette.textFaint : Spine.Palette.text)
+                            .strikethrough(off)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(off ? "Put back" : "Take off") {
+                            if off { dropped.remove(r.key) } else { dropped.insert(r.key) }
+                        }
+                        .buttonStyle(.borderless)
+                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                        .tint(Spine.Palette.textDim)
+                        .accessibilityLabel(off ? "Put back: \(r.label ?? r.key)" : "Take off: \(r.label ?? r.key)")
+                    }
+                    .padding(.horizontal, Spine.Space.sm + 2)
+                    .padding(.vertical, Spine.Space.xs + 2)
+                    if r.key != rows.last?.key { Divider() }
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: Spine.Radius.sm + 2).strokeBorder(Spine.Palette.border))
+            Text(DecisionWords.batchLine(kept: kept, of: rows.count))
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(kept == 0 ? Spine.Palette.warn : Spine.Palette.textDim)
+        }
+    }
+}
+
 /// The four facts of a decision card (PLAN-open-work section 15, R2), shared by the iPhone's
 /// `ApprovalCard` and the Mac's `MacApprovalCard`. The sentences are the server's.
 struct DecisionFactsView: View {

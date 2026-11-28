@@ -230,6 +230,25 @@ export const searchMessages = async (
   return Object.assign(out, { more: unreviewed.length - ids.length, skipped: listed.length - unreviewed.length });
 };
 
+/**
+ * From and Subject for each message, read-only, for a batch card's rows (A3). A message that cannot be read is
+ * left out rather than failing the rest. Never the body or snippet: a card needs only enough to recognise it.
+ */
+export const mailHeadersOf = async (ids: string[]): Promise<Record<string, { from: string; subject: string }>> => {
+  const out: Record<string, { from: string; subject: string }> = {};
+  for (const id of ids) {
+    if (!/^[0-9a-zA-Z_-]+$/.test(id)) continue;
+    try {
+      const msg = await apiGet(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
+      const h = Object.fromEntries((msg.payload?.headers ?? []).map((x: any) => [String(x.name).toLowerCase(), String(x.value)]));
+      out[id] = { from: h.from ?? "", subject: h.subject ?? "" };
+    } catch {
+      /* this row shows its id instead */
+    }
+  }
+  return out;
+};
+
 export interface UnsubscribeInfo {
   /** https links from the List-Unsubscribe header. Kept inside code: a link is the sender's text, so the model never sees or passes one. */
   https: string[];

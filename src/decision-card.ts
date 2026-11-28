@@ -54,6 +54,12 @@ export interface DecisionCard {
   /** Offered only under the rule above; the client posts it to /api/proposals, which a person's click calls. */
   alwaysAllow: null | { approvals: number; target: string; tool: string };
   args: string;
+  /**
+   * A batch card's rows (A3): every item of the tool's batch argument, from the call's own args, in order,
+   * with its label when the lookup at queue time found one. Null for a call that is not a batch of two or
+   * more. The approve route must get each row back as kept or taken off.
+   */
+  batch: null | { rows: { key: string; label: null | string }[] };
   conversationId: null | number;
   expiresAt: null | string;
   facts: DecisionFacts;
@@ -233,6 +239,26 @@ export const factsFor = (row: store.ConfirmationRow): { facts: DecisionFacts; pi
 };
 
 /** The card for one confirmation, or null when there is no such row. */
+/** A batch card's rows, from the call's args (never the stored labels, which only name them). */
+export const batchRows = (row: Pick<store.ConfirmationRow, "args" | "rows" | "tool">): DecisionCard["batch"] => {
+  const arg = registry[row.tool]?.batch?.arg;
+  if (!arg) return null;
+  let items: unknown;
+  let labels: Record<string, unknown> = {};
+  try {
+    items = (JSON.parse(row.args) as Record<string, unknown> | null)?.[arg];
+  } catch {
+    return null;
+  }
+  try {
+    labels = row.rows ? (JSON.parse(row.rows) as Record<string, unknown>) : {};
+  } catch {
+    /* labels are best effort */
+  }
+  if (!Array.isArray(items) || items.length < 2) return null;
+  return { rows: items.map(String).map((key) => ({ key, label: typeof labels[key] === "string" ? (labels[key] as string) : null })) };
+};
+
 export const decisionCard = (id: number): DecisionCard | null => {
   const row = store.getConfirmation(id);
   if (!row) return null;
@@ -256,6 +282,7 @@ export const decisionCard = (id: number): DecisionCard | null => {
   return {
     alwaysAllow,
     args: row.args,
+    batch: batchRows(row),
     conversationId: row.conversation_id ?? null,
     expiresAt,
     facts,

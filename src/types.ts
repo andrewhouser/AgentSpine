@@ -425,6 +425,15 @@ export interface Tool {
    */
   confirmWhenUnattended?: boolean | ((args: any, run?: RunContext) => boolean);
   /**
+   * One card for many (A3, 2026-11-28): `arg` names the array argument whose items are independent of
+   * each other, so the person may take some off the card before approving. Taking items off only
+   * narrows the call: the approval runs the rows the card showed and kept, never one it did not show
+   * (src/confirmations.ts, `narrowBatch`). `describe` labels each item for the card, from read-only
+   * lookups at queue time; the labels are outside text for a person's eyes and never reach a prompt.
+   * It may fail or be slow, and the card then shows the items as they are.
+   */
+  batch?: { arg: string; describe?: (items: string[]) => Promise<Record<string, string>> };
+  /**
    * What this tool returns must never reach the cloud tier: meeting transcripts and
    * summaries, study material drawn from a project's documents. `true` is every call; a
    * function decides per call from the arguments and the project the run is inside.

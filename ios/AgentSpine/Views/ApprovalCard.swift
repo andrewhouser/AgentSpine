@@ -25,6 +25,8 @@ struct ApprovalCard: View {
     @State private var showArgs = false
     /// The four facts (section 15, R2), loaded beside the card. Approve waits for them.
     @State private var card: DecisionCard?
+    /// A batch card's rows taken off (A3). Approve sends every row back, kept or not.
+    @State private var dropped: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -55,6 +57,8 @@ struct ApprovalCard: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if let rows = card?.batch?.rows { BatchRowsView(rows: rows, dropped: $dropped) }
+
             DisclosureGroup("Details", isExpanded: $showArgs) {
                 Text(PrettyJSON.format(confirmation.args))
                     .font(SpineFont.mono(Spine.TypeSize.caption - 1, relativeTo: .caption2))
@@ -81,7 +85,7 @@ struct ApprovalCard: View {
                     .buttonStyle(.bordered)
                     .tint(Spine.Palette.danger)
 
-                    HoldToApprove(busy: busy || card == nil) {
+                    HoldToApprove(busy: busy || card == nil || nothingKept) {
                         Task { await decide(approve: true) }
                     }
                 }
@@ -106,13 +110,20 @@ struct ApprovalCard: View {
         }
     }
 
+    /// Every row of a batch card taken off: that is a rejection, so Approve is not live.
+    private var nothingKept: Bool {
+        guard let rows = card?.batch?.rows else { return false }
+        return rows.allSatisfy { dropped.contains($0.key) }
+    }
+
     private func decide(approve: Bool, reason: String = "") async {
         // The reject sheet can still be open when a reload swaps this card to a saved copy.
         guard answerable else { return }
         busy = true
         defer { busy = false }
         do {
-            try await state.answer(confirmation, approve: approve, reason: reason)
+            let batch = approve ? card?.batch.map { DecisionWords.batchAnswer($0.rows, dropped: dropped) } : nil
+            try await state.answer(confirmation, approve: approve, reason: reason, batch: batch)
             error = nil
             await onDecided()
         } catch {

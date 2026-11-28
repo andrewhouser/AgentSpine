@@ -4,8 +4,9 @@ import type { DecisionCard } from "../../lib/decision.ts";
 
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
-import { actionText, alwaysAllowLine } from "../../lib/decision.ts";
+import { actionText, alwaysAllowLine, batchAnswer } from "../../lib/decision.ts";
 import { HoldToApprove } from "../ApprovalCard/ApprovalCard.tsx";
+import { BatchRows } from "../BatchRows/BatchRows.tsx";
 import styles from "./DecisionPanel.module.css";
 
 const NONE: DecisionCard | null = null;
@@ -23,6 +24,8 @@ export const DecisionPanel = ({ confirmationId, onResolved }: { confirmationId: 
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [allowNote, setAllowNote] = useState("");
+  // A batch card's rows taken off (A3). Approve sends every row back, kept or not.
+  const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
 
   const act = async (fn: () => Promise<{ message: string }>): Promise<void> => {
     setBusy(true);
@@ -49,6 +52,7 @@ export const DecisionPanel = ({ confirmationId, onResolved }: { confirmationId: 
   const text = actionText(card.args, card.summary);
   const title = card.summary.split("\n")[0].replace(/^Draft an email to [^:]+:\s*/i, "") || card.tool;
   const f = card.facts;
+  const batchRows = card.batch?.rows ?? null;
   const rows: [string, string, string][] = [
     ["Leaves this device", f.short?.leaves ?? f.leavesLine, f.leavesLine],
     ["Prepared with", f.short?.where ?? f.whereLine, f.whereLine],
@@ -64,6 +68,20 @@ export const DecisionPanel = ({ confirmationId, onResolved }: { confirmationId: 
       <span className={styles.waiting}>
         <span className={styles.dot} /> Waiting for you
       </span>
+
+      {batchRows && (
+        <BatchRows
+          dropped={dropped}
+          onToggle={(key) =>
+            setDropped((d) => {
+              const next = new Set(d);
+              if (!next.delete(key)) next.add(key);
+              return next;
+            })
+          }
+          rows={batchRows}
+        />
+      )}
 
       <dl className={styles.facts}>
         {rows.map(([label, value, sentence]) => (
@@ -104,7 +122,10 @@ export const DecisionPanel = ({ confirmationId, onResolved }: { confirmationId: 
         </div>
       ) : (
         <div className={styles.actions}>
-          <HoldToApprove busy={busy} onApprove={() => void act(() => api.approveConfirmation(confirmationId))} />
+          <HoldToApprove
+            busy={busy || (!!batchRows && batchRows.every((r) => dropped.has(r.key)))}
+            onApprove={() => void act(() => api.approveConfirmation(confirmationId, batchRows ? batchAnswer(batchRows, dropped) : undefined))}
+          />
           <button className={styles.secondary} disabled={busy} onClick={() => setAsking(true)} type="button">
             Request changes
           </button>

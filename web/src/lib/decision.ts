@@ -18,9 +18,17 @@ export interface DecisionFacts {
   whyLine: string;
 }
 
+/** A batch card's rows (A3): every item of the call, from its own args, with a label when one was found. */
+export interface DecisionBatchRow {
+  key: string;
+  label: null | string;
+}
+
 export interface DecisionCard {
   alwaysAllow: { approvals: number; target: string; tool: string } | null;
   args: string;
+  /** Null for a call that is not a batch; absent from an older server. */
+  batch?: { rows: DecisionBatchRow[] } | null;
   conversationId: null | number;
   expiresAt: null | string;
   facts: DecisionFacts;
@@ -33,6 +41,25 @@ export interface DecisionCard {
   tool: string;
   ts: string;
 }
+
+/**
+ * A batch card's answer (A3): every row, as kept or taken off. The server refuses an answer that leaves a
+ * row out, so this always sends the whole list it was shown.
+ */
+export const batchAnswer = (rows: DecisionBatchRow[], dropped: ReadonlySet<string>): { drop: string[]; keep: string[] } => ({
+  drop: rows.filter((r) => dropped.has(r.key)).map((r) => r.key),
+  keep: rows.filter((r) => !dropped.has(r.key)).map((r) => r.key),
+});
+
+/** The line under a batch card's rows: how many the approval will change. */
+export const batchLine = (kept: number, of: number): string =>
+  kept === 0
+    ? "Nothing is left on the card. Put one back, or reject it."
+    : kept === of
+      ? `All ${of} are on the card. Take off any you want left as they are.`
+      : of - kept === 1
+        ? `${kept} of ${of} will be changed. The other one stays as it is.`
+        : `${kept} of ${of} will be changed. The other ${of - kept} stay as they are.`;
 
 /** How long Approve must be held. Long enough not to happen by accident, short enough not to annoy. */
 export const HOLD_MS = 800;

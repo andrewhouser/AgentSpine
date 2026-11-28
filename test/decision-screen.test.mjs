@@ -43,7 +43,23 @@ const offers = [
   { approvals: 12, target: "drafts", tool: "draft" },
   { approvals: 3, target: "", tool: "notify" },
 ];
-const webLines = [...positions.map(words.positionLine), ...offers.map(words.alwaysAllowLine), String(words.HOLD_MS / 1000)];
+// A batch card (A3): the line under its rows, and the answer it sends.
+const batchCounts = [[4, 4], [2, 4], [0, 4], [1, 2], [3, 4]];
+const batchRows = [{ key: "m1", label: "Sam — Lease" }, { key: "m2", label: null }, { key: "m3", label: "Shop — Sale" }];
+const batchDrops = [[], ["m2"], ["m1", "m3"]];
+const answerLine = (a) => `${a.keep.join(",")}|${a.drop.join(",")}`;
+const webLines = [
+  ...positions.map(words.positionLine),
+  ...offers.map(words.alwaysAllowLine),
+  String(words.HOLD_MS / 1000),
+  ...batchCounts.map(([k, of]) => words.batchLine(k, of)),
+  ...batchDrops.map((d) => answerLine(words.batchAnswer(batchRows, new Set(d)))),
+];
+check("a batch card with every row kept", words.batchLine(4, 4), "All 4 are on the card. Take off any you want left as they are.");
+check("a batch card with rows taken off", words.batchLine(2, 4), "2 of 4 will be changed. The other 2 stay as they are.");
+check("one taken off reads as one", words.batchLine(3, 4), "3 of 4 will be changed. The other one stays as it is.");
+check("a batch card with nothing left", words.batchLine(0, 4), "Nothing is left on the card. Put one back, or reject it.");
+check("the answer names every row, in the card's order", words.batchAnswer(batchRows, new Set(["m3", "m1"])), { drop: ["m1", "m3"], keep: ["m2"] });
 
 console.log("\nTHE WEB'S WORDS");
 check("one card alone says nothing", words.positionLine(positions[0]), "");
@@ -92,6 +108,12 @@ for p in positions { print(DecisionWords.positionLine(DecisionCard.Position(inde
 let offers: [(Int, String, String)] = [${offers.map((o) => `(${o.approvals}, ${s(o.target)}, ${s(o.tool)})`).join(", ")}]
 for o in offers { print(DecisionWords.alwaysAllowLine(DecisionCard.AlwaysAllow(approvals: o.0, target: o.1, tool: o.2))) }
 print(String(format: "%g", DecisionWords.holdSeconds))
+for c in [${batchCounts.map(([k, of]) => `(${k}, ${of})`).join(", ")}] { print(DecisionWords.batchLine(kept: c.0, of: c.1)) }
+let batchRows = [${batchRows.map((r) => `DecisionCard.BatchRow(key: ${s(r.key)}, label: ${r.label === null ? "nil" : s(r.label)})`).join(", ")}]
+for d in [${batchDrops.map((d) => `[${d.map(s).join(", ")}] as Set<String>`).join(", ")}] {
+  let a = DecisionWords.batchAnswer(batchRows, dropped: d)
+  print("\\(a.keep.joined(separator: ","))|\\(a.drop.joined(separator: ","))")
+}
 print("--")
 do {
   let card = try JSONDecoder().decode(DecisionCard.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))

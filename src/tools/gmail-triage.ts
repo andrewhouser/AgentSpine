@@ -18,7 +18,7 @@
  * "Have I emailed this person" is a fact, and is checked here.
  */
 import { tagUntrusted } from "../audit.ts";
-import { GoogleAuthError, searchMessages } from "../google/client.ts";
+import { GoogleAuthError, mailHeadersOf, searchMessages } from "../google/client.ts";
 import * as write from "../google/write.ts";
 import type { ClassifiedAction, GoogleWritePolicy, Policy, PolicyDecision, Tool, ToolContext } from "../types.ts";
 
@@ -75,6 +75,23 @@ export const realDeps: TriageDeps = {
   removeLabels: write.removeLabels,
   spam: write.spamMessage,
   trash: write.trashMessage,
+};
+
+/** "Sender — subject" for a batch card's row (A3): the display name when there is one, else the address. */
+export const rowLabel = (h: { from: string; subject: string }): string => {
+  const name = h.from.replace(/<[^>]*>/g, "").replace(/"/g, "").trim();
+  const who = name || addressOf(h.from);
+  const subject = h.subject.replace(/\s+/g, " ").trim() || "no subject";
+  return who ? `${who} — ${subject}` : subject;
+};
+
+/** Labels for the card's rows, read with the read-only token. Injected in tests. */
+export const describeMessages = async (
+  ids: string[],
+  headers: (ids: string[]) => Promise<Record<string, { from: string; subject: string }>> = mailHeadersOf,
+): Promise<Record<string, string>> => {
+  const found = await headers(ids);
+  return Object.fromEntries(Object.entries(found).map(([id, h]) => [id, rowLabel(h)]));
 };
 
 /** Changes made so far in each run, for the per-run cap. A run id is never reused. */
@@ -154,6 +171,8 @@ export const gmailTriage: Tool = {
     "Up to 25 ids per call. It refuses mail you have emailed, starred mail, and anything outside the inbox, " +
     "and says why on each line, so read the result. It cannot send, reply, forward or delete permanently.",
   argsSchema: '{ "action": "archive"|"label"|"unlabel"|"trash"|"spam", "ids": string[], "label"?: string }',
+  // Each message is changed on its own, so a card may take some off before approving (A3).
+  batch: { arg: "ids", describe: (ids) => describeMessages(ids) },
   classify: (a: Args): ClassifiedAction => {
     const action = String(a?.action ?? "");
     const n = Array.isArray(a?.ids) ? a.ids.length : 0;

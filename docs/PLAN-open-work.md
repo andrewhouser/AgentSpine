@@ -2322,11 +2322,28 @@ and the weekly review lists what now runs unasked, with Undo. Code owns N and th
 qualify. Never offered for an irreversible or outward call, an `alwaysConfirm` call, or a run that read outside
 content. [Fable] for the rule and its tests; [Opus] for the screens.
 
-### A3. One card for many (Code; all three clients)
+### A3. One card for many (Code; all three clients; built 2026-11-28, narrowed)
 
-Fourteen archives from one run are one card that lists all fourteen, with each row removable, not fourteen cards.
-The approval is still of the exact rows shown. Reversible tier only. [Fable]: the card must not be able to hide a
-row, and a row added after the card was read voids it.
+As first written ("fourteen archives are fourteen cards; reversible tier only") it described nothing that
+happens: archive and label are reversible and run unasked under `autoExecute.reversible`, and `gmail_triage`
+already takes up to 25 ids in one call, so one card. Decided 2026-11-28 to build the part that exists instead:
+**take rows off a batch card before approving.** Grouping separate cards from one run is not built; it would let
+one tap approve several irreversible calls, which is a decision of its own, and A1's history should show first
+whether runs leave several cards.
+
+**Built.** A tool declares `batch: { arg, describe? }` (`src/types.ts`); `gmail_triage` declares its `ids`, with
+"sender — subject" labels read with the read-only token when the card is queued (`mailHeadersOf`,
+`batchLabels`, 5 s and best effort; stored in `confirmations.rows`, display only, never in a prompt). The card's
+rows are the call's own args, in order (`decision-card.ts` `batchRows`), never the labels. Approve sends every
+row back as kept or taken off, and `narrowBatch` (`src/confirmations.ts`) refuses an answer that leaves a row
+out, names one the call does not hold, or keeps none, leaving the card pending: so a card cannot hide a row, and
+a row added after it was read voids the answer (nothing rewrites queued args today; the rule does not rely on
+that). The call runs on the kept rows in queued order, and the record says what was taken off. Web
+(`BatchRows`, in the inline card and the Today panel), iPhone and Mac (`BatchRowsView`, shared) show it; the
+Swift `approve` now throws on the server's `ok: false`, which it used to ignore. Suites: `test/batch-card.test.mjs`,
+`test/decision-screen.test.mjs` (web and Swift say the same). Seen on web against a seeded throwaway server: the
+rows, a row taken off and put back, Approve off with none left, and both mismatched answers refused. Not seen on
+iPhone or Mac, and not run against real Gmail.
 
 ### A4. A narrow send (Decision first; reopens SPEC section 5)
 
@@ -2364,7 +2381,7 @@ and Today names it; a helper's question files under its job; a chat turn's names
 
 ### Sequence and decisions
 
-Order: A1, then A3 (plain code, no rule changes; A6 is built), then A2 once a few weeks of approvals exist. A4 and A5
+Order: A1 (A3 and A6 are built), then A2 once a few weeks of approvals exist. A4 and A5
 wait on you.
 
 Yours to decide:

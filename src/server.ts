@@ -880,7 +880,8 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         return sendJson(
           res,
           200,
-          await approveConfirmation(Number(seg[2]), { notifyOnFinish: authedByApproval || !!b?.notify }),
+          // { keep, drop }: a batch card's answer (A3), checked against the call in narrowBatch.
+          await approveConfirmation(Number(seg[2]), { drop: b?.drop, keep: b?.keep, notifyOnFinish: authedByApproval || !!b?.notify }),
         );
       }
       if (m === "POST" && seg.length === 4 && seg[3] === "reject") {

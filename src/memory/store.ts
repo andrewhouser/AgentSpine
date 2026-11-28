@@ -257,6 +257,9 @@ addColumn("confirmations", "reported", "INTEGER");
 // scheduled job stopped to ask instead of only what it asked. Null on rows from before, and on rows
 // queued outside the broker (a retro proposal, a Heads-up outcome).
 addColumn("confirmations", "reason", "TEXT");
+// A batch card's labels (A3): item to "sender — subject", looked up when it was queued. Display only: it is
+// outside text, never read into a prompt, and never decides which rows run (the call's own args do).
+addColumn("confirmations", "rows", "TEXT");
 // The newest finished run the user has seen in this thread — the unread dot is any finished
 // run after it. Kept on the server, not per client, so reading a reply on the phone clears
 // the dot on the dashboard too.
@@ -1531,14 +1534,20 @@ export const memoriesSince = (sinceIso: string): any[] =>
  * the dashboard token never has to. Cleared the moment the confirmation leaves 'pending'
  * (see setConfirmation), which makes it single-use for free.
  */
-export const queueConfirmation = (call: ToolCall, summary: string, runId: number | null = null, reason: null | string = null): number => {
+export const queueConfirmation = (
+  call: ToolCall,
+  summary: string,
+  runId: number | null = null,
+  reason: null | string = null,
+  rows: null | Record<string, string> = null,
+): number => {
   const token = randomBytes(24).toString("base64url");
   const conversationId = conversationForRun(runId) ?? inboxConversation();
   const r = db
     .prepare(
-      "INSERT INTO confirmations (ts, run_id, tool, args, summary, token, conversation_id, reason) VALUES (?,?,?,?,?,?,?,?)",
+      "INSERT INTO confirmations (ts, run_id, tool, args, summary, token, conversation_id, reason, rows) VALUES (?,?,?,?,?,?,?,?,?)",
     )
-    .run(now(), runId, call.tool, JSON.stringify(call.args ?? null), summary, token, conversationId, reason);
+    .run(now(), runId, call.tool, JSON.stringify(call.args ?? null), summary, token, conversationId, reason, rows ? JSON.stringify(rows) : null);
   // The thread with a question in it rises to the top of the list, where the dot is.
   touchConversation(conversationId);
   return Number(r.lastInsertRowid);
@@ -1664,6 +1673,8 @@ export interface ConfirmationRow {
   conversation_id?: null | number;
   /** Why the broker queued it (A6). Null on older rows and on rows queued outside the broker. */
   reason?: null | string;
+  /** A batch card's labels as JSON, item to label (A3). Null when the tool has none or the lookup failed. */
+  rows?: null | string;
   /** Present only on rows read internally; never returned by listConfirmations. */
   token?: string | null;
   /** Watchdog escalation rung already climbed. Internal; null/absent means none. */
@@ -1673,7 +1684,7 @@ export interface ConfirmationRow {
 }
 
 /** Columns safe to hand to a UI or CLI — deliberately excludes `token`. */
-const CONFIRMATION_COLS = "id, ts, run_id, tool, args, summary, state, result, resolved, conversation_id, reason";
+const CONFIRMATION_COLS = "id, ts, run_id, tool, args, summary, state, result, resolved, conversation_id, reason, rows";
 
 export const listConfirmations = (state?: string): ConfirmationRow[] =>
   state

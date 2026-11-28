@@ -2756,8 +2756,21 @@ struct DecisionCard: Codable, Hashable {
         let of: Int
     }
 
+    /// One row of a batch card (A3): an item of the call, from its own args, with a label when one was found.
+    struct BatchRow: Codable, Hashable, Identifiable {
+        let key: String
+        let label: String?
+        var id: String { key }
+    }
+
+    struct Batch: Codable, Hashable {
+        let rows: [BatchRow]
+    }
+
     let alwaysAllow: AlwaysAllow?
     let args: String
+    /// Nil for a call that is not a batch, and from an older server.
+    let batch: Batch?
     let conversationId: Int?
     let expiresAt: String?
     let facts: Facts
@@ -2782,6 +2795,19 @@ enum DecisionWords {
 
     static func alwaysAllowLine(_ a: DecisionCard.AlwaysAllow) -> String {
         "You have approved this \(a.approvals) times and never said no. Always allow \(a.tool)\(a.target.isEmpty ? "" : " on \(a.target)")?"
+    }
+
+    /// A batch card's answer (A3): every row, as kept or taken off. The web's `batchAnswer`.
+    static func batchAnswer(_ rows: [DecisionCard.BatchRow], dropped: Set<String>) -> (keep: [String], drop: [String]) {
+        (rows.filter { !dropped.contains($0.key) }.map(\.key), rows.filter { dropped.contains($0.key) }.map(\.key))
+    }
+
+    /// The line under a batch card's rows. The web's `batchLine`.
+    static func batchLine(kept: Int, of: Int) -> String {
+        if kept == 0 { return "Nothing is left on the card. Put one back, or reject it." }
+        if kept == of { return "All \(of) are on the card. Take off any you want left as they are." }
+        if of - kept == 1 { return "\(kept) of \(of) will be changed. The other one stays as it is." }
+        return "\(kept) of \(of) will be changed. The other \(of - kept) stay as they are."
     }
 }
 

@@ -15,6 +15,9 @@ enum APIError: LocalizedError {
     case server(Int, String)
     case unauthorized
     case decoding(String)
+    /// The server answered but did not do it (`{ ok: false, message }`): expired, denied, or a batch card
+    /// that no longer matches (A3). Its sentence is shown as it is.
+    case refused(String)
 
     var errorDescription: String? {
         switch self {
@@ -37,6 +40,8 @@ enum APIError: LocalizedError {
             // instead of showing a Swift type name to someone on a train.
             return "I couldn't read the server's reply. This build may be older than the "
                 + "server.\n\n\(detail)"
+        case .refused(let message):
+            return message
         }
     }
 }
@@ -424,8 +429,23 @@ final class APIClient {
     ///
     /// `notify` asks for a push when the resumed turn finishes — the same promise a message
     /// sent from the phone makes, since you may lock it the moment you tap.
-    func approve(_ id: Int, notify: Bool = true) async throws {
-        try await sendRaw(jsonRequest("/api/confirmations/\(id)/approve", method: "POST", body: ["notify": notify]))
+    ///
+    /// `keep`/`drop` answer a batch card (A3): every row it showed, kept or taken off. The server says
+    /// `ok: false` when it did not run the call (expired, denied, a card that no longer matches), and
+    /// that is thrown, so a screen never shows an approval that did nothing as done.
+    func approve(_ id: Int, notify: Bool = true, keep: [String]? = nil, drop: [String]? = nil) async throws {
+        var body: [String: Any] = ["notify": notify]
+        if let keep, let drop {
+            body["keep"] = keep
+            body["drop"] = drop
+        }
+        let outcome = try await send(jsonRequest("/api/confirmations/\(id)/approve", method: "POST", body: body), as: ApproveOutcome.self)
+        if !outcome.ok { throw APIError.refused(outcome.message) }
+    }
+
+    private struct ApproveOutcome: Decodable {
+        let ok: Bool
+        let message: String
     }
 
     func reject(_ id: Int, reason: String = "", notify: Bool = true) async throws {

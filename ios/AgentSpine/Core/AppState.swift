@@ -149,9 +149,10 @@ final class AppState {
     /// Approve or reject, from the thread that asked. The server picks the conversation back
     /// up with the result (see resumeConversation in src/confirmations.ts); the caller reloads
     /// its thread to stream that turn.
-    func answer(_ confirmation: Confirmation, approve: Bool, reason: String = "") async throws {
+    /// `batch` is a batch card's answer (A3): every row it showed, kept or taken off.
+    func answer(_ confirmation: Confirmation, approve: Bool, reason: String = "", batch: (keep: [String], drop: [String])? = nil) async throws {
         if approve {
-            try await api.approve(confirmation.id)
+            try await api.approve(confirmation.id, keep: batch?.keep, drop: batch?.drop)
         } else {
             try await api.reject(confirmation.id, reason: reason)
         }

@@ -28,7 +28,7 @@
  * Nothing here trusts the model's own claim about its intent; the classification
  * comes from code in the tool, and the decision comes from code here.
  */
-import type { BrokerResult, ClassifiedAction, Policy, RunContext, ToolCall } from "./types.ts";
+import type { BrokerResult, ClassifiedAction, Policy, RunContext, Tool, ToolCall } from "./types.ts";
 import { registry } from "./tools/index.ts";
 import * as store from "./memory/store.ts";
 import { publish } from "./events.ts";
@@ -52,6 +52,38 @@ export const whyQueued = (g: { pinned: boolean; reversible: boolean; unattendedA
       : g.reversible
         ? "Your policy has even reversible actions wait for you."
         : "It cannot be undone, so it waits for you.";
+
+/** How long a batch card waits for its labels before it shows the items as they are (A3). */
+export const BATCH_LABEL_TIMEOUT_MS = 5_000;
+/** The longest label a batch row keeps. It is the sender's text, so it is flattened to one line too. */
+const BATCH_LABEL_MAX = 140;
+
+/**
+ * Labels for a batch card's rows (A3), or null. Best effort: a tool without `describe`, a lookup that
+ * throws or is slow, or a call with one item gets none, and the card then shows the items themselves.
+ */
+export const batchLabels = async (tool: Tool, args: unknown, timeoutMs = BATCH_LABEL_TIMEOUT_MS): Promise<null | Record<string, string>> => {
+  const items = tool.batch ? (args as Record<string, unknown> | null)?.[tool.batch.arg] : undefined;
+  if (!tool.batch?.describe || !Array.isArray(items) || items.length < 2) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const found = await Promise.race([
+      tool.batch.describe(items.map(String)),
+      new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), timeoutMs))),
+    ]);
+    if (!found) return null;
+    const out: Record<string, string> = {};
+    for (const item of items.map(String)) {
+      const label = String(found[item] ?? "").replace(/\s+/g, " ").trim().slice(0, BATCH_LABEL_MAX);
+      if (label) out[item] = label;
+    }
+    return Object.keys(out).length ? out : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 /**
  * How a refused call's audit row begins (D2): an ordinary denial to the loop, but one that no approval could have
@@ -280,7 +312,7 @@ export const executeCall = async (
       reversible: classified.reversibility === "reversible",
       unattendedAsk: classified.reversibility === "irreversible" && !!run?.preApproved && asksWhenUnattended(),
     });
-    const cid = store.queueConfirmation(call, classified.summary, runId, reason);
+    const cid = store.queueConfirmation(call, classified.summary, runId, reason, await batchLabels(tool, call.args));
     const result = record(
       classified,
       "queued",

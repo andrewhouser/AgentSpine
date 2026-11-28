@@ -1,0 +1,65 @@
+/* One card for many (A3): the rows a batch call holds, each removable. */
+.batch {
+  margin: 8px 0 10px;
+}
+
+.rows {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+  margin: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.row {
+  align-items: center;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.label {
+  color: var(--text);
+  flex: 1;
+  font-size: 0.8125rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.off .label {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.toggle {
+  background: none;
+  border: 0;
+  color: var(--text-dim);
+  cursor: pointer;
+  flex: none;
+  font-size: 0.75rem;
+  padding: 2px 4px;
+}
+
+.toggle:hover {
+  color: var(--text);
+}
+
+.line {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  margin-top: 6px;
+}
+
+.warn {
+  color: var(--warn);
+  font-size: 0.75rem;
+  margin-top: 6px;
+}

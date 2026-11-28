@@ -4,7 +4,8 @@ import type { DecisionCard } from "../../lib/decision.ts";
 
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
-import { alwaysAllowLine, HOLD_MS, positionLine } from "../../lib/decision.ts";
+import { alwaysAllowLine, batchAnswer, HOLD_MS, positionLine } from "../../lib/decision.ts";
+import { BatchRows } from "../BatchRows/BatchRows.tsx";
 import styles from "./ApprovalCard.module.css";
 
 interface ApprovalCardProps {
@@ -80,6 +81,8 @@ export const ApprovalCard = ({ confirmationId, onResolved, summary, tool }: Appr
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
   const [allowNote, setAllowNote] = useState<null | string>(null);
+  // A batch card's rows taken off (A3). Approve sends every row back, kept or not.
+  const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
 
   const act = async (fn: () => Promise<{ message: string }>): Promise<void> => {
     setBusy(true);
@@ -97,6 +100,14 @@ export const ApprovalCard = ({ confirmationId, onResolved, summary, tool }: Appr
 
   const facts = card?.facts;
   const position = card ? positionLine(card.position) : "";
+  const batch = card?.batch?.rows ?? null;
+  const nothingKept = !!batch && batch.every((r) => dropped.has(r.key));
+  const toggle = (key: string): void =>
+    setDropped((d) => {
+      const next = new Set(d);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   return (
     <div className={styles.card}>
@@ -129,6 +140,8 @@ export const ApprovalCard = ({ confirmationId, onResolved, summary, tool }: Appr
       )}
 
       <div className={styles.summary}>{card?.summary ?? summary}</div>
+
+      {batch && <BatchRows dropped={dropped} onToggle={toggle} rows={batch} />}
 
       {facts?.leaves && facts.leaves.length > 0 && (
         <details className={styles.leaves}>
@@ -166,7 +179,10 @@ export const ApprovalCard = ({ confirmationId, onResolved, summary, tool }: Appr
         </div>
       ) : (
         <div className={styles.actions}>
-          <HoldToApprove busy={busy || !card} onApprove={() => void act(() => api.approveConfirmation(confirmationId))} />
+          <HoldToApprove
+            busy={busy || !card || nothingKept}
+            onApprove={() => void act(() => api.approveConfirmation(confirmationId, batch ? batchAnswer(batch, dropped) : undefined))}
+          />
           <button className={styles.plain} disabled={busy} onClick={() => setRejecting(true)} type="button">
             Reject
           </button>
