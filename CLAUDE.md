@@ -14,7 +14,7 @@ records live in `docs/`; finished plans are in `docs/archive/` (history, not a t
 | Build loop (`run_command`, `git_write`, builder) | `docs/archive/PLAN-build-loop.md` (design record; all phases shipped) |
 | MCP client (remote MCP server tools) | `docs/MCP.md` |
 | Instagram publishing (queue, runner, insights, digest) | `docs/INSTAGRAM.md`: the design record and the setup steps. Dry run unless `policy.instagram.publish` is exactly `true` |
-| **What is left to do** (the only plan doc) | `docs/PLAN-open-work.md`. Update it in the same change as any work it lists. Do not start another PLAN doc |
+| **What is left to do** (the only plan doc) | `docs/PLAN-open-work.md`. Update it in the same change as any work it lists. Do not start another PLAN doc. It holds only unfinished work: when an item is done, move its paragraph to `docs/archive/PLAN-open-work-done.md` (same section and label) |
 | Native Mac app, design system, the "spine" identity | `docs/archive/PLAN-native-apps-and-ui-refresh.md` (design record; built, leftovers are in `PLAN-open-work.md` section 5) |
 | Notifications: quiet hours, caps, weekly "what I sent you" review | `docs/archive/PLAN-outbox.md` (design record; phases 0-2 built, log-only until `OUTBOX_ENFORCE`; remaining phases in `PLAN-open-work.md` section 2. |
 | Check-in (every few hours: new mail from a person, plus what else is waiting) | README → "The check-in", and `PLAN-open-work.md` section 12 D1. Code only, no model, on purpose; off unless `CHECKIN_MODE` is `log` or `push`. The numbers are in `src/checkin/rules.ts` |
