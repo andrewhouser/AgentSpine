@@ -93,6 +93,19 @@ export const todayTaskLine = (task: Pick<TodayTask, "overdue" | "waitingOn">): s
 export const todaySinceLabel = (kind: TodaySince["kind"]): string =>
   ({ failed: "failed", ok: "finished", skipped: "skipped", stalled: "stalled", stopped: "stopped" })[kind] ?? "finished";
 
+/**
+ * Under an approval: which scheduled job asked, and why it had to (A6). Both parts are the server's;
+ * a chat turn's question has no job, and an older row has no reason, so either may be missing.
+ */
+export const todayAskedLine = (from: null | string, why: null | string): string => {
+  const job = String(from ?? "").trim();
+  const reason = String(why ?? "").trim();
+  return job ? (reason ? `${job} asked. ${reason}` : `${job} asked.`) : reason;
+};
+
+/** On a job's row in "since you last looked", when it left approvals waiting (A6). */
+export const todaySinceWaiting = (n: number): string => (n > 0 ? `${count(n, "approval")} waiting on you` : "");
+
 /** Under the list, when something has been put off. */
 export const todayLaterLine = (later: number): string =>
   later > 0 ? `${count(later, "item")} put off until the morning.` : "";

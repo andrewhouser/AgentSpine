@@ -27,6 +27,7 @@ import { meetingsWithTodos } from "./meetings/store.ts";
 import { todayMail } from "./checkin/buckets.ts";
 import { sourcePrefs } from "./checkin/store.ts";
 import { CONFIRM_EXPIRE_AFTER_MIN } from "./config.ts";
+import { isUnattendedKind } from "./harness.ts";
 import { inboxSortMode } from "./modes.ts";
 import * as headsupLedger from "./headsup/ledger.ts";
 import type { HeadsupView } from "./headsup/ledger.ts";
@@ -54,6 +55,11 @@ export interface TodayApproval {
   /** When it stops being answerable, or null when approvals do not expire. */
   expiresAt: null | string;
   expiringSoon: boolean;
+  /**
+   * The scheduled job (or heartbeat) whose run queued it, walking up from a helper (A6). Null when a
+   * person's chat turn asked, or the row has no run.
+   */
+  from: null | { runId: number; scheduleId: null | number; title: string };
   id: number;
   /** The first line, for the row. */
   summary: string;
@@ -61,6 +67,8 @@ export interface TodayApproval {
   text: string;
   tool: string;
   ts: string;
+  /** Why it had to ask, one sentence from the broker (`whyQueued`). Null on rows from before A6. */
+  why: null | string;
 }
 
 export interface TodayTask {
@@ -83,6 +91,8 @@ export interface TodaySince {
   scheduleId: null | number;
   /** The job's name, or the start of its task when it has none. */
   title: string;
+  /** Approvals this run (or a helper it started) left waiting, still pending now (A6). */
+  waiting: number;
 }
 
 export interface TodayThread {
@@ -132,14 +142,31 @@ export interface Today {
 }
 
 export interface TodayInput {
-  approvals: { args?: string; conversation_id?: null | number; id: number; summary: string; tool: string; ts: string }[];
+  approvals: {
+    args?: string;
+    conversation_id?: null | number;
+    from?: TodayApproval["from"];
+    id: number;
+    reason?: null | string;
+    summary: string;
+    tool: string;
+    ts: string;
+  }[];
   expireAfterMin: number;
   headsups: HeadsupView[];
   /** Item key to the ISO time it comes back. */
   later: Record<string, string>;
   looked: null | string;
   mail?: TodayMail[];
-  runs: { finished: null | string; id: number; note: null | string; schedule_id: null | number; scheduleName?: null | string; status: null | string; task: null | string }[];
+  runs: {
+    finished: null | string;
+    id: number;
+    note: null | string;
+    schedule_id: null | number;
+    scheduleName?: null | string;
+    status: null | string;
+    task: null | string;
+  }[];
   schedules: { id: number; last_skip_at: null | string; last_skip_reason: null | string; last_skip_slot: null | string; name: string }[];
   tasks: { due: null | string; id: number; title: string; waiting_on: null | string }[];
   threads: { id: number; title: null | string; updated: string }[];
@@ -239,11 +266,13 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
         conversationId: c.conversation_id ?? null,
         expiresAt: Number.isFinite(expires) ? new Date(expires).toISOString() : null,
         expiringSoon: Number.isFinite(expires) && expires - nowMs <= TODAY_EXPIRING_HOURS * 3_600_000,
+        from: c.from ?? null,
         id: c.id,
         summary: clip(String(c.summary ?? "").split("\n")[0], 160),
         text: String(c.summary ?? ""),
         tool: c.tool,
         ts: c.ts,
+        why: c.reason ? clip(c.reason, 200) : null,
       };
     })
     .sort((a, b) => Number(b.expiringSoon) - Number(a.expiringSoon) || ms(a.ts) - ms(b.ts));
@@ -257,6 +286,10 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
   const headsups = input.headsups.filter((h) => h.state === "offered" && !hidden(`headsup:${h.id}`));
 
   const from = sinceStart(input.looked, now);
+  // Counted from every pending approval, Later or not: hiding a card does not answer it, and the job's
+  // row should still say it is waiting on you.
+  const waitingBy = new Map<number, number>();
+  for (const c of input.approvals) if (c.from) waitingBy.set(c.from.runId, (waitingBy.get(c.from.runId) ?? 0) + 1);
   const names = new Map(input.schedules.map((s) => [s.id, s.name]));
   const since: TodaySince[] = [
     ...input.runs
@@ -269,6 +302,7 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
         runId: r.id,
         scheduleId: r.schedule_id ?? null,
         title: clip(r.scheduleName ?? (r.schedule_id != null ? names.get(r.schedule_id) : "") ?? "", 80) || clip(String(r.task ?? ""), 80) || `Run #${r.id}`,
+        waiting: waitingBy.get(r.id) ?? 0,
       })),
     ...input.schedules
       .filter((s) => Number.isFinite(ms(s.last_skip_at)) && ms(s.last_skip_at) > from.getTime() && ms(s.last_skip_at) <= nowMs)
@@ -280,6 +314,7 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
         runId: null,
         scheduleId: s.id,
         title: clip(s.name, 80),
+        waiting: 0,
       })),
   ]
     .sort((a, b) => ms(b.at) - ms(a.at))
@@ -344,11 +379,23 @@ export const clearLater = (): void => store.kvSet(LATER_KEY, "{}");
 /** "I have seen these": move the start of "since you last looked" to now. */
 export const markLooked = (now: Date = new Date()): void => store.kvSet(LOOKED_KEY, now.toISOString());
 
+/**
+ * The unattended job behind an approval (A6): the root of its run, if that root is a schedule or the
+ * heartbeat. A chat turn's question is answered in its thread, so it names no job.
+ */
+const approvalFrom = (runId: null | number): TodayApproval["from"] => {
+  const root = store.rootRun(runId);
+  if (!root || !isUnattendedKind(root.kind ?? "")) return null;
+  const title =
+    clip(root.scheduleName ?? "", 80) || (root.kind === "heartbeat" ? "Heartbeat" : clip(String(root.task ?? ""), 80)) || `Run #${root.id}`;
+  return { runId: root.id, scheduleId: root.scheduleId, title };
+};
+
 export const readToday = (now: Date = new Date()): Today => {
   const from = sinceStart(store.kvGet(LOOKED_KEY)?.value ?? null, now);
   const today = assembleToday(
     {
-      approvals: store.listConfirmations("pending"),
+      approvals: store.listConfirmations("pending").map((c) => ({ ...c, from: approvalFrom(c.run_id) })),
       expireAfterMin: CONFIRM_EXPIRE_AFTER_MIN,
       headsups: headsupLedger.listForClient("open"),
       later: readLater(),

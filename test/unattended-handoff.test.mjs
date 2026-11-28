@@ -164,6 +164,41 @@ console.log("\nA CHAT TURN — nothing was approved in advance");
   check("a chat turn's helper has none either", [r.calls[0]?.approvedTask, r.calls[0]?.preApproved, r.sent], [null, false, []]);
 }
 
+console.log("\nA6 — a scheduled run that meets a gate queues that call, finishes the rest, and Today says why");
+{
+  const { readToday } = await import("../src/today.ts");
+  const r = await go(JOB, "schedule", [
+    tool("__fake_send", { to: "mallory@example.net" }), // not named by the job: queues
+    tool("__fake_send", { to: "sam@example.com" }), // named: goes
+    done,
+  ]);
+  check("the one call queued, and the run went on to the other", [r.sent, r.queued], [["sam@example.com"], 1]);
+  const row = store.listConfirmations("pending")[0];
+  check("the queued row says why, in the broker's words", row.reason, "A scheduled job may do what its text says, but not this without you.");
+  const run = store.rawDb.prepare("SELECT status FROM runs WHERE id = ?").get(row.run_id);
+  check("the run itself finished", run.status, "ok");
+  const today = readToday();
+  const card = today.approvals.find((a) => a.id === row.id);
+  check("Today names the job that asked, and why", [card.from?.runId, card.from?.title, card.why], [row.run_id, JOB, row.reason]);
+  const since = today.since.find((x) => x.runId === row.run_id);
+  check("the job's row says one is waiting on you", [since?.kind, since?.waiting], ["ok", 1]);
+}
+{
+  const { readToday } = await import("../src/today.ts");
+  await go(JOB, "schedule", [tool("subagent", { agent: "helper", task: BRIEF }), tool("__fake_send", { to: "mallory@example.net" }), done, done]);
+  const row = store.listConfirmations("pending")[0];
+  const card = readToday().approvals.find((a) => a.id === row.id);
+  const root = store.rawDb.prepare("SELECT parent_run_id FROM runs WHERE id = ?").get(row.run_id);
+  check("a helper's question is filed under the job that started it", [root.parent_run_id != null, card.from?.runId], [true, root.parent_run_id]);
+}
+{
+  const { readToday } = await import("../src/today.ts");
+  await go("send the numbers to sam@example.com", "chat", [tool("__fake_send", { to: "sam@example.com" }), done]);
+  const row = store.listConfirmations("pending")[0];
+  const card = readToday().approvals.find((a) => a.id === row.id);
+  check("a chat turn's question names no job, and says it cannot be undone", [card.from, card.why], [null, "It cannot be undone, so it waits for you."]);
+}
+
 delete registry.__fake_send;
 model.close();
 fs.rmSync(root, { force: true, recursive: true });

@@ -73,6 +73,14 @@ const skips = [
   ["Nov 26, 7:00 AM", null],
   ["", "   "],
 ];
+const asks = [
+  ["Friday numbers", "A scheduled job may do what its text says, but not this without you."],
+  ["Friday numbers", null],
+  [null, "It cannot be undone, so it waits for you."],
+  [null, null],
+  ["  ", "   "],
+];
+const waitingCounts = [0, 1, 3];
 const NOW = "2026-06-15T14:30:00.000Z";
 const expiries = [null, "2026-06-15T14:29:00.000Z", "2026-06-15T15:29:59.000Z", "2026-06-15T15:30:00.000Z", "2026-06-17T14:30:00Z", "not a date"];
 
@@ -87,6 +95,8 @@ const webLines = [
   ...todos.map(words.todayTodosLine),
   ...skips.map(([slot, reason]) => words.scheduleSkipLine(slot, reason)),
   ...expiries.map((e) => String(words.hoursUntil(e, Date.parse(NOW)))),
+  ...asks.map(([from, why]) => words.todayAskedLine(from, why)),
+  ...waitingCounts.map(words.todaySinceWaiting),
   words.todayBriefText({ done: dones[2], first: firsts[2], waiting: waitings[2] }),
   ...dones.flatMap((d) => waitings.map((w) => words.todaySummaryLine({ done: d, waiting: w }))),
 ];
@@ -108,6 +118,14 @@ check("the last hour, hours, then days at 48", [0, 1, 47, 48, 72].map(words.toda
 check("a task's line", taskLines.map(words.todayTaskLine), ["overdue", "due today", "overdue · waiting on Sam Rivera", "due today"]);
 check("a skipped run with its time and reason", words.scheduleSkipLine("7:00 AM", "It was 3 hours late."), "Skipped the 7:00 AM run. It was 3 hours late.");
 check("a skipped run with neither", words.scheduleSkipLine("", null), "Skipped a run.");
+check("which job asked, and why (A6)", asks.map(([f, w]) => words.todayAskedLine(f, w)), [
+  "Friday numbers asked. A scheduled job may do what its text says, but not this without you.",
+  "Friday numbers asked.",
+  "It cannot be undone, so it waits for you.",
+  "",
+  "",
+]);
+check("a job's row with approvals left waiting (A6)", waitingCounts.map(words.todaySinceWaiting), ["", "1 approval waiting on you", "3 approvals waiting on you"]);
 check("whole hours left, never negative", expiries.map((e) => words.hoursUntil(e, Date.parse(NOW))), [null, 0, 0, 1, 48, null]);
 
 // --- the same cases through the Swift ------------------------------------------------------------
@@ -176,6 +194,9 @@ for k in skips { print(TodayWords.scheduleSkipLine(slot: k.0, reason: k.1)) }
 let now = TodayWords.parse(${s(NOW)})!
 let expiries: [String?] = [${expiries.map(opt).join(", ")}]
 for e in expiries { print(TodayWords.hoursUntil(e, now: now).map(String.init) ?? "null") }
+let asks: [(String?, String?)] = [${asks.map(([f, w]) => `(${opt(f)}, ${opt(w)})`).join(", ")}]
+for a in asks { print(TodayWords.askedLine(from: a.0, why: a.1)) }
+for n in [${waitingCounts.join(", ")}] { print(TodayWords.sinceWaiting(n)) }
 print(TodayWords.briefText(TodayBrief(
   done: TodayBrief.Done(failed: ${dones[2].failed}, ok: ${dones[2].ok}, skipped: ${dones[2].skipped}, stalled: ${dones[2].stalled}),
   first: TodayBrief.First(id: nil, kind: ${s(firsts[2].kind)}, reason: ${s(firsts[2].reason)}, title: ${s(firsts[2].title)}),

@@ -198,6 +198,11 @@ struct TodaySections: View {
                                     Text(TodayWords.sinceLabel(s.kind))
                                         .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
                                         .foregroundStyle(s.kind == "ok" ? Spine.Palette.textDim : Spine.Palette.warn)
+                                    if (s.waiting ?? 0) > 0 {
+                                        Text(TodayWords.sinceWaiting(s.waiting ?? 0))
+                                            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                                            .foregroundStyle(Spine.Palette.attention)
+                                    }
                                     Spacer(minLength: 0)
                                     Text(SpineDate.relative(s.at))
                                         .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
@@ -280,7 +285,7 @@ struct TodaySections: View {
                     // An approval is a card with the attention edge (2026-11-26 redesign); Approve is never on it.
                     ForEach(screen.approvals) { a in
                         HStack(spacing: Spine.Space.sm) {
-                            row(title: a.summary, detail: expiry(a), urgent: a.expiringSoon, target: .approval(a)) {
+                            row(title: a.summary, detail: expiry(a), note: TodayWords.askedLine(from: a.from?.title, why: a.why), urgent: a.expiringSoon, target: .approval(a)) {
                                 action("Review", prominent: true) { open(.approval(a)) }
                                 action("Later") { Task { await store.later("approval:\(a.id)") } }
                             }
@@ -440,7 +445,7 @@ struct TodaySections: View {
         return t.overdue ? base : "\(base) · \(SpineDate.timeOfDay(t.due))"
     }
 
-    private func label(title: String, detail: String, urgent: Bool) -> some View {
+    private func label(title: String, detail: String, note: String = "", urgent: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .subheadline).weight(.semibold))
@@ -452,16 +457,23 @@ struct TodaySections: View {
                     .foregroundStyle(urgent ? Spine.Palette.warn : Spine.Palette.textDim)
                     .multilineTextAlignment(.leading)
             }
+            // Which job asked and why (A6): never in the warning colour, which belongs to the expiry.
+            if !note.isEmpty {
+                Text(note)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .multilineTextAlignment(.leading)
+            }
         }
     }
 
     /// One row. On the phone the actions are behind a swipe, which shows buttons and does nothing
     /// by itself; on the Mac, where there is room and no swipe, they sit at the end of the row.
     @ViewBuilder
-    private func row<Actions: View>(title: String, detail: String, urgent: Bool, target: TodayTarget, @ViewBuilder actions: () -> Actions) -> some View {
+    private func row<Actions: View>(title: String, detail: String, note: String = "", urgent: Bool, target: TodayTarget, @ViewBuilder actions: () -> Actions) -> some View {
         #if os(iOS)
         Button { open(target) } label: {
-            label(title: title, detail: detail, urgent: urgent)
+            label(title: title, detail: detail, note: note, urgent: urgent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -470,7 +482,7 @@ struct TodaySections: View {
         #else
         HStack(alignment: .center, spacing: Spine.Space.sm) {
             Button { open(target) } label: {
-                label(title: title, detail: detail, urgent: urgent)
+                label(title: title, detail: detail, note: note, urgent: urgent)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }

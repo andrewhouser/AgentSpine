@@ -2342,15 +2342,29 @@ calendar, files or meetings is pinned to the local model. Proposed for you to de
 (for example calendar yes; mail, meetings and day-job material never), read by `src/sensitivity.ts`, default
 everything local as now. Nothing changes without your choice per source.
 
-### A6. An unattended run finishes what it can (Code, after reading what happens today)
+### A6. An unattended run finishes what it can (Code; built 2026-11-28)
 
 When a scheduled run meets a gate, it should queue that one call, finish the rest, and say on Today what is
-waiting and why. `test/unattended-handoff.test.mjs` covers some of this; read it and `src/runner.ts` first, and
-write down what already holds before changing anything.
+waiting and why.
+
+**What already held.** The broker queues only the gated call and tells an unattended run to "continue with other
+work" (`src/broker.ts`), so the run goes on and ends `ok`; Today already listed every pending approval. What was
+missing was *where from* and *why*: a card did not name the job that asked, nor which gate fired, and the job's
+row in "since you last looked" did not say it had left anything waiting.
+
+**Built.** The broker writes one fixed sentence from code for the gate that fired (`whyQueued`: always asks,
+the unattended exception, reversible-by-policy, cannot be undone) into a new `confirmations.reason` column, never
+the model's words. Today gives each approval `from` (the schedule or heartbeat at the root of its run, walking up
+from a helper, via `store.rootRun`) and `why`, and each job row a `waiting` count, Later included. Web, iPhone and
+Mac print "Friday numbers asked. A scheduled job may do what its text says, but not this without you." under the
+card and "1 approval waiting on you" on the job's row (`todayAskedLine`/`todaySinceWaiting`, mirrored in
+`TodayWords`). Suites: `test/unattended-handoff.test.mjs` (a run queues one send, sends the other, ends `ok`,
+and Today names it; a helper's question files under its job; a chat turn's names none), `test/today.test.mjs`,
+`test/today-screen.test.mjs` (web and Swift say the same). Not seen in a running app: no screen was checked.
 
 ### Sequence and decisions
 
-Order: A1, then A6 and A3 (plain code, no rule changes), then A2 once a few weeks of approvals exist. A4 and A5
+Order: A1, then A3 (plain code, no rule changes; A6 is built), then A2 once a few weeks of approvals exist. A4 and A5
 wait on you.
 
 Yours to decide:

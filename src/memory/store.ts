@@ -253,6 +253,10 @@ addColumn("schedules", "last_skip_reason", "TEXT");
 // conversation hears about each decision exactly once.
 addColumn("confirmations", "conversation_id", "INTEGER");
 addColumn("confirmations", "reported", "INTEGER");
+// Why the broker queued it, in one fixed sentence from code (A6, 2026-11-28), so Today can say why a
+// scheduled job stopped to ask instead of only what it asked. Null on rows from before, and on rows
+// queued outside the broker (a retro proposal, a Heads-up outcome).
+addColumn("confirmations", "reason", "TEXT");
 // The newest finished run the user has seen in this thread — the unread dot is any finished
 // run after it. Kept on the server, not per client, so reading a reply on the phone clears
 // the dot on the dashboard too.
@@ -1527,17 +1531,42 @@ export const memoriesSince = (sinceIso: string): any[] =>
  * the dashboard token never has to. Cleared the moment the confirmation leaves 'pending'
  * (see setConfirmation), which makes it single-use for free.
  */
-export const queueConfirmation = (call: ToolCall, summary: string, runId: number | null = null): number => {
+export const queueConfirmation = (call: ToolCall, summary: string, runId: number | null = null, reason: null | string = null): number => {
   const token = randomBytes(24).toString("base64url");
   const conversationId = conversationForRun(runId) ?? inboxConversation();
   const r = db
     .prepare(
-      "INSERT INTO confirmations (ts, run_id, tool, args, summary, token, conversation_id) VALUES (?,?,?,?,?,?,?)",
+      "INSERT INTO confirmations (ts, run_id, tool, args, summary, token, conversation_id, reason) VALUES (?,?,?,?,?,?,?,?)",
     )
-    .run(now(), runId, call.tool, JSON.stringify(call.args ?? null), summary, token, conversationId);
+    .run(now(), runId, call.tool, JSON.stringify(call.args ?? null), summary, token, conversationId, reason);
   // The thread with a question in it rises to the top of the list, where the dot is.
   touchConversation(conversationId);
   return Number(r.lastInsertRowid);
+};
+
+/**
+ * The run a run was started by, walking up from a subagent to the run with no parent: a helper's
+ * question belongs to the job that delegated it. Null for no run, or a chain longer than ten.
+ */
+export const rootRun = (
+  runId: null | number,
+): null | { id: number; kind: null | string; scheduleId: null | number; scheduleName: null | string; task: null | string } => {
+  let id = runId;
+  for (let hops = 0; id != null && hops < 10; hops++) {
+    const r = db
+      .prepare(
+        "SELECT r.id, r.kind, r.task, r.schedule_id, r.parent_run_id, s.name AS schedule_name FROM runs r " +
+          "LEFT JOIN schedules s ON s.id = r.schedule_id WHERE r.id = ?",
+      )
+      .get(id) as
+      | undefined
+      | { id: number; kind: null | string; parent_run_id: null | number; schedule_id: null | number; schedule_name: null | string; task: null | string };
+    if (!r) return null;
+    if (r.parent_run_id == null)
+      return { id: r.id, kind: r.kind, scheduleId: r.schedule_id, scheduleName: r.schedule_name, task: r.task };
+    id = r.parent_run_id;
+  }
+  return null;
 };
 
 /**
@@ -1633,6 +1662,8 @@ export interface ConfirmationRow {
   resolved: string | null;
   /** The thread whose buttons answer this. Null only on rows predating the column. */
   conversation_id?: null | number;
+  /** Why the broker queued it (A6). Null on older rows and on rows queued outside the broker. */
+  reason?: null | string;
   /** Present only on rows read internally; never returned by listConfirmations. */
   token?: string | null;
   /** Watchdog escalation rung already climbed. Internal; null/absent means none. */
@@ -1642,7 +1673,7 @@ export interface ConfirmationRow {
 }
 
 /** Columns safe to hand to a UI or CLI — deliberately excludes `token`. */
-const CONFIRMATION_COLS = "id, ts, run_id, tool, args, summary, state, result, resolved, conversation_id";
+const CONFIRMATION_COLS = "id, ts, run_id, tool, args, summary, state, result, resolved, conversation_id, reason";
 
 export const listConfirmations = (state?: string): ConfirmationRow[] =>
   state

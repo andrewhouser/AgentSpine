@@ -243,6 +243,26 @@ console.log("\nTHE STORED HALF — a throwaway database");
   check("after Seen, what ran before is gone from the list", t.readToday(new Date(Date.now() + 2000)).since, []);
 }
 
+console.log("\nA6 — where an approval came from, and why it asked");
+{
+  const job = { runId: 40, scheduleId: 7, title: "Friday numbers" };
+  const today = make({
+    approvals: [
+      { from: job, id: 1, reason: "A scheduled job may do what its text says, but not this without you.", summary: "Send to x", tool: "send", ts: iso(at(9, 0)) },
+      { from: job, id: 2, reason: null, summary: "Send to y", tool: "send", ts: iso(at(9, 1)) },
+      { id: 3, summary: "From chat", tool: "draft", ts: iso(at(9, 2)) },
+    ],
+    later: { "approval:2": iso(at(6, 0, 1)) },
+    runs: [
+      { finished: iso(at(9, 5)), id: 40, note: "done", schedule_id: 7, scheduleName: "Friday numbers", status: "ok", task: "x" },
+      { finished: iso(at(9, 6)), id: 41, note: "done", schedule_id: null, status: "ok", task: "other" },
+    ],
+  });
+  check("the job and the reason come through", [today.approvals[0].from, today.approvals[0].why], [job, "A scheduled job may do what its text says, but not this without you."]);
+  check("an old row, or a chat turn's, has neither", [today.approvals[1].from, today.approvals[1].why], [null, null]);
+  check("the job's row counts what it left waiting, Later included", today.since.map((s) => [s.runId, s.waiting]), [[41, 0], [40, 2]]);
+}
+
 console.log("\nMAIL — labelled mail still unread at the last inbox pass, from the database only");
 {
   const b = await import("../src/checkin/buckets.ts");

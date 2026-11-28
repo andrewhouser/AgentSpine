@@ -8,12 +8,14 @@ import { liveLine } from "../../lib/moments.ts";
 import { prepLine } from "../../lib/people.ts";
 import {
   hoursUntil,
+  todayAskedLine,
   todayBriefText,
   todayExpiryLine,
   todayEyebrow,
   todayFirstLine,
   todayLaterLine,
   todaySinceLabel,
+  todaySinceWaiting,
   todaySummaryLine,
   todayTaskLine,
   todayTodosLine,
@@ -177,6 +179,7 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenMeeting,
               <span className={own.main}>
                 {s.title}
                 {s.kind !== "ok" && <span className={own.bad}> · {todaySinceLabel(s.kind)}</span>}
+                {(s.waiting ?? 0) > 0 && <span className={own.bad}> · {todaySinceWaiting(s.waiting ?? 0)}</span>}
               </span>
               <span className={own.time}>{timeOf(s.at)}</span>
             </button>
@@ -211,12 +214,14 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenMeeting,
           {today.approvals.map((a) => {
             const selected = panelId === a.id;
             const expiry = todayExpiryLine(hoursUntil(a.expiresAt, nowMs));
+            const asked = todayAskedLine(a.from?.title ?? null, a.why ?? null);
             return (
               <div key={a.id}>
                 <div className={`${own.card} ${selected ? own.cardSelected : ""}`}>
                   <button className={own.cardMain} onClick={() => setChosen(isWide ? a.id : chosen === a.id ? null : a.id)} type="button">
                     <span className={own.cardTitle}>{a.summary}</span>
                     <span className={`${own.cardSub} ${a.expiringSoon ? own.bad : ""}`}>{expiry || a.tool}</span>
+                    {asked && <span className={own.cardSub}>{asked}</span>}
                   </button>
                   <span className={own.chip}>Needs approval</span>
                   <button className={own.quiet} onClick={() => void act(() => api.todayLater(`approval:${a.id}`))} title="Hides it here until tomorrow morning. Its own expiry is unchanged." type="button">

@@ -1392,12 +1392,16 @@ export interface TodayApproval {
   conversationId: null | number;
   expiresAt: null | string;
   expiringSoon: boolean;
+  /** The scheduled job (or heartbeat) that asked, or null for a chat turn's question (A6). */
+  from?: { runId: number; scheduleId: null | number; title: string } | null;
   id: number;
   summary: string;
   /** The whole proposed action. Approve is live only once this is on screen. */
   text: string;
   tool: string;
   ts: string;
+  /** Why it had to ask, the broker's sentence (A6). Null on older rows. */
+  why?: null | string;
 }
 
 export interface TodayTask {
@@ -1416,6 +1420,8 @@ export interface TodaySince {
   runId: null | number;
   scheduleId: null | number;
   title: string;
+  /** Approvals this run left waiting, still pending (A6). Absent from an older server. */
+  waiting?: number;
 }
 
 export interface TodayThread {

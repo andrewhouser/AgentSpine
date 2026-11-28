@@ -2313,11 +2313,21 @@ struct TodayApproval: Codable, Hashable, Identifiable {
     let conversationId: Int?
     let expiresAt: String?
     let expiringSoon: Bool
+    /// The scheduled job that asked, or nil for a chat turn's question or an older server (A6).
+    let from: TodayApprovalFrom?
     let id: Int
     let summary: String
     let text: String
     let tool: String
     let ts: String
+    /// Why it had to ask, the broker's sentence (A6). Nil on older rows and older servers.
+    let why: String?
+}
+
+struct TodayApprovalFrom: Codable, Hashable {
+    let runId: Int
+    let scheduleId: Int?
+    let title: String
 }
 
 struct TodayTask: Codable, Hashable, Identifiable {
@@ -2338,6 +2348,8 @@ struct TodaySince: Codable, Hashable, Identifiable {
     let runId: Int?
     let scheduleId: Int?
     let title: String
+    /// Approvals this run left waiting, still pending (A6). Nil from an older server.
+    let waiting: Int?
     var id: String { key }
 }
 
@@ -2393,6 +2405,20 @@ struct TodayBrief: Codable, Hashable {
 enum TodayWords {
     private static func count(_ n: Int, _ one: String, _ many: String? = nil) -> String {
         "\(n) \(n == 1 ? one : (many ?? one + "s"))"
+    }
+
+
+    /// Under an approval: which job asked, and why (A6). Mirrors `todayAskedLine` in `web/src/lib/today.ts`.
+    static func askedLine(from: String?, why: String?) -> String {
+        let job = (from ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let reason = (why ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if job.isEmpty { return reason }
+        return reason.isEmpty ? "\(job) asked." : "\(job) asked. \(reason)"
+    }
+
+    /// On a job's row, when it left approvals waiting (A6).
+    static func sinceWaiting(_ n: Int) -> String {
+        n > 0 ? "\(count(n, "approval")) waiting on you" : ""
     }
 
     /// Line one of the brief: what happened while you were away.

@@ -39,6 +39,21 @@ import { describeFindings, scanOutgoing } from "./outgoing.ts";
 import { recordFriction } from "./learn/friction.ts";
 
 /**
+ * Why a call went to the queue, in one fixed sentence (A6, 2026-11-28). Today prints it under an
+ * approval, so a scheduled job that stopped to ask says why, not only what. Code writes it from the
+ * gate that fired, never the model, so a prompt injection cannot explain its own card. The order is
+ * the broker's: a pinned call asks whoever starts it, then the unattended exception, then the tiers.
+ */
+export const whyQueued = (g: { pinned: boolean; reversible: boolean; unattendedAsk: boolean }): string =>
+  g.pinned
+    ? "This kind always asks, whoever starts it."
+    : g.unattendedAsk
+      ? "A scheduled job may do what its text says, but not this without you."
+      : g.reversible
+        ? "Your policy has even reversible actions wait for you."
+        : "It cannot be undone, so it waits for you.";
+
+/**
  * How a refused call's audit row begins (D2): an ordinary denial to the loop, but one that no approval could have
  * changed. The store's refusal list and the web's "refused" badge read this exact text.
  */
@@ -260,7 +275,12 @@ export const executeCall = async (
   }
 
   if (!canAutoRun) {
-    const cid = store.queueConfirmation(call, classified.summary, runId);
+    const reason = whyQueued({
+      pinned,
+      reversible: classified.reversibility === "reversible",
+      unattendedAsk: classified.reversibility === "irreversible" && !!run?.preApproved && asksWhenUnattended(),
+    });
+    const cid = store.queueConfirmation(call, classified.summary, runId, reason);
     const result = record(
       classified,
       "queued",
