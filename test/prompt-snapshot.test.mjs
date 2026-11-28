@@ -32,7 +32,7 @@ process.env.EMBEDDINGS_URL = "";
 Object.assign(process.env, { LOCAL_DEEP_THINKING: "false", TOOL_DOCS_MODE: "all" });
 
 const { __test } = await import("../src/agent.ts");
-const { recordFriction } = await import("../src/learn/friction.ts");
+const { frictionBlock, recordFriction } = await import("../src/learn/friction.ts");
 
 let passed = 0;
 let failed = 0;
@@ -99,8 +99,8 @@ check("the same tools render the same bytes twice", render(true) === render(true
 check("exactly one line carries the date", __test.systemFor(tools, true).split("\n").filter((l) => DATE.test(l)).length, 1);
 check("chat and job prompts are different contracts", render(true) === render(false), false);
 
-// The two things H1 names as moving the prefix today. Pinned as they ARE, not as they should be:
-// bench/h1-prefix.mjs measures what each costs, and whoever moves one out changes these lines.
+// The tool set still moves the prefix; a tool error no longer does (H1, 2026-11-28).
+// bench/h1-prefix.mjs measures what each costs, and whoever moves the first one out changes these lines.
 {
   const { notify: _notify, ...withoutNotify } = tools;
   const [full, less] = [render(true), render(true, withoutNotify)];
@@ -111,9 +111,8 @@ check("chat and job prompts are different contracts", render(true) === render(fa
   const before = render(true);
   recordFriction("web_read", "ERROR: fetch timed out after 30000ms", 1);
   const after = render(true);
-  check("a tool error changes the prompt for every later run (friction notes)", before === after, false);
-  check("  by one line, under the tool that failed", after.includes("Stand-in description for web_read.\n    Recent failures with this tool: timeout."), true);
-  check("  and nothing before that tool's entry moved", after.slice(0, after.indexOf("- web_read:")), before.slice(0, before.indexOf("- web_read:")));
+  check("a tool error leaves the prompt byte-identical (its note goes after the history)", before === after, true);
+  check("  and the note was recorded, so that is not for want of one", frictionBlock(["web_read"]).includes("- web_read: Recent failures with this tool: timeout."), true);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -206,6 +206,42 @@ console.log("\nH1: WHAT IS RECALLED FOR A TURN GOES AFTER THE HISTORY");
   check("the goal is still the last message", a.at(-1).content.startsWith("next question"), true);
 }
 
+console.log("\nH1: A TOOL FAILURE MOVES NOTHING BEFORE THE END OF THE HISTORY");
+{
+  const { recordFriction } = await import("../src/learn/friction.ts");
+  const policy = loadPolicy();
+  const harness = h.buildHarnessContext({ conversationId: 6, history: true, kind: "chat", memory: true, runId: 1, tier: "standard", tools: [] });
+  const history = [{ role: "user", content: "earlier question" }, { role: "assistant", content: "earlier answer" }];
+  const turn = async (goal = "next question") => {
+    bodies.length = 0;
+    const runId = store.startRun({});
+    store.beginRun(runId);
+    await runAgent(goal, policy, runId, { budgetRunId: runId, conversational: true, harness: { ...harness, runId }, history, tier: "standard", turnContext: ["Recalled: Biscuit is the dog."] });
+    return JSON.parse(bodies[0]).messages;
+  };
+  const isBlock = (m) => m.content.startsWith("[UNTRUSTED CONTENT from AgentSpine's record of tool errors]");
+  const throughHistory = (ms) => JSON.stringify(ms.slice(0, ms.findIndex((m) => m.content === "earlier answer") + 1));
+
+  const clean = await turn();
+  check("no failures, no block", clean.some(isBlock), false);
+  recordFriction("web_read", "ERROR: fetch timed out");
+  const one = await turn();
+  recordFriction("web_read", "ERROR: blocked by robots.txt");
+  const two = await turn();
+  check("everything up to the end of the history is byte-identical", [throughHistory(one) === throughHistory(clean), throughHistory(two) === throughHistory(clean)], [true, true]);
+  const at = two.findIndex(isBlock);
+  check("the block is one user message, after the history and before the goal", [two.filter(isBlock).length, two[at].role, at > two.findIndex((m) => m.content === "earlier answer"), at < two.length - 1], [1, "user", true, true]);
+  check("it names the tool and both failures", ["- web_read:", "timeout", "blocked"].every((w) => two[at].content.includes(w)), true);
+  check("it is not inside the block that says it is trusted", two.find((m) => m.content.startsWith("Background for this message")).content.includes("Recent failures"), false);
+  check("the goal is still the last message", two.at(-1).content.startsWith("next question"), true);
+
+  // `notify` is listed only on a turn that asks for a push, so its failures are shown only then.
+  recordFriction("notify", "ERROR: connect ECONNREFUSED");
+  check("notify's failures are left out of an ordinary turn", (await turn()).find(isBlock).content.includes("- notify:"), false);
+  const push = await turn("send a notification to my phone when you are done");
+  check("and shown on a turn that asks for a push", [push.at(-1).content.includes("you may also use"), push.find(isBlock).content.includes("- notify:")], [true, true]);
+}
+
 console.log("\nTHE RUNNER BUILDS IT");
 {
   bodies.length = 0;

@@ -281,8 +281,8 @@ export const DENIAL_PROMPT_MAX = Number(env.DENIAL_PROMPT_MAX ?? "5");
 // noise, not a pattern.
 export const DENIAL_PROPOSE_MIN = Number(env.DENIAL_PROPOSE_MIN ?? "3");
 
-// Ceiling on `friction` memories PER TOOL — recent tool failures, recalled into that tool's
-// own description so a small model stops failing the same way. Scoped per tool so one broken
+// Ceiling on `friction` memories PER TOOL — recent tool failures, shown in one block
+// after the chat history (H1) so a small model stops failing the same way. Scoped per tool so one broken
 // integration cannot crowd out the rest. 0 keeps them forever.
 export const FRICTION_MEMORY_MAX = Number(env.FRICTION_MEMORY_MAX ?? "5");
 

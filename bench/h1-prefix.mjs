@@ -22,7 +22,8 @@
  *
  *   same            nothing changed. The floor: what a byte-stable prefix costs.
  *   date            only the date changed, as on the first turn after midnight.
- *   friction        one friction line appeared under a tool in the middle of the list.
+ *   friction        one friction line appeared under a tool in the middle of the list, where the notes
+ *                   were until 2026-11-28. Kept as the cost of putting them back.
  *   friction-count  that line's count changed ("timeout" became "2× timeout").
  *   toggle-notify   `notify` left the tool list, as it does when the message stops asking for a push.
  *   toggle-image    `look_at_image` joined it, as it does once the thread holds an image.

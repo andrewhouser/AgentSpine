@@ -10,7 +10,6 @@
  * history so the cached prefix is untouched. A run that sees few tools (a unit) gets them all in full. Off by
  * default: whether a local model reliably asks before guessing is what has to be measured on the host first.
  */
-import { frictionDocs } from "./learn/friction.ts";
 import type { Tool } from "./types.ts";
 
 /** "all" (every description in full, as before) or "core". Read live, so a test can switch it. */
@@ -39,16 +38,11 @@ export const CORE_TOOLS = new Set([
 /** A run that sees this many tools or fewer gets every one in full: the index would save little and cost a step. */
 export const SHOW_ALL_UNDER = 20;
 
-/** One tool's full description, with its recent failures (LEARNING Phase 1.2), as the prompt has always shown it. */
-export const fullDoc = (t: Tool): string => {
-  let friction = "";
-  try {
-    friction = frictionDocs(t.name);
-  } catch {
-    /* a learner must not break prompt assembly */
-  }
-  return `- ${t.name}: ${t.description}${friction ? `\n    ${friction}` : ""}\n    args: ${t.argsSchema}`;
-};
+/**
+ * One tool's full description. Only the tool's own text: anything that changes between runs, like its recent
+ * failures (src/learn/friction.ts), would move the cached prefix, so those go after the history instead (H1).
+ */
+export const fullDoc = (t: Tool): string => `- ${t.name}: ${t.description}\n    args: ${t.argsSchema}`;
 
 /** The first sentence of a description, at most 100 characters: enough to know when to ask for the rest. */
 export const briefDoc = (t: Tool): string => {

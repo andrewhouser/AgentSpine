@@ -1262,6 +1262,14 @@ back; either way the numbers are the rule.) The server's cached-token count is n
   model still never sees it on an ordinary question. Tests: `chat-tool-visibility`.
 - **Still moving:** a friction line, each time a tool fails (move the notes to one block after the history,
   then check SL5's signals); `look_at_image`, once per thread, when the first image arrives.
+- **Friction notes moved (built 2026-11-28, decided by you that day).** They are one user message after the
+  history and before the goal (`frictionBlock`, `src/learn/friction.ts`), for the tools the run is shown in full,
+  plus `notify` on a push turn. `fullDoc` is now only the tool's own text; `tool_help` adds a tool's note to its
+  answer. The block is tagged untrusted and kept out of `turnContext`, which says it is trusted, because an error
+  no pattern matched is kept as its own words. Suites: `prompt-snapshot` (a tool error leaves the prompt
+  byte-identical), `harness` (three turns through a fake model host, identical to the end of the history),
+  `learn-friction`, `tool-docs`. Not measured: the saving on the real host, and whether the model still heeds
+  the notes (SL5).
 - **A real second turn, measured the same day** (`bench/h1-thread.mjs`: two chat turns through the real
   runner, a proxy timing each request and checking which earlier prompt it extends): turn 1's main call
   32.7 s, **turn 2's 31.9 s**, a later step within turn 2 1.9 s. Still a full prefill, because `src/llm.ts`

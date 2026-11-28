@@ -24,6 +24,7 @@ import { isPinned, outputIsPrivate, pinRun, releaseRun } from "./sensitivity.ts"
 import { describeResult, harnessContract, pinNotice, renderResultEnvelope, registerHarness, releaseHarness, renderEnvelope, renderTurnNote, summarizeCapabilities } from "./harness.ts";
 import type { HarnessContext } from "./harness.ts";
 import { askedForPush } from "./tools/notify.ts";
+import { frictionBlock } from "./learn/friction.ts";
 import { fullDoc, fullyShown, toolDocs, toolDocsMode } from "./tool-docs.ts";
 import { yieldToPerson } from "./queue.ts";
 import { linkRun, throwIfStopped } from "./stop.ts";
@@ -691,6 +692,12 @@ const runAgentLoop = async (
     : undefined;
   if (harness) registerHarness(harness);
 
+  // Recent tool failures, for the tools this run is shown in full (and `notify`, when this turn adds it). Read once,
+  // here: it sits after the history, so a new failure never moves what the host has cached (H1, 2026-11-28).
+  const shown = fullyShown(listed);
+  if (pushNote(tools, listed)) shown.add("notify");
+  const failures = frictionBlock(shown);
+
   const messages: Msg[] = [
     { role: "system", content: system(listed, conversational) },
     // The envelope leads the extra context: it is the one place the run states what it is, so it
@@ -699,6 +706,8 @@ const runAgentLoop = async (
     ...(opts.context ?? []).map((content): Msg => ({ role: "system", content })),
     ...(opts.history ?? []),
     ...(opts.turnContext?.length ? [{ role: "user", content: turnContextMessage(opts.turnContext) } as Msg] : []),
+    // Not in turnContext, which says it is trusted: an error's text can be a page's own words, so this is tagged untrusted.
+    ...(failures ? [{ role: "user", content: failures } as Msg] : []),
     // Project knowledge is file content, so it enters as an untrusted USER message rather
     // than joining the trusted system context above. See AgentOpts.knowledge.
     ...(opts.knowledge ? [{ role: "user", content: opts.knowledge } as Msg] : []),

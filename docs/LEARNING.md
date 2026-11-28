@@ -144,7 +144,8 @@ numbers is now just calendar time, and the prerequisite for starting Phase 1.*
 >   (added to `memories` in `rag.ts`), so the recall is an exact per-tool SQL match, not a
 >   text sniff — and it needs no embedding, which keeps it off the hot path. `classifyError`
 >   is a fixed regex table (`recordFriction` in the broker's error path); the correction is
->   appended to the tool's own description by `frictionDocs` in `toolDocs`. Verified:
+>   appended to the tool's own description by `frictionDocs` in `toolDocs` (until 2026-11-28; see
+>   the amendment under 1.2 below). Verified:
 >   timeout/404/robots classify correctly, an unknown error falls back to a trimmed one-liner,
 >   an exact duplicate is not stored twice, and the line reads "2× timeout; blocked". The cap
 >   is enforced **per tool at write time** and again by `pruneFriction` — a global
@@ -216,6 +217,15 @@ web_read — fetch and read a URL.
 
 Small models fail the same way repeatedly. Putting the correction next to the tool it
 concerns is worth more than putting it in a memory the model has to think to recall.
+
+> *Amended 2026-11-28 (PLAN-open-work H1):* the notes are no longer in the descriptions. Those sit in
+> the system prompt, the model host reuses only an exact prefix, and one new or changed line cost
+> 30.2 s to the first token against 0.6 s. `frictionBlock` now puts them in one message after the
+> history, for the tools the run is shown in full, and `tool_help` adds a tool's note to its answer.
+> Each line names its tool, because the note no longer sits beside it. The block is tagged untrusted:
+> an error no pattern matched is kept as its own words, which a page can have written. Whether the
+> model still heeds the notes from further away is not measured. Compare each tool's error rate
+> before and after in `npm run digest` (SL5).
 
 Error class must be *derived in code* from the error string — a small regex table, not a
 model call — because the error text can contain fetched page content.
@@ -757,7 +767,7 @@ Settings: `docs/SPEC.md` section 5, amendment of 2026-11-21.
 
 | Kind | Written by | Recalled where | Cap |
 |---|---|---|---|
-| `friction` | Phase 1.2, in code from error strings | appended to tool descriptions in `toolDocs` | `FRICTION_MEMORY_MAX`, per tool |
+| `friction` | Phase 1.2, in code from error strings | one untrusted block after the history (`frictionBlock`), and in `tool_help`'s answer | `FRICTION_MEMORY_MAX`, per tool |
 | `recipe` | Phase 3.1, reflection pass | `buildContext`, by task similarity | `RECIPE_MEMORY_MAX` |
 | `lesson` | Phase 3.2, sampled `judge()`, only after you keep it in the weekly review | `buildContext` | `LESSON_MEMORY_MAX`; 50 open proposals |
 

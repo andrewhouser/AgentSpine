@@ -572,9 +572,9 @@ is outside code running under the broker).
 
 ### H1. Keep the system prompt byte-stable across a thread (Code, measure first)
 
-Built and measured on 2026-11-26 and 2026-11-27. The clock, `notify`, the run id and the privacy flip are fixed. The record is in `docs/archive/PLAN-open-work-done.md`. Left:
+Built and measured on 2026-11-26 and 2026-11-27. The clock, `notify`, the run id, the privacy flip and the friction notes are fixed. The record is in `docs/archive/PLAN-open-work-done.md`. Left:
 
-- **Friction line:** a failed tool call still adds a friction note to that tool's description, which changes the prefix for every later run and turn. Move the notes to one block after the history, then check SL5's signals. Open decision below.
+- **Friction notes (moved after the history 2026-11-28), You:** compare each tool's error rate before and after on the Mini (`npm run digest`, SL5). The notes sit further from their tools now, and whether the model still heeds them is not measured.
 - **`look_at_image`:** the toggle still changes the prefix once per thread, when the first image arrives.
 - **The Mini:** none of this has been measured there.
 
@@ -632,11 +632,9 @@ of CP3's decision.
 
 ### Sequence and decisions
 
-Left as of 2026-11-27: the Mini (H1, H4), H1's image toggle, and H4's clients not showing where a match was found. H2 after SL1 has switched learning on, since revising recipes means nothing until recipes are recalled in real use. H3 waits on 6.0's numbers. H7 waits on CP3.
+Left as of 2026-11-28: the Mini (H1, H4) and H1's image toggle. H2 after SL1 has switched learning on, since revising recipes means nothing until recipes are recalled in real use. H3 waits on 6.0's numbers. H7 waits on CP3.
 
 Open decisions for you:
-- H1: if friction notes move out of the tool descriptions, accept that the note sits further from its tool?
-  Proposed: yes, if prefill shows a real cost.
 - H6: catch-up window default as Hermes's (half the period, 2 minutes to 2 hours)? Proposed: yes.
 - H4: index tool-result text, or only goals and answers? Proposed: both, capped per result.
 

@@ -90,6 +90,14 @@ console.log("\ntool_help");
   const runId = store.startRun({ kind: "subagent", task: "unit" });
   registerHarness({ conversational: false, rootRunId: runId, runId, tools: ["read_file", "tool_help"] });
   check("only for tools this run can use", await help.run({ names: ["draft"] }, { runId }), "- draft: not a tool you can use here.");
+  const { recordFriction } = await import("../src/learn/friction.ts");
+  recordFriction("draft", "ERROR: fetch timed out");
+  recordFriction("read_file", "ERROR: no such file");
+  const noted = await help.run({ names: ["draft", "draft"] }, { runId: null });
+  check("a tool's recent failures come with its instructions, once, tagged untrusted (H1)", [noted.split("- draft: Recent failures with this tool: timeout.").length - 1, noted.includes("[UNTRUSTED CONTENT")], [1, true]);
+  check("and only for the tools asked about", noted.includes("- read_file:"), false);
+  check("never for a tool this run cannot use", (await help.run({ names: ["draft"] }, { runId })).includes("Recent failures"), false);
+  check("the system prompt's descriptions carry none", toolDocs(registry).includes("Recent failures with this tool"), false);
   check("it is read-only and always allowed", [help.classify({}).reversibility, help.checkPolicy({}).allowed], ["reversible", true]);
 }
 

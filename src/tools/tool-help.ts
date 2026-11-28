@@ -6,6 +6,7 @@
  * result, which is the point: the cached prompt prefix stays as it was.
  */
 import { getHarness } from "../harness.ts";
+import { frictionBlock } from "../learn/friction.ts";
 import { fullDoc } from "../tool-docs.ts";
 import type { ClassifiedAction, PolicyDecision, Tool } from "../types.ts";
 
@@ -25,10 +26,13 @@ export const toolHelp: Tool = {
     // Imported here: the registry imports this file.
     const { registry } = await import("./index.ts");
     const visible = new Set(getHarness(ctx?.runId ?? null)?.tools ?? Object.keys(registry));
-    const out = (asked as string[]).slice(0, MAX_NAMES).map((name) =>
-      visible.has(name) && registry[name] ? fullDoc(registry[name]) : `- ${name}: not a tool you can use here.`,
-    );
+    const names = (asked as string[]).slice(0, MAX_NAMES);
+    const usable = (name: string): boolean => visible.has(name) && !!registry[name];
+    const out = names.map((name) => (usable(name) ? fullDoc(registry[name]) : `- ${name}: not a tool you can use here.`));
     if (asked.length > MAX_NAMES) out.push(`(Only the first ${MAX_NAMES} were answered; ask again for the rest.)`);
+    // A tool listed in one line has no entry in the run's own block of recent failures, so its note comes with its instructions.
+    const failures = frictionBlock(new Set(names.filter(usable)));
+    if (failures) out.push(failures);
     return out.join("\n");
   },
 };
