@@ -2172,10 +2172,12 @@ export const updateSchedule = (id: number, fields: ScheduleFields, source: Sched
   const parsed = spec ? parseSpec(spec) : null;
   const interval = specChanged ? (parsed?.kind === "interval" ? parsed.minutes : 0) : cur.interval_minutes;
 
-  // Re-arm next_run when the spec changes, or when re-enabling with a stale time.
+  // Re-arm next_run when the spec changes, or when re-enabling with a stale time. Only re-enabling: a job that
+  // is already on and overdue keeps its slot, so an edit to its name, task or catch-up limit does not drop the
+  // run it is waiting on; the next tick runs or skips that slot by the catch-up rule (H6, fixed 2026-11-28).
   let next = cur.next_run;
   if (specChanged) next = computeNext(spec, interval);
-  else if (enabled && (!next || next <= now())) next = computeNext(spec, interval);
+  else if (enabled && (!next || (!cur.enabled && next <= now()))) next = computeNext(spec, interval);
 
   /**
    * A job with nothing left to fire cannot be armed. This is the backstop for re-enabling a

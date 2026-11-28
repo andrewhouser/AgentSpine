@@ -174,6 +174,33 @@ console.log("\nA JOB'S OWN LIMIT");
   check("changing the limit is not a change of task, so it leaves no version", store.listScheduleVersions(id).length, 0);
 }
 
+console.log("\nEDITING AN OVERDUE JOB KEEPS ITS SLOT (H6)");
+{
+  clear();
+  const id = job("morning brief", "daily at 7:00am", at(7));
+  store.updateSchedule(id, { catchupMinutes: 360 });
+  check("setting the catch-up limit leaves the overdue slot in place", store.getSchedule(id).next_run, at(7).toISOString());
+  check("so the next tick decides it by the new limit", tick(at(12)).ran, [id]);
+}
+{
+  clear();
+  const id = job("morning brief", "daily at 7:00am", at(7));
+  store.updateSchedule(id, { name: "renamed brief", task: "do the renamed brief" });
+  check("a rename or a new task leaves it in place too", store.getSchedule(id).next_run, at(7).toISOString());
+}
+{
+  clear();
+  const id = job("morning brief", "daily at 7:00am", at(7), { enabled: 0 });
+  store.updateSchedule(id, { enabled: true });
+  check("re-enabling a job with a stale slot still re-arms it", store.getSchedule(id).next_run > new Date().toISOString(), true);
+}
+{
+  clear();
+  const id = job("morning brief", "daily at 7:00am", at(7));
+  store.updateSchedule(id, { spec: "daily at 8:00am" });
+  check("a new spec still re-arms it", store.getSchedule(id).next_run > new Date().toISOString(), true);
+}
+
 console.log("\nWHAT THE API RETURNS");
 {
   const keys = Object.keys(store.listSchedules()[0]);
