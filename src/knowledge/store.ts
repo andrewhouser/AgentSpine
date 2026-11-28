@@ -565,6 +565,8 @@ export interface ClaimEdit {
   owner?: null | string;
   /** Who a commitment is owed to: "me", a person's name, or null for nobody in particular (section 15, R7). */
   owedTo?: null | string;
+  /** Who said it, as a person confirmed it in a close-out (K5): never set from speaker detection alone. */
+  speaker?: null | string;
   text?: string;
   topic?: null | string;
 }
@@ -582,8 +584,17 @@ export const reviewClaim = (id: number, decision: "accept" | "reject", edit: Cla
   const topic = edit.topic === undefined ? cur.topic : edit.topic?.trim().slice(0, 120) || null;
   const topicId = acceptedTopicId(topic);
   rawDb
-    .prepare("UPDATE kn_claims SET review_state = 'reviewed', reviewed = ?, text = ?, topic = ?, topic_id = ?, due = ?, owner_id = ? WHERE id = ?")
-    .run(now(), (edit.text ?? cur.text).trim().slice(0, 1000), topic, topicId, edit.due === undefined ? cur.due : iso(edit.due), owner, id);
+    .prepare("UPDATE kn_claims SET review_state = 'reviewed', reviewed = ?, text = ?, topic = ?, topic_id = ?, due = ?, owner_id = ?, speaker = ? WHERE id = ?")
+    .run(
+      now(),
+      (edit.text ?? cur.text).trim().slice(0, 1000),
+      topic,
+      topicId,
+      edit.due === undefined ? cur.due : iso(edit.due),
+      owner,
+      edit.speaker === undefined ? cur.speaker : edit.speaker?.trim().slice(0, 80) || null,
+      id,
+    );
   if (cur.topic_id !== topicId) pruneTopic(cur.topic_id);
   // Which way it runs: what the reviewer said, else worked out now from the owner and the meeting, and kept.
   const after = getClaim(id);

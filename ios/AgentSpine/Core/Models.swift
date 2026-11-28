@@ -2092,6 +2092,10 @@ struct CloseoutClaim: Codable, Identifiable, Hashable {
     let kind: String
     let ownerName: String?
     let passage: String
+    /// Who said it, once a person confirmed it (K5). Nil until then, and from an older server.
+    let speaker: String?
+    /// The speaker index detection heard at that moment, to confirm or ignore. Nil when there is none.
+    let suggestedSpeaker: Int?
     let text: String
     let topic: String?
 }

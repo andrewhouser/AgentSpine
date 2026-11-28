@@ -585,6 +585,22 @@ export const speakers = (meetingId: number): { index: number; name: string }[] =
   return used.map(({ speaker }) => ({ index: speaker, name: names.get(speaker) ?? defaultSpeakerName(speaker) }));
 };
 
+/**
+ * The speaker detection put at a moment of the final pass, or null (K5, 2026-11-28): the segment that holds it, else
+ * one starting exactly there. Only a suggestion for a person to confirm, because speaker detection can be wrong; a
+ * meeting with no labels, or a moment in no labelled segment, suggests nobody.
+ */
+export const speakerAt = (meetingId: number, atMs: null | number): null | number => {
+  if (atMs == null || !Number.isFinite(atMs)) return null;
+  const r = rawDb
+    .prepare(
+      "SELECT speaker FROM meeting_segments WHERE meeting_id = ? AND pass = 'final' AND speaker IS NOT NULL " +
+        "AND start_ms <= ? AND (end_ms > ? OR start_ms = ?) ORDER BY start_ms DESC LIMIT 1",
+    )
+    .get(meetingId, atMs, atMs, atMs) as undefined | { speaker: number };
+  return r ? r.speaker : null;
+};
+
 /** Name a speaker. An empty name clears it back to "Speaker N". */
 export const setSpeakerName = (meetingId: number, index: number, name: string): void => {
   const clean = name.trim().slice(0, 80);

@@ -36,6 +36,11 @@ export interface CloseoutClaimPlan {
   owner?: string;
   /** Earlier reviewed claims this one replaces. Only on an accepted claim. */
   replaces?: number[];
+  /**
+   * The speaker (by index) the person says said it (K5, 2026-11-28). Only on an accepted claim, and only a speaker
+   * who has a name by the end of the close-out: "Speaker 2" is not a person a brief can file it under.
+   */
+  saidBy?: number;
   /** Also make a task from it. Only on an accepted commitment. */
   task?: boolean;
   text?: string;
@@ -158,6 +163,9 @@ export const closeoutState = (meetingId: number, projectId?: null | number) => {
       kind: c.kind,
       ownerName: c.ownerName ?? null,
       passage: c.passage,
+      // Who said it, once a person has said so; until then, who speaker detection heard at that moment, to confirm.
+      speaker: c.speaker,
+      suggestedSpeaker: c.speaker ? null : meetings.speakerAt(meetingId, c.at_ms),
       text: c.text,
       topic: c.topic,
     })),
@@ -176,11 +184,13 @@ export const parsePlan = (b: any): CloseoutPlan => {
     if (!Number.isInteger(c?.id) || !["accept", "reject", "skip"].includes(c?.answer)) throw new Error('each claim needs an id and an answer of "accept", "reject" or "skip"');
     const replaces = Array.isArray(c.replaces) ? c.replaces : [];
     if (!replaces.every(Number.isInteger)) throw new Error("replaces must be claim ids");
+    if (c.saidBy !== undefined && (!Number.isInteger(c.saidBy) || c.saidBy < 0)) throw new Error("saidBy must be a speaker's index");
     return {
       answer: c.answer,
       id: c.id,
       ...(typeof c.owner === "string" ? { owner: c.owner } : {}),
       replaces,
+      ...(c.saidBy !== undefined ? { saidBy: c.saidBy as number } : {}),
       ...(c.task === true ? { task: true } : {}),
       ...(typeof c.text === "string" ? { text: c.text } : {}),
       ...(typeof c.topic === "string" ? { topic: c.topic } : {}),
@@ -235,6 +245,13 @@ const applyPlan = (meetingId: number, plan: CloseoutPlan): CloseoutCounts => {
     }
     if (c.owner !== undefined) edit.owner = c.owner;
     if (c.topic !== undefined) edit.topic = c.topic.trim() || null;
+    if (c.saidBy !== undefined) {
+      // Read after the names above were applied, so naming a speaker and attributing to them is one close-out.
+      const who = meetings.speakers(meetingId).find((s) => s.index === c.saidBy);
+      if (!who) throw new Error(`this meeting has no speaker ${c.saidBy + 1}`);
+      if (who.name === meetings.defaultSpeakerName(who.index)) throw new Error(`name ${who.name} first, so claim #${c.id} is filed under a person`);
+      edit.speaker = who.name;
+    }
     k.reviewClaim(c.id, "accept", edit);
     counts.accepted++;
     for (const older of c.replaces ?? []) {
@@ -251,6 +268,7 @@ const applyPlan = (meetingId: number, plan: CloseoutPlan): CloseoutCounts => {
   }
   for (const c of plan.claims) if (c.answer !== "accept" && c.replaces?.length) throw new Error("only an accepted claim can replace another");
   for (const c of plan.claims) if (c.answer !== "accept" && c.task) throw new Error("only an accepted commitment can become a task");
+  for (const c of plan.claims) if (c.answer !== "accept" && c.saidBy !== undefined) throw new Error("only an accepted claim records who said it");
   counts.left = open.size - answered.size;
   rawDb.exec("DELETE FROM kn_briefs");
   return counts;

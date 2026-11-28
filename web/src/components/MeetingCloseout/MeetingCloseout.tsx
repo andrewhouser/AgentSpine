@@ -19,13 +19,18 @@ interface Draft {
   answer: Answer;
   owner: string;
   replaces: number[];
+  /** Record the suggested speaker as who said it (K5). Off until you tick it: speaker detection can be wrong. */
+  saidBy: boolean;
   /** Also make a task from an accepted commitment. Never set for you: the tick is yours. */
   task: boolean;
   text: string;
   topic: string;
 }
 
-const draftOf = (c: CloseoutClaim): Draft => ({ answer: "skip", owner: c.ownerName ?? "", replaces: [], task: false, text: c.text, topic: c.topic ?? "" });
+const draftOf = (c: CloseoutClaim): Draft => ({ answer: "skip", owner: c.ownerName ?? "", replaces: [], saidBy: false, task: false, text: c.text, topic: c.topic ?? "" });
+
+/** A speaker detection has not been told the name of: the server refuses to file a claim under one. */
+const unnamed = (index: number, name: string): boolean => name.trim() === "" || name.trim() === `Speaker ${index + 1}`;
 
 /** One line for a task that would be, or was, made: what, for whom, by when. */
 const taskLine = (t: CommitmentTask): string =>
@@ -90,6 +95,9 @@ export const MeetingCloseout = ({ meeting, onSaved, projects }: MeetingCloseoutP
     setDrafts((cur) => ({ ...cur, [id]: { ...cur[id], ...change } }));
   };
 
+  /** A speaker's name as it stands on this screen: typed here, else the server's. */
+  const speakerName = (index: number): string => names[index] ?? state?.speakers.find((s) => s.index === index)?.name ?? `Speaker ${index + 1}`;
+
   const plan = () => ({
     claims: (state?.claims ?? []).map((c) => {
       const d = drafts[c.id] ?? draftOf(c);
@@ -98,6 +106,10 @@ export const MeetingCloseout = ({ meeting, onSaved, projects }: MeetingCloseoutP
         id: c.id,
         ...(d.answer === "accept" && d.owner !== (c.ownerName ?? "") ? { owner: d.owner } : {}),
         replaces: d.answer === "accept" ? d.replaces : [],
+        // Sent only while that speaker has a name, as on screen: the tick greys out when the name is cleared.
+        ...(d.answer === "accept" && d.saidBy && c.suggestedSpeaker != null && !unnamed(c.suggestedSpeaker, speakerName(c.suggestedSpeaker))
+          ? { saidBy: c.suggestedSpeaker }
+          : {}),
         ...(d.answer === "accept" && d.task && c.canTask ? { task: true } : {}),
         ...(d.answer === "accept" && d.text !== c.text ? { text: d.text } : {}),
         ...(d.answer === "accept" && d.topic !== (c.topic ?? "") ? { topic: d.topic } : {}),
@@ -237,6 +249,18 @@ export const MeetingCloseout = ({ meeting, onSaved, projects }: MeetingCloseoutP
                 <input aria-label={`Owner of claim ${c.id}`} className={styles.input} onChange={(e) => edit(c.id, { owner: e.target.value })} placeholder="Owner" value={d.owner} />
               )}
             </div>
+            {!c.speaker && c.suggestedSpeaker != null && (() => {
+              const index = c.suggestedSpeaker;
+              const shown = speakerName(index);
+              const blank = unnamed(index, shown);
+              return (
+                <label className={styles.check} title="From speaker detection, which can be wrong. Nothing is recorded unless you tick it.">
+                  <input checked={d.saidBy && !blank} disabled={blank} onChange={(e) => edit(c.id, { saidBy: e.target.checked })} type="checkbox" />
+                  {blank ? `Said by ${shown}? Name them above to record who said it.` : `Said by ${shown}`}
+                </label>
+              );
+            })()}
+            {c.speaker && <div className={styles.note}>Said by {c.speaker}</div>}
             <div className={styles.row}>
               {ANSWERS.map((a) => (
                 <button

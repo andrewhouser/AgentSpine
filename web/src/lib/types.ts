@@ -1259,6 +1259,10 @@ export interface CloseoutClaim {
   kind: string;
   ownerName: null | string;
   passage: string;
+  /** Who said it, once a person confirmed it (K5). Absent from an older server. */
+  speaker?: null | string;
+  /** The speaker index detection heard at that moment, to confirm or ignore. Null when there is none. */
+  suggestedSpeaker?: null | number;
   text: string;
   topic: null | string;
 }
@@ -1271,7 +1275,7 @@ export interface CloseoutState {
 }
 
 export interface CloseoutPlan {
-  claims: { answer: "accept" | "reject" | "skip"; id: number; owner?: string; replaces: number[]; task?: boolean; text?: string; topic?: string }[];
+  claims: { answer: "accept" | "reject" | "skip"; id: number; owner?: string; replaces: number[]; saidBy?: number; task?: boolean; text?: string; topic?: string }[];
   projectId: null | number;
   speakers: { index: number; name: string }[];
 }

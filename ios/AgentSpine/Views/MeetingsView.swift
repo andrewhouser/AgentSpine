@@ -934,6 +934,8 @@ private struct CloseoutDraft {
     var answer = "skip"
     var owner: String
     var replaces: Set<Int> = []
+    /// Record the suggested speaker as who said it (K5). Off until you turn it on: speaker detection can be wrong.
+    var saidBy = false
     /// Also make a task from an accepted commitment. Off until you turn it on.
     var task = false
     var text: String
@@ -1069,6 +1071,17 @@ struct MeetingCloseoutView: View {
                     if claim.kind == "commitment" {
                         TextField("Owner", text: draftBinding(claim, \.owner))
                     }
+                    if let said = claim.speaker {
+                        Text("Said by \(said)")
+                            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                            .foregroundStyle(Spine.Palette.textDim)
+                    } else if let index = claim.suggestedSpeaker {
+                        let shown = speakerName(index, closeout)
+                        let blank = Self.unnamed(index, shown)
+                        Toggle(blank ? "Said by \(shown)? Name them above to record who said it." : "Said by \(shown)", isOn: saidByBinding(claim))
+                            .disabled(blank)
+                            .help("From speaker detection, which can be wrong. Nothing is recorded unless you turn it on.")
+                    }
                     Picker("Answer", selection: draftBinding(claim, \.answer)) {
                         Text("Accept").tag("accept")
                         Text("Reject").tag("reject")
@@ -1130,6 +1143,33 @@ struct MeetingCloseoutView: View {
         SpineDate.parse(iso).map { $0.formatted(date: .abbreviated, time: .omitted) } ?? iso
     }
 
+    /// A speaker's name as it stands on this screen: typed here, else the server's.
+    private func speakerName(_ index: Int, _ closeout: CloseoutState) -> String {
+        names[index] ?? closeout.speakers.first { $0.index == index }?.name ?? "Speaker \(index + 1)"
+    }
+
+    /// A speaker detection has not been told the name of: the server refuses to file a claim under one.
+    nonisolated private static func unnamed(_ index: Int, _ name: String) -> Bool {
+        let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty || t == "Speaker \(index + 1)"
+    }
+
+    private func saidByBinding(_ claim: CloseoutClaim) -> Binding<Bool> {
+        Binding(
+            // Shown off while the speaker has no name; `plan` sends nothing for it then either.
+            get: {
+                guard drafts[claim.id]?.saidBy == true, let index = claim.suggestedSpeaker, let closeout else { return false }
+                return !Self.unnamed(index, speakerName(index, closeout))
+            },
+            set: { on in
+                var draft = drafts[claim.id] ?? CloseoutDraft(claim)
+                draft.saidBy = on
+                drafts[claim.id] = draft
+                preview = nil
+            }
+        )
+    }
+
     private func taskBinding(_ claim: CloseoutClaim) -> Binding<Bool> {
         Binding(
             get: { drafts[claim.id]?.task == true },
@@ -1180,6 +1220,8 @@ struct MeetingCloseoutView: View {
             if accepted, draft.text != claim.text { row["text"] = draft.text }
             if accepted, draft.topic != (claim.topic ?? "") { row["topic"] = draft.topic }
             if accepted, draft.task, claim.canTask == true { row["task"] = true }
+            // Sent only while that speaker has a name, as on screen: the toggle greys out when the name is cleared.
+            if accepted, draft.saidBy, let index = claim.suggestedSpeaker, !Self.unnamed(index, speakerName(index, closeout)) { row["saidBy"] = index }
             return row
         }
         let speakers: [[String: Any]] = closeout.speakers.compactMap { speaker in

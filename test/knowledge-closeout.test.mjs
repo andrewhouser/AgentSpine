@@ -163,6 +163,51 @@ console.log("\nMOVING A MEETING SHOWS BOTH BRIEFS");
   check("still nothing moved", k.getClaim(moved).project_id, alpha);
 }
 
+console.log("\nWHO SAID IT — speaker detection suggests, a person confirms (K5)");
+{
+  const m = meetings.startMeeting("mic", null, "Planning");
+  meetings.addSegment(m, "final", 0, 0, 4000, "We agreed the launch moves to August.");
+  meetings.addSegment(m, "final", 1, 4000, 9000, "I will send the revised plan by Friday.");
+  meetings.addSegment(m, "final", 2, 9000, 12000, "Nobody labelled this part.");
+  rawDb.prepare("UPDATE meeting_segments SET speaker = 0 WHERE meeting_id = ? AND ord = 0").run(m);
+  rawDb.prepare("UPDATE meeting_segments SET speaker = 1 WHERE meeting_id = ? AND ord = 1").run(m);
+  meetings.setStatus(m, "done");
+  const ref = `meeting:${m}`;
+  const decided = claim(ref, "The launch moves to August", { atMs: 1200 });
+  const promised = claim(ref, "Send the revised plan by Friday", { atMs: 4000, kind: "commitment" });
+  const unlabelled = claim(ref, "An unlabelled moment", { atMs: 9500 });
+  const noTime = claim(ref, "No moment recorded");
+  const state = c.closeoutState(m);
+  const sug = (id) => state.claims.find((x) => x.id === id).suggestedSpeaker;
+  check("inside a labelled segment: that speaker is suggested", sug(decided), 0);
+  check("at a segment's first moment: that segment's speaker", sug(promised), 1);
+  check("an unlabelled moment, or none, suggests nobody", [sug(unlabelled), sug(noTime)], [null, null]);
+  check("nothing is recorded by being suggested", state.claims.map((x) => x.speaker), [null, null, null, null]);
+
+  check("a speaker still called \"Speaker 2\" cannot be recorded", refuses(() => c.closeMeeting(m, c.parsePlan({ claims: [{ answer: "accept", id: promised, saidBy: 1 }], speakers: [] }))), true);
+  check("a speaker the meeting does not have is refused", refuses(() => c.closeMeeting(m, c.parsePlan({ claims: [{ answer: "accept", id: decided, saidBy: 5 }], speakers: [] }))), true);
+  check("only an accepted claim records who said it", refuses(() => c.closeMeeting(m, c.parsePlan({ claims: [{ answer: "reject", id: unlabelled, saidBy: 0 }], speakers: [{ index: 0, name: "Priya" }] }))), true);
+  check("a malformed speaker is refused before anything opens", refuses(() => c.parsePlan({ claims: [{ answer: "accept", id: decided, saidBy: "Priya" }], speakers: [] })), true);
+  check("and a refused close-out changed nothing", [k.getClaim(promised).review_state, meetings.speakers(m)[1].name], ["proposed", "Speaker 2"]);
+
+  // Naming the speaker and saying they said it is one close-out: the name is applied first.
+  c.closeMeeting(
+    m,
+    c.parsePlan({
+      claims: [
+        { answer: "accept", id: promised, saidBy: 1 },
+        { answer: "accept", id: decided },
+      ],
+      speakers: [{ index: 1, name: "Sam Rivera" }],
+    }),
+  );
+  check("the confirmed speaker is recorded under their name", k.getClaim(promised).speaker, "Sam Rivera");
+  check("a claim nobody attributed keeps no speaker", k.getClaim(decided).speaker, null);
+  const sam = k.upsertEntity("person", "Sam Rivera").id;
+  const said = b.personBrief(sam).sections.flatMap((x) => x.items.map((i) => i.text));
+  check("so Sam's person brief now lists what they said", said.includes("Send the revised plan by Friday"), true);
+}
+
 console.log("\nBRIEFS USE THE SAME STATUS WORDING (S7)");
 {
   const md = b.renderBrief(b.projectBrief(alpha, "Alpha"));
