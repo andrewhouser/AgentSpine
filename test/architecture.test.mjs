@@ -243,5 +243,17 @@ check("area-map.ts makes no file-writing call", FS_WRITE.test(sources["src/area-
 check("the map is a control file", /real\(AREA_MAP_PATH\)/.test(sources["src/tools/write-file.ts"]), true);
 check("only the runner asks for it", filesMatching(/\bareaMapFor\s*\(/).filter((f) => f !== "src/area-map.ts"), ["src/runner.ts"]);
 check("the committed map exists", fs.existsSync(path.join(SRC, "area-map.md")), true);
+console.log("\nEVERY SUITE RUNS: npm test lists each test/*.test.mjs");
+{
+  // `npm test` is a hand-kept list, so a new suite that is not added to it never runs in `npm run check` and its
+  // passing proves nothing. Found 2026-11-28: three suites had been left off, one of them a security rule's (A3).
+  const listed = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts.test;
+  const missing = fs
+    .readdirSync(path.join(ROOT, "test"))
+    .filter((f) => f.endsWith(".test.mjs"))
+    .filter((f) => !listed.includes(`test/${f} `) && !listed.endsWith(`test/${f}`));
+  check("no suite in test/ is left out of npm test", missing, []);
+}
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);

@@ -608,14 +608,12 @@ exempts a row. This answers part of the open questions in `LEARNING.md`; settle 
 Built 2026-11-26. The record is in `docs/archive/PLAN-open-work-done.md`. Left:
 
 - Not verified: the Mini's real ledger (backfill time, index size), and the weights and the 0.5 demotion against real queries.
-- Open: the clients do not show where a match was found.
 
 ### H6. Scheduler: a catch-up window and a stall watchdog (Code)
 
 Built 2026-11-26 and on by default. The record is in `docs/archive/PLAN-open-work-done.md`. Left:
 
 - Not covered by the stall watchdog: post-run learners and pre-loop sizing, which call the model without a run id, and an abandoned run's hung tool, which keeps running beside the next job. Neither has run on the Mini.
-- Known: a PATCH on an overdue job re-arms it, so setting the catch-up override on an overdue job drops that slot.
 
 - Not built: the pre-run script and passing one job's answer to another. Both add a way for text to reach a
   prompt and neither was asked for.

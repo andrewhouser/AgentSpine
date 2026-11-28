@@ -234,6 +234,9 @@ struct ConversationsView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(hit.conversationTitle ?? "Untitled conversation").font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
                                 Text("asked: \(hit.task)").font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption)).foregroundStyle(Spine.Palette.textFaint).lineLimit(1)
+                                if !SearchWords.matchedLine(hit.matched).isEmpty {
+                                    Text(SearchWords.matchedLine(hit.matched)).font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption)).foregroundStyle(Spine.Palette.textFaint)
+                                }
                                 Text(hit.snippet).font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote)).foregroundStyle(Spine.Palette.textDim).lineLimit(3)
                             }
                         }

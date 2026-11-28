@@ -776,16 +776,37 @@ struct FileContent: Codable {
     let truncated: Bool
 }
 
+// MARK: - Search over past runs
+
+/// One hit of `GET /api/search` (PLAN-open-work section 13 H4).
 struct SearchHit: Codable, Identifiable, Hashable {
     let conversationId: Int?
     let conversationTitle: String?
     let finished: String?
+    /// Which part of the run held the words: "answer", "goal", "title" or "tool". Nil from an older server.
+    let matched: String?
     let runId: Int
     let snippet: String
     let task: String
 
     var id: Int { runId }
 }
+
+/// Mirrors `web/src/lib/search.ts`; test/search-screen.test.mjs holds the two equal.
+enum SearchWords {
+    /// "Found in the answer", or "" for a part this build does not know (a newer server).
+    static func matchedLine(_ matched: String?) -> String {
+        switch matched {
+        case "answer": return "Found in the answer"
+        case "goal": return "Found in what you asked"
+        case "title": return "Found in the thread's title"
+        case "tool": return "Found in what it looked up"
+        default: return ""
+        }
+    }
+}
+
+// MARK: - Saved paths
 
 struct SavedPath: Codable {
     let message: String

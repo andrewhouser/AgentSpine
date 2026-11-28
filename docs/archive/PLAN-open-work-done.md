@@ -1332,7 +1332,10 @@ by id with no privacy check, and a test showed a private transcript reaching the
 `privateOutput` from `store.runIsPrivate` (the search's own rule), so fetching a private run pins the fetching run
 and its thread local before the next model call. A run from before the pin was recorded counts as private, so
 fetching an old run pins the thread. Suite: the second H4 section of `test/private-output.test.mjs`. **Open:** the
-clients do not show where a match was found.
+clients do not show where a match was found. **Done 2026-11-28:** each hit on web (Ask), iPhone (Conversations search) and Mac (search) says
+where the words were, from the `matched` the API already returned: "Found in the answer", "in what you asked", "in
+the thread's title", "in what it looked up" (`web/src/lib/search.ts`, `SearchWords`; `test/search-screen.test.mjs`
+holds the two equal and fails if the server names a part with no words).
 
 ### H5. Compaction order for LP3 (Code; part of LP3)
 
@@ -1359,7 +1362,10 @@ which is Hermes's at-most-once rule. Two of its rules are missing:
   `GET /api/schedules`. Per job: `PATCH /api/schedules/:id {"catchup_minutes": N}` (null is the rule, 0 always
   runs). Not on `schedule_update`, whose schema sits in the prompt prefix. Code: `src/schedule-catchup.ts`,
   `src/scheduler.ts`. Suites: `test/schedule-catchup.test.mjs`, `test/scheduler-tick.test.mjs`. Known: a PATCH
-  on an overdue job re-arms it (as before), so setting the override on an overdue job drops that slot.
+  on an overdue job re-arms it (as before), so setting the override on an overdue job drops that slot. **Fixed 2026-11-28:**
+  an edit re-arms an overdue job only when it re-enables it or changes its spec, so a new name, task or catch-up
+  limit keeps the slot and the next tick runs or skips it by the catch-up rule (`updateSchedule`;
+  `test/scheduler-tick.test.mjs`).
 - **Stall watchdog.** An unattended run with no model or tool activity for 600 s (`STALL_IDLE_MS`, 0 is off),
   and nothing in flight still inside its own limit, is stopped and ends `failed` with "Stalled: …" and the
   failure push; 60 s later a run that will not end is closed out and the queue released. Time paused for a

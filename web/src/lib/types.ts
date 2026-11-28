@@ -949,6 +949,8 @@ export interface SearchHit {
   conversationId: null | number;
   conversationTitle: null | string;
   finished: null | string;
+  /** Which part of the run held the words (H4). Absent from an older server. */
+  matched?: "answer" | "goal" | "title" | "tool";
   runId: number;
   snippet: string;
   task: string;

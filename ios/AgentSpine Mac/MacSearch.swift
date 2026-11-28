@@ -64,6 +64,11 @@ struct MacSearchSheet: View {
                 .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                 .foregroundStyle(Spine.Palette.textDim)
                 .lineLimit(2)
+            if !SearchWords.matchedLine(hit.matched).isEmpty {
+                Text(SearchWords.matchedLine(hit.matched))
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textFaint)
+            }
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { SearchHit } from "../../lib/types.ts";
 
 import { api } from "../../lib/api.ts";
+import { matchedLine } from "../../lib/search.ts";
 import { AskBar } from "../AskBar/AskBar.tsx";
 import styles from "../ListPage/ListPage.module.css";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
@@ -67,6 +68,7 @@ export const AskView = ({ onAsk, onOpenConversation }: AskViewProps) => {
           <div className={styles.title}>{h.conversationTitle ?? "Untitled conversation"}</div>
           <div className={styles.meta}>
             asked: {h.task} · {h.finished ? new Date(h.finished).toLocaleDateString() : ""}
+            {matchedLine(h.matched) && ` · ${matchedLine(h.matched)}`}
           </div>
           <div className={styles.snippet}>{h.snippet}</div>
         </button>
