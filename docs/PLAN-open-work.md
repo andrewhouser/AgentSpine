@@ -993,7 +993,9 @@ not taken first, as the text above asks, so it needs `39b2851`, which does not p
 Order: V3's timing and V1's counts (yours), then V2, which waits on V1's counts.
 
 Yours to decide:
-- V2: whether an interruption cancels the run. Proposed: yes, and the partial answer stays on screen, marked.
+- V2: whether an interruption cancels the run. **Decided 2026-11-29: yes.** The run is cancelled, the partial answer
+  stays on screen, marked, and the thread records only what was spoken. V2 is not started: asked the same day whether
+  to build it without V1's counts, you chose to wait for them.
 - V2: speakers, or headphones only, once V1 has the count.
 - Haru or another full-duplex model: parked. Unpark if one ships with tool calling or a way to be told what to
   say, and there is a machine with 16 GB free for it.
