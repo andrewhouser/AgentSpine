@@ -127,6 +127,13 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
 
   const runId = active?.runId;
   const voiceConfig = useVoiceConfig();
+  // The run this view follows now. An earlier run's end can come in after the next message is sent (a spoken reply
+  // can be stopped while it is still being written, and the next thing said then overlaps it), and its reply must
+  // not be read out as the answer to the new one. Set in `send` as well, so there is no gap before the next render.
+  const followed = useRef(runId);
+  useEffect(() => {
+    followed.current = runId;
+  }, [runId]);
 
   const send = useCallback(
     async (task: string, attachments: Attachment[]): Promise<void> => {
@@ -139,6 +146,7 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
       // in hand, and the turn has to render them the moment it appears — waiting for the thread
       // to reload would show a question about a photograph with no photograph under it.
       following.current = true;
+      followed.current = id;
       setActive({ attachments, runId: id, task });
       setSentAt((prev) => ({ ...prev, [id]: new Date().toISOString() }));
     },
@@ -167,14 +175,16 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
       .thread(conversationId)
       .then((t) => {
         setThread(t);
+        const current = followed.current === runId;
         clearLive();
         const turn = t.turns.find((x) => x.id === runId);
-        notifyReply(turn && turn.status !== "failed" ? turn.summary : null);
+        if (current) notifyReply(turn && turn.status !== "failed" ? turn.summary : null);
       })
       .catch(() => {
+        const current = followed.current === runId;
         clearLive();
         reloadThread();
-        notifyReply(null);
+        if (current) notifyReply(null);
       });
   }, [conversationId, notifyReply, onTitleMayHaveChanged, reloadThread, runId, setThread]);
 

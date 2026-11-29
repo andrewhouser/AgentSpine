@@ -144,7 +144,7 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
   const ticker = useRef<number | undefined>(undefined);
   const awaitingReply = useRef(false);
   // The reply being spoken, or null. `sent` is false until the message is accepted, so an earlier turn still on screen
-  // cannot be read out as the answer to it.
+  // cannot be read out as the answer to it, as it streams or when it ends.
   const reply = useRef<null | SpokenReply>(null);
   const sent = useRef(false);
   /** When the last utterance ended, for the time-to-first-sound line (V3). */
@@ -222,10 +222,15 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
       );
     };
     const none = (): void => {};
+    const seg = new Segmenter({ maxMs: TURN_MAX_MS }, collect, none, none);
+    // It starts from the room the listening segmenter learned, as an open microphone would (V2). Left to learn the
+    // room from its own first frame, it can take a reply that is already sounding for the room and count no echo.
+    const floor = segmenter.current?.floor;
+    if (floor != null) seg.startFrom(floor);
     echo.current = {
       down: new Downsampler(ctx.sampleRate),
       heard,
-      seg: new Segmenter({ maxMs: TURN_MAX_MS }, collect, none, none),
+      seg,
       startedAt: Date.now(),
       test: echoTest,
     };
@@ -428,6 +433,9 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
   }, [clearTimers, disable, onUtterance, setState, startTimeout]);
 
   const stopSpeaking = useCallback((): void => {
+    // Stop is only on screen while speaking. A press that lands as a draft is withdrawn finds "thinking", and
+    // dropping the wait there would leave the loop in "thinking" for good: nothing would ever resume it.
+    if (stateRef.current !== "speaking") return;
     // The rest of this reply is not wanted either, including what has not been written yet.
     awaitingReply.current = false;
     cancelSpeech();
@@ -567,7 +575,8 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
 
   const notifyReply = useCallback(
     (summary: null | string): void => {
-      if (!awaitingReply.current || (stateRef.current !== "thinking" && stateRef.current !== "speaking")) return;
+      // `sent` for the same reason as in notifyPartial: until the message is accepted, a run that ends is an earlier one.
+      if (!awaitingReply.current || !sent.current || (stateRef.current !== "thinking" && stateRef.current !== "speaking")) return;
       awaitingReply.current = false;
 
       if (!summary || !latest.current.speakReady) {

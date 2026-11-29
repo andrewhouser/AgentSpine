@@ -820,8 +820,7 @@ The model-worded version is not built: use the code version first and decide whe
 - **How many are pinned:** iPhone is not changed: iOS's tab bar shows four and folds the rest, so fewer than four would need a hand-built More tab (and deep links that can reach into it). Yours to decide whether that is worth building.
 - Not done: nothing has been seen running on a device or against the Mini. A dismiss can say why (built 2026-11-29), and nothing
   learns from it. **Decision:** learning needs a path that keeps the reason local all the way, and the reason is not
-  cleared when transcript retention clears quotes (deleting the meeting removes it). Also not done: a to-do whose
-  words were cleared cannot be dismissed (the server answers "a to-do needs words"; an older bug). Swift has
+  cleared when transcript retention clears quotes (deleting the meeting removes it). Also not done: Swift has
   no project link above a project's thread (the iPhone thread list already groups threads under their project).
 
 ### What has been seen working (2026-11-26)
@@ -931,14 +930,18 @@ nothing sent as a message. The numbers decide V2's design: energy threshold alon
 playback level, or comparing what Whisper heard against the text being spoken. Headphones are the easy case
 and should be counted separately. [Fable] for the harness; the room is yours.
 
-**Built 2026-11-29 by Opus (`3987e4d`). Open until Fable has reviewed it.** The text above is the request as it was
-written. To review: `startEcho` and `endEcho` in `web/src/hooks/useVoiceSession.ts`, the `echoTest` setting
-(`web/src/lib/voiceSettings.ts`; Settings, Voice) and "The echo test" in `docs/VOICE.md`. Check that nothing the test
-hears can become a message or be saved, that it changes nothing when it is off, and that its counts can answer V2's
-question. It transcribes through `listenForTurn`, so stock noise phrases come back empty, not as Whisper wrote
-them. It has no automated test and has not been run.
+**Built 2026-11-29 by Opus (`3987e4d`), reviewed by Fable the same day.** The text above is the request as it was
+written. The code is `startEcho` and `endEcho` in `web/src/hooks/useVoiceSession.ts`, the `echoTest` setting
+(`web/src/lib/voiceSettings.ts`; Settings, Voice) and "The echo test" in `docs/VOICE.md`. The review read it for three
+things. Nothing the test hears can become a message or be saved: it never reaches `handleUtterance`, the server removes
+both temp files, and the only output is the console line. Off, it changes nothing. One fix so the counts can answer
+V2's question: the test's segmenter now starts from the room level the listening one learned (`startFrom` in
+`web/src/lib/vad.ts`, tested). Started cold on a reply that was already sounding, it took the echo for the room and
+counted none. Two limits when reading the counts: it transcribes through `listenForTurn`, so stock noise phrases come
+back empty, not as Whisper wrote them; and the line does not carry the text being spoken, so comparing the two (V2's
+third option) is done by eye against the screen. The hook has no automated test and has not been run.
 
-After the review, you: run each case (speakers or headphones, quiet or talking over it) in the real room and keep the
+Yours now: run each case (speakers or headphones, quiet or talking over it) in the real room and keep the
 `[voice echo]` lines from the browser console.
 
 ### V2. Barge-in: talking stops it (Code, after V1)
@@ -963,19 +966,31 @@ until that is known. Measure first and after: time from end of speech to first s
 model, in the table in `docs/VOICE.md`. This does nothing for the ~5 s before "Thinking…" (the end-of-speech
 wait and two Whisper passes); that is a separate item if the number still hurts. [Fable].
 
-**Built 2026-11-29 by Opus (`3987e4d`). Open until Fable has reviewed it.** The text above is the request as it was
-written. To review: `settledMarkdown` and `planNext` (`src/senses/speech.ts`, tested at every prefix of the sample
-replies in `test/speech.test.mjs`), `POST /api/voice/plan`, and the playback in `useVoiceSession.ts` with its effect
-in `ChatView.tsx`. The playback has no automated test and has not been heard, so look hardest there: Stop partway
-through a reply, a streamed draft that is withdrawn, a failed run, a failed speech request, a final reply that
-differs from the draft, and an earlier turn still on screen when a new message is sent.
+**Built 2026-11-29 by Opus (`3987e4d`), reviewed by Fable the same day.** The text above is the request as it was
+written. The code is `settledMarkdown` and `planNext` (`src/senses/speech.ts`), `POST /api/voice/plan`, and the
+playback in `useVoiceSession.ts` with its effect in `ChatView.tsx`. What the review found and fixed:
 
-After the review, you: measure the time to the first sound on the Mini with the real model. The "before" number was
+- The planner said things the finished reply does not contain, and the reply then started again from the top. Random
+  markdown found what the hand-written samples did not (216 of 3,000 replies at first, none of 96,000 now): a sentence
+  ending in a web address ("See link." when the whole reads "See link Done."), an address in backticks (`speakable`
+  took the closing backtick into the address, so it now stops at a backtick or an angle bracket, for finished replies
+  too), a quoted list number, a tag or link that opens on one line and closes on the one being written, and a backtick
+  in a table cell. `test/speech.test.mjs` now runs 1,500 random replies at every prefix as well as the samples.
+- An earlier run that ended just as the next message was sent could be read out as its answer, which Stop partway
+  through a reply makes possible. `notifyReply` now waits for the send to be accepted, as `notifyPartial` did, and
+  `ChatView` does not report the end of a run it no longer follows.
+- Stop pressed as a draft was withdrawn left the loop in "thinking" for good. It now does nothing unless speaking.
+
+Read and left as built: a withdrawn draft, a failed run and a failed speech request each stop speech and reopen the
+microphone. A finished reply that differs from what was said is said whole from the top, on purpose, so a reply
+replaced by a refusal is heard as one. The playback still has no automated test and has not been heard.
+
+Yours now: measure the time to the first sound on the Mini with the real model. The "before" number was
 not taken first, as the text above asks, so it needs `39b2851`, which does not print the number: time it by hand.
 
 ### Sequence and decisions
 
-Order: Fable reviews V1 and V3, then V3's timing and V1's counts (yours), then V2, which waits on V1's counts.
+Order: V3's timing and V1's counts (yours), then V2, which waits on V1's counts.
 
 Yours to decide:
 - V2: whether an interruption cancels the run. Proposed: yes, and the partial answer stays on screen, marked.

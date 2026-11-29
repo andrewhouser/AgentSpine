@@ -126,6 +126,13 @@ assert.equal(speakable(long, 25), "First sentence here.");
     "![A photo. Of it](a.png) is here.\r\nWindows line. Ends. <b>Tag. Text</b> ok. Bye.",
     "It was about 18 to 3.5 now. Then it was 3.5 again. Version 1.2.3 shipped. Good.",
     "One sentence that goes on and on and on past any small cap without a stop until here. Then two.",
+    // Each of these said something the finished reply does not contain, and so started again from the top.
+    "See https://example.test/x. Done. More text here. End.",
+    "Open `http://localhost:8787` in your browser. Then run `npm test`. Good.",
+    "> 1. Quoted first. Then more.\n> 2. Quoted second. End.",
+    "If a < b then stop.\n> And *so. On* here. Fine.\nLast. One.",
+    "| Flag | Means |\n|---|---|\n| `-v | loud |\nUse `-q` for quiet. Then go. Done.",
+    "A [label. That\nends](https://example.test/a>b)1. First. Then < c. And > d. End.",
   ];
   let points = 0;
   for (const reply of replies) {
@@ -153,6 +160,41 @@ assert.equal(speakable(long, 25), "First sentence here.");
   // A different reply is said whole, and a finished one that is shorter adds nothing.
   assert.deepEqual(planNext("It is raining.", "It is sunny.", true, 900), { changed: true, chunks: ["It is raining."], spoken: "It is raining." });
   assert.deepEqual(planNext("It is", "It is sunny.", false, 900).chunks, []);
+
+  // A stop on the end of a web address belongs to the address: the finished reply reads "See link Done."
+  assert.equal(settledMarkdown("See https://example.test/x. Done. More"), "See https://example.test/x. Done.");
+  assert.deepEqual(planNext("See https://example.test/x. Do", "", false, 900).chunks, []);
+  assert.equal(settledMarkdown("> 1. Fir"), "", "a quoted list number is not a sentence either");
+  // An address in backticks used to keep one backtick, which paired with the next one anywhere later in the reply.
+  assert.equal(speakable("Open `http://localhost:8787` now. Then run `npm test`."), "Open link now. Then run npm test.");
+
+  // The same check on random markdown. The samples above are written by hand, and every case in the second group
+  // was found this way, not by thought. Prefixes are also tried with the end trimmed, as the stream sends them.
+  const bits = ["word", "Then", "3.5", "1.", "2)", ". ", "! ", "? ", ".", " ", " ", " ", "\n", "\n\n", "`", "```", "*", "**", "_", "[", "]", "(", ")", "](", "<", ">", "|", "| a | b |\n", "# ", "- ", "> ", "https://example.test/a.b", "http://x.test/y", "…", '"', ":", "~~", "e.g.", "---\n", "\r\n", '."', "!)", "1. "];
+  let seed = 20261129;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let n = 0; n < 1500; n++) {
+    const reply = Array.from({ length: 4 + Math.floor(random() * 22) }, () => bits[Math.floor(random() * bits.length)]).join("");
+    for (const trim of [false, true]) {
+      const whole = speakable(reply, 900);
+      let spoken = "";
+      const said = [];
+      for (let i = 0; i <= reply.length; i++) {
+        const plan = planNext(trim ? reply.slice(0, i).trimEnd() : reply.slice(0, i), spoken, false, 900);
+        assert.ok(!plan.changed && whole.startsWith(plan.spoken), `${i} characters of ${JSON.stringify(reply)}: said ${JSON.stringify(plan.spoken)}, whole is ${JSON.stringify(whole)}`);
+        spoken = plan.spoken;
+        said.push(...plan.chunks);
+      }
+      const last = planNext(reply, spoken, true, 900);
+      assert.equal(last.changed, false, JSON.stringify(reply));
+      assert.equal([...said, ...last.chunks].join(" "), whole, JSON.stringify(reply));
+    }
+  }
 }
 
 console.log("speech: ok");

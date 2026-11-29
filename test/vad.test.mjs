@@ -60,6 +60,20 @@ assert.equal(run([noise(6000, 0.01)]).heard.length, 0);
 // Speech still rises above that louder room.
 assert.equal(run([noise(3000, 0.01), tone(1000, 0.3), noise(1500, 0.01)]).heard.length, 1);
 
+// A second segmenter on the same microphone (the echo test) starts from the room the first one learned. Started cold
+// on sound that is already playing, it takes that sound for the room and hears nothing.
+{
+  const room = run([noise(3000)]).seg.floor;
+  const echo = [tone(2000, 0.02), noise(1500)];
+  assert.equal(run(echo).heard.length, 0, "cold: the echo is taken for the room");
+  const heard = [];
+  const warm = new Segmenter({}, (pcm) => heard.push(pcm));
+  assert.equal(warm.floor, null);
+  warm.startFrom(room);
+  for (const part of echo) warm.push(part);
+  assert.equal(heard.length, 1, "warm: the echo is heard");
+}
+
 // Pre-roll: the audio before speech was recognised is kept, so a wake word's first syllable survives.
 {
   const { heard } = run([noise(1500), tone(1000), noise(1500)], { preRollMs: 300 });

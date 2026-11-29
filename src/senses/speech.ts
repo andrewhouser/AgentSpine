@@ -42,7 +42,9 @@ export const speakable = (markdown: string, maxChars = Infinity): string => {
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1") // image: keep its alt text
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1") // link: keep its label
     .replace(/<https?:\/\/[^>]+>/g, "link")
-    .replace(/https?:\/\/\S+/g, "link")
+    // An address stops at a backtick or an angle bracket. Taking them into the address left `http://localhost:8787`
+    // with one stray backtick, which then paired with the next one in the reply, however far on.
+    .replace(/https?:\/\/[^\s`<>]+/g, "link")
     .replace(/<[^>]+>/g, "") // stray HTML
     .replace(/`([^`]*)`/g, "$1")
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
@@ -139,8 +141,13 @@ export const settledMarkdown = (markdown: string): string => {
 
 const settleOnce = (input: string, cut: boolean): string => {
   let text = input;
-  // Closed fences are blanked at the same length, so the checks below do not read code as prose.
-  const blank = (t: string): string => t.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, "x"));
+  // Closed fences and table rows are blanked at the same length, in the order `speakable` takes them out, so the
+  // checks below do not read code or a cell as prose. A backtick in a cell is not there to pair with a later one.
+  const blank = (t: string): string =>
+    t.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, "x")).replace(/^[ \t]*\|.*\|[ \t]*$/gm, (row) => "x".repeat(row.length));
+  // A link's address goes before tags are looked for, so a ">" inside one closes nothing.
+  const noAddresses = (t: string): string =>
+    t.replace(/(!\[[^\]]*\]|\[[^\]]+\])(\([^)]*\))/g, (_, label: string, address: string) => label + address.replace(/[^\n]/g, "x"));
   const holdFrom = (at: number): void => {
     if (at >= 0) text = text.slice(0, text.lastIndexOf("\n", at - 1) + 1);
   };
@@ -149,10 +156,15 @@ const settleOnce = (input: string, cut: boolean): string => {
   const ticks = [...blank(text).matchAll(/`/g)];
   if (ticks.length % 2) holdFrom(ticks[ticks.length - 1]!.index);
   for (const [open, close] of [["<", ">"], ["[", "]"], ["](", ")"]] as const) {
-    const seen = blank(text);
+    const seen = open === "<" ? noAddresses(blank(text)) : blank(text);
+    const lastBreak = seen.lastIndexOf("\n");
     for (let at = seen.indexOf(open); at >= 0; ) {
       const end = seen.indexOf(close, at + open.length);
-      if (end < 0) {
+      // Held while it is open, and also when it opened on an earlier line and closes on the line still being written.
+      // `speakable` takes a tag or a link's address out, line break and all, so the two lines become one and the
+      // earlier line's formatting reaches into this one. A link's label is kept, but where it ends decides what
+      // the rest of the line starts with (a list number, say).
+      if (end < 0 || (at < lastBreak && end > lastBreak)) {
         holdFrom(at);
         break;
       }
@@ -167,8 +179,14 @@ const settleOnce = (input: string, cut: boolean): string => {
   // Not "…": `speakable` adds a full stop after one at the end of a line, and this line may go on.
   // The stop has to be followed by something, which the first pass checks. A later pass sees the text already cut
   // there, so the end of the line counts for it.
-  for (const m of line.matchAll(cut ? /[.!?]["')\]]?(?=\s|$)/g : /[.!?]["')\]]?(?=\s)/g)) end = m.index + m[0].length;
-  return text.slice(0, lineStart) + (/^\s*\d+[.)]$/.test(line.slice(0, end)) ? "" : line.slice(0, end));
+  for (const m of line.matchAll(cut ? /[.!?]["')\]]?(?=\s|$)/g : /[.!?]["')\]]?(?=\s)/g)) {
+    const stop = m.index + m[0].length;
+    // A stop on the end of a web address is part of the address to `speakable` ("link"), so the sentence has not
+    // ended there. Cut at it and the piece is said as "See link." when the whole reply reads "See link Done.", and
+    // the reply then starts again from the top (found by fuzzing, 216 of 3,000 random replies).
+    if (!/https?:\/\/[^\s`<>]*$/.test(line.slice(0, stop))) end = stop;
+  }
+  return text.slice(0, lineStart) + (/^[\s>]*\d+[.)]$/.test(line.slice(0, end)) ? "" : line.slice(0, end));
 };
 
 export interface SpeechPlan {

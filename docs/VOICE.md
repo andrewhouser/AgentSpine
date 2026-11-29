@@ -101,8 +101,9 @@ differ, and the `heard "…"` text beside the Hands-free button is how you see w
 A reply is now spoken while it is still being written. Each time there is something new, the browser sends the
 text so far and what has already been said, and the server returns only sentences that nothing written later can
 change (`planNext` in `src/senses/speech.ts`). An open code block, link, tag or stray backtick is held back from the
-start of its line, and so is an unfinished line with formatting in it. `test/speech.test.mjs` checks every prefix of
-its sample replies at several caps. The finished reply comes from the ledger and only the rest of it is added. If
+start of its line, and so is an unfinished line with formatting in it. A stop on the end of a web address is not the
+end of a sentence, because the address is read as "link" with the stop inside it. `test/speech.test.mjs` checks every
+prefix of its sample replies at several caps, and of 1,500 random ones. The finished reply comes from the ledger and only the rest of it is added. If
 what streamed was not the answer, speech stops; if the finished reply is different, it is said whole.
 
 The browser console gets one line per spoken reply: `[voice] first sound N ms after you stopped`. The clock starts
@@ -116,8 +117,8 @@ Settings, Voice, **Echo test** measures what the microphone hears while a reply 
 the case you are testing (speakers or headphones, quiet or talking over it) and ask for a few long replies. Each one
 adds a `[voice echo]` line to the browser console with how many stretches of speech it heard, how long each was, how
 loud, and what Whisper wrote. An empty `heard` means Whisper wrote nothing or only a stock noise phrase. A reply with
-no echo is logged as 0, so the counts can be turned into a rate. The test has its own segmenter and never sends a
-message. The app does not save what it heard. The numbers decide whether talking over it (V2) can work on speakers
+no echo is logged as 0, so the counts can be turned into a rate. The test has its own segmenter, which starts from
+the room level the listening one has learned, as an open microphone would, and never sends a message. The app does not save what it heard. The numbers decide whether talking over it (V2) can work on speakers
 or only on headphones.
 
 ### Why not just tell Whisper the word?

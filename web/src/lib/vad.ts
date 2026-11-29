@@ -85,6 +85,22 @@ export class Segmenter {
     return this.active;
   }
 
+  /** The room level learned so far, or null before the first frame. */
+  get floor(): null | number {
+    return this.seeded ? this.floorDb : null;
+  }
+
+  /**
+   * Start from a room another segmenter on the same microphone has already learned.
+   *
+   * A cold segmenter takes its first frame for the room. Started while sound is already playing, it takes that
+   * sound for the room, and at -37 dB the sound then never clears the start threshold: it is counted as nothing.
+   */
+  startFrom(floorDb: number): void {
+    this.floorDb = Math.min(FLOOR_MAX_DB, Math.max(FLOOR_MIN_DB, floorDb));
+    this.seeded = true;
+  }
+
   /** Change the length cap without disturbing an utterance already in flight. */
   setMaxMs(ms: number): void {
     this.opts.maxMs = ms;
