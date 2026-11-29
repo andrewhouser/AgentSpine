@@ -413,6 +413,18 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
   folder on the Mini, declare it in `policy.build.repos` with `gitWrite` and a `check` command, and nothing else
   changes. `propose_change` is unavailable until then.
 
+- **SC8 The builder's check is a stop condition in code, not a sentence in its prompt (proposed 2026-11-29; Code,
+  after SC4).** Today the builder is told in words to run the declared checks and "commit on that branch when it
+  passes" (`src/tools/propose-change.ts`), and `run_command` reports `PASSED (exit 0)`, but nothing in
+  `git-write.ts` was found that refuses a commit when the last check failed or never ran. Three parts:
+  (a) a builder run carries a goal and a named declared check command as inputs, and the run counts as done only
+  when code saw that command exit 0 after the last edit; a run that ends without it reports "not verified", never
+  success. (b) `git_write` refuses a commit in the builder's clone unless that pass is on record for the current
+  tree. (c) When a check or a review finds a fault, the finding goes back to the same builder thread instead of a
+  fresh one, because it holds the reasons for its choices and its prefix is already cached on the model host.
+  The idea is from a video on Claude Code's goal mode (2026-11-28), where the agent dropped one of its author's
+  own steps because the score fell. Not measured here: fold it into SC1's three-change measurement by counting
+  how many runs claim success without a passing check.
 ### SL. Self-learning: reflect on the work and propose what you had not asked for
 
 - **SL1 Switch on what is built (You).** In order: N2 live half, ROLLOUT step 3, then step 5. This settles the
