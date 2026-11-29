@@ -527,12 +527,17 @@ const fileAsTask = (meeting: store.MeetingRow, item: Candidate, startMs: number,
  * the meeting's project if it has one by then, with the words as edited; `dismiss` keeps the row, so
  * the meeting still shows what was found and turned down. Only an item waiting for review can be
  * answered, so a double click cannot add it twice. Returns the task id for `add`.
+ *
+ * A dismiss may say why, optionally and trimmed and cut as a rejected approval's reason is. It stops there:
+ * the reason is kept on this row and nowhere else. An approval's reason goes through `remember`, which
+ * embeds it, offers it to later runs and outlives the meeting, and these words come from private meeting
+ * work, so no memory is written and no learner reads them. The meeting's delete takes the row with it.
  */
 export const answerWorkItem = (
   meetingId: number,
   itemId: number,
   action: "add" | "dismiss",
-  edits: { owner?: null | string; task?: string } = {},
+  edits: { owner?: null | string; reason?: string; task?: string } = {},
 ): { error: string } | { taskId: null | number } => {
   const meeting = store.getMeeting(meetingId);
   const item = store.getWorkItem(itemId);
@@ -543,7 +548,7 @@ export const answerWorkItem = (
   const owner = edits.owner === undefined ? undefined : edits.owner?.trim() || null;
   store.editWorkItem(itemId, { owner, task });
   if (action === "dismiss") {
-    store.setWorkItemVerdict(itemId, "dismissed", null);
+    store.setWorkItemVerdict(itemId, "dismissed", edits.reason?.trim().slice(0, 300) || null);
     return { taskId: null };
   }
   const taskId = fileAsTask(

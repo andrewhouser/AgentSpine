@@ -308,6 +308,7 @@ struct MeetingDetailView: View {
     var onDeleted: (() -> Void)?
     @State private var confirmDelete = false
     @State private var detail: MeetingDetail?
+    @State private var marks: [MeetingMark] = []
     @State private var cards: ContextCards?
     @State private var error: String?
     @State private var renaming = false
@@ -807,7 +808,8 @@ struct MeetingDetailView: View {
     }
 
     private func transcriptSection(_ segments: [MeetingSegment]) -> some View {
-        Section("Transcript") {
+        let marked = TranscriptMarks(segments, marks)
+        return Section("Transcript") {
             if segments.isEmpty {
                 Text("No transcript yet.").foregroundStyle(Spine.Palette.textDim)
             }
@@ -824,24 +826,27 @@ struct MeetingDetailView: View {
                             Text(turn.segments[0].timestamp)
                                 .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).monospacedDigit()).foregroundStyle(Spine.Palette.textDim)
                         }
-                        Text(turn.text)
+                        Text(marked.text(turn.segments))
                     }
                 } else {
                     ForEach(turn.segments) { segment in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(segment.timestamp)
                                 .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).monospacedDigit()).foregroundStyle(Spine.Palette.textDim)
-                            Text(segment.text)
+                            Text(marked.text([segment]))
                         }
                     }
                 }
             }
+            if let tail = marked.tail { Text(tail) }
         }
     }
 
     private func load() async {
         do {
             detail = try await APIClient.shared.meeting(meetingID)
+            // Extra: without the marks the meeting still opens.
+            marks = (try? await APIClient.shared.meetingMarks(meetingID)) ?? []
             if let meeting = detail?.meeting { tags = meeting.tagList }
             if detail?.meeting.isRecording == true {
                 cards = try? await APIClient.shared.meetingContext(meetingID)
@@ -957,6 +962,7 @@ struct MeetingCloseoutView: View {
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
     @State private var closeout: CloseoutState?
+    @State private var marks: [MeetingMark] = []
     /// Which waiting item is on screen: one at a time (section 15, R4).
     @State private var step = 0
     @State private var names: [Int: String] = [:]
@@ -976,6 +982,7 @@ struct MeetingCloseoutView: View {
                 if let closeout {
                     speakersSection(closeout)
                     projectSection(closeout)
+                    if !marks.isEmpty { marksSection }
                     claimsSection(closeout)
                     if let preview { previewSections(preview) }
                 } else if error == nil {
@@ -1001,6 +1008,8 @@ struct MeetingCloseoutView: View {
         #endif
         .task {
             guard closeout == nil else { return }
+            // The moments are a help while reviewing, so a failure to read them does not stop the close-out.
+            marks = (try? await APIClient.shared.meetingMarks(meetingID)) ?? []
             do {
                 let first = try await APIClient.shared.meetingCloseout(meetingID, project: nil)
                 projectID = first.meeting.projectId
@@ -1037,6 +1046,15 @@ struct MeetingCloseoutView: View {
             }
             if projectID != nil, projectID != closeout.meeting.projectId {
                 Toggle("Keep the full transcript searchable", isOn: $keepTranscript)
+            }
+        }
+    }
+
+    /// Each marked moment with the transcript around it, which is all a mark points at.
+    private var marksSection: some View {
+        Section("Moments you marked") {
+            ForEach(marks) { mark in
+                MomentLinkView(moment: MomentRef(at: nil, atMs: mark.atMs, audio: false, meetingId: meetingID, meetingTitle: "You marked this", quote: "", speaker: nil))
             }
         }
     }
@@ -1271,6 +1289,9 @@ struct TodoReviewRow: View {
 
     @State private var task: String
     @State private var owner: String
+    /// "Not a to-do" was pressed: it offers a reason, and an empty one dismisses just the same.
+    @State private var dismissing = false
+    @State private var reason = ""
     @State private var busy = false
     @State private var error: String?
 
@@ -1296,15 +1317,7 @@ struct TodoReviewRow: View {
                     .italic()
                     .foregroundStyle(Spine.Palette.textDim)
             }
-            HStack(spacing: Spine.Space.sm) {
-                Button("Add to tasks") { Task { await answer(add: true) } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(busy || task.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Not a to-do") { Task { await answer(add: false) } }
-                    .buttonStyle(.bordered)
-                    .disabled(busy)
-            }
-            .controlSize(.small)
+            if dismissing { dismissRow } else { answerRow }
             if let error {
                 Text(error)
                     .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
@@ -1314,12 +1327,45 @@ struct TodoReviewRow: View {
         .padding(.vertical, 2)
     }
 
+    private var answerRow: some View {
+        HStack(spacing: Spine.Space.sm) {
+            Button("Add to tasks") { Task { await answer(add: true) } }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy || task.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Not a to-do") { dismissing = true }
+                .buttonStyle(.bordered)
+                .disabled(busy)
+        }
+        .controlSize(.small)
+    }
+
+    /// The same optional question a rejected approval asks. This reason stays with the meeting and teaches nothing.
+    private var dismissRow: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.xs) {
+            TextField("Why not? (optional, kept with this meeting only)", text: $reason)
+                .disabled(busy)
+                .onSubmit {
+                    guard !busy else { return }
+                    Task { await answer(add: false) }
+                }
+            HStack(spacing: Spine.Space.sm) {
+                Button("Not a to-do") { Task { await answer(add: false) } }
+                    .buttonStyle(.bordered)
+                    .disabled(busy)
+                Button("Cancel") { dismissing = false }
+                    .buttonStyle(.borderless)
+                    .disabled(busy)
+            }
+            .controlSize(.small)
+        }
+    }
+
     private func answer(add: Bool) async {
         busy = true
         defer { busy = false }
         do {
             let trimmed = owner.trimmingCharacters(in: .whitespaces)
-            _ = try await APIClient.shared.answerWorkItem(meetingID: meetingID, itemID: item.id, add: add, task: task, owner: trimmed.isEmpty ? nil : trimmed)
+            _ = try await APIClient.shared.answerWorkItem(meetingID: meetingID, itemID: item.id, add: add, task: task, owner: trimmed.isEmpty ? nil : trimmed, reason: reason.trimmingCharacters(in: .whitespacesAndNewlines))
             error = nil
             onAnswered()
         } catch {

@@ -5,6 +5,7 @@ import type { Schedule, ScheduleVersion } from "../../lib/types.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
 import { scheduleSkipLine } from "../../lib/today.ts";
+import { AskBar } from "../AskBar/AskBar.tsx";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
 import { ScheduleForm } from "../ScheduleForm/ScheduleForm.tsx";
 import styles from "./SchedulesView.module.css";
@@ -20,7 +21,7 @@ interface Draft {
 const when = (iso: null | string): string =>
   iso ? new Date(iso).toLocaleString() : "—";
 
-export const SchedulesView = () => {
+export const SchedulesView = ({ onAsk }: { onAsk: (text: string) => Promise<void> }) => {
   const [schedules, refresh] = useResource(api.listSchedules, NO_SCHEDULES);
   const [running, setRunning] = useState<null | number>(null);
   const [editing, setEditing] = useState<null | number>(null);
@@ -239,6 +240,7 @@ export const SchedulesView = () => {
       ))}
 
       <ScheduleForm onCreated={refresh} />
+      <AskBar onAsk={onAsk} placeholder="Ask anything…" />
     </div>
   );
 };

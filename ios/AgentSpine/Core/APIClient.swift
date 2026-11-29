@@ -865,6 +865,16 @@ final class APIClient {
         try await send(request("/api/people/due"), as: DueGroups.self)
     }
 
+    /// Your open commitments owed to nobody yet (section 15, R7).
+    func peopleUnplaced() async throws -> [UnplacedItem] {
+        try await send(request("/api/people/unplaced"), as: [UnplacedItem].self)
+    }
+
+    /// Say who a commitment of yours is owed to: a review, like `setDirection`, that leaves its owner alone.
+    func setOwedTo(_ claimId: Int, name: String) async throws {
+        try await sendRaw(jsonRequest("/api/knowledge/claims/\(claimId)", method: "PATCH", body: ["owedTo": name, "review": "accept"]))
+    }
+
     func person(_ id: Int) async throws -> Person {
         try await send(request("/api/people/\(id)"), as: Person.self)
     }
@@ -1545,6 +1555,10 @@ final class APIClient {
         try await send(jsonRequest("/api/meetings/\(id)/marks", method: "POST", body: ["atMs": atMs]), as: MeetingMark.self)
     }
 
+    func meetingMarks(_ id: Int) async throws -> [MeetingMark] {
+        try await send(request("/api/meetings/\(id)/marks"), as: [MeetingMark].self)
+    }
+
     func meetingAround(_ id: Int, atMs: Int) async throws -> [AroundLine] {
         try await send(request("/api/meetings/\(id)/around", query: ["atMs": String(max(0, atMs))]), as: [AroundLine].self)
     }
@@ -1574,9 +1588,11 @@ final class APIClient {
     }
 
     /// Answer one to-do on a meeting's "To-dos found" list (section 15, R12): the only way one reaches Tasks.
-    func answerWorkItem(meetingID: Int, itemID: Int, add: Bool, task: String, owner: String?) async throws -> WorkItemAnswer {
+    func answerWorkItem(meetingID: Int, itemID: Int, add: Bool, task: String, owner: String?, reason: String = "") async throws -> WorkItemAnswer {
         var body: [String: Any] = ["action": add ? "add" : "dismiss", "task": task]
         body["owner"] = owner ?? NSNull()
+        // Why it was turned down, optional: kept with the meeting only, never a memory.
+        if !add, !reason.isEmpty { body["reason"] = reason }
         return try await send(jsonRequest("/api/meetings/\(meetingID)/work-items/\(itemID)", method: "POST", body: body), as: WorkItemAnswer.self)
     }
 

@@ -22,7 +22,7 @@ const words = await import("../web/src/lib/people.ts");
 const store = await import("../src/memory/store.ts");
 await import("../src/meetings/store.ts");
 const k = await import("../src/knowledge/store.ts");
-const { listDue, listPeople, readPerson } = await import("../src/knowledge/people.ts");
+const { listDue, listPeople, listUnplaced, readPerson } = await import("../src/knowledge/people.ts");
 
 const MODELS = path.join(path.dirname(import.meta.dirname), "ios/AgentSpine/Core/Models.swift");
 
@@ -50,6 +50,9 @@ const webLines = [
   ...preps.map(([y, t]) => words.prepLine({ theyOwe: t, youOwe: y })),
   ...dirs.map(([d, n]) => words.dueOwnerLine(d, n)),
   ...dues.map(words.dueWhenLine),
+  words.UNPLACED_TITLE,
+  words.UNPLACED_NOTE,
+  words.UNPLACED_PICK,
 ];
 
 console.log("\nTHE WEB'S WORDS");
@@ -73,6 +76,10 @@ const NOW = new Date("2026-11-26T15:00:00Z");
 const person = readPerson(lee.id, NOW);
 const list = listPeople(NOW);
 const due = listDue(NOW);
+const soloId = Number(store.rawDb.prepare("INSERT INTO meetings (title, device, started, status) VALUES ('Focus time', 'test', '2026-11-25T09:00:00Z', 'done')").run().lastInsertRowid);
+const solo = k.addClaim({ due: "2026-11-20", kind: "commitment", method: "manual", owner: "me", passage: "I'll write up the rollback steps.", sourceKind: "meeting", sourceRef: `meeting:${soloId}`, speaker: "Robin", text: "Write up the rollback steps" });
+k.reviewClaim(solo, "accept");
+const unplaced = listUnplaced(NOW);
 
 const swiftc = (() => {
   try {
@@ -118,6 +125,9 @@ for p in preps { print(PeopleWords.prepLine(youOwe: p.0, theyOwe: p.1)) }
 for d in dirs { print(PeopleWords.dueOwnerLine(d.0, name: d.1)) }
 let dues: [String?] = [${dues.map((v) => (v === null ? "nil" : s(v))).join(", ")}]
 for d in dues { print(PeopleWords.dueWhenLine(d)) }
+print(PeopleWords.unplacedTitle)
+print(PeopleWords.unplacedNote)
+print(PeopleWords.unplacedPick)
 print("--")
 let dir = URL(fileURLWithPath: CommandLine.arguments[1])
 do {
@@ -126,7 +136,9 @@ do {
   let rows = try JSONDecoder().decode([PersonRow].self, from: Data(contentsOf: dir.appendingPathComponent("list.json")))
   print(rows.map { "\\($0.name):\\($0.youOwe)/\\($0.theyOwe)" }.joined(separator: ","))
   let due = try JSONDecoder().decode(DueGroups.self, from: Data(contentsOf: dir.appendingPathComponent("due.json")))
+  let un = try JSONDecoder().decode([UnplacedItem].self, from: Data(contentsOf: dir.appendingPathComponent("unplaced.json")))
   print(due.sections.map { "\\($0.label):\\($0.items.map { $0.personName }.joined(separator: "+"))" }.joined(separator: ","))
+  print(un.map { "\\($0.text)|\\($0.late)|\\($0.moment?.meetingTitle ?? "")" }.joined(separator: ","))
 } catch { print("DECODE FAILED: \\(error)") }
 `;
     fs.writeFileSync(path.join(tmp, "People.swift"), section);
@@ -134,6 +146,7 @@ do {
     fs.writeFileSync(path.join(tmp, "person.json"), JSON.stringify(person));
     fs.writeFileSync(path.join(tmp, "list.json"), JSON.stringify(list));
     fs.writeFileSync(path.join(tmp, "due.json"), JSON.stringify(due));
+    fs.writeFileSync(path.join(tmp, "unplaced.json"), JSON.stringify(unplaced));
     const bin = path.join(tmp, "run");
     const env = { ...process.env, CLANG_MODULE_CACHE_PATH: path.join(tmp, "mc") };
     execFileSync(swiftc.cmd, [...swiftc.args, "-module-cache-path", path.join(tmp, "mc"), path.join(tmp, "People.swift"), path.join(tmp, "main.swift"), "-o", bin], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -145,6 +158,7 @@ do {
     check("a real person decodes", d[0], `Lee Okafor true 1 you-owe true 862000 ${words.oneToOneLine(person.daysSince)}`);
     check("and the list", d[1], list.map((r) => `${r.name}:${r.youOwe}/${r.theyOwe}`).join(","));
     check("and Due (R12)", d[2], "Late:Lee Okafor,This week:,Later:,No date said:");
+    check("and what is owed to nobody yet (R7)", d[3], "Write up the rollback steps|true|Focus time");
   } catch (err) {
     check("the Swift half compiles and runs", String(err?.stderr ?? err?.message ?? err).slice(0, 400), "");
   }

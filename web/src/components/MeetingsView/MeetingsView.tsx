@@ -24,7 +24,7 @@
  * times out of 5, and a UI that hides that is asking you to trust a number you cannot see.
  * The rejects are also the fastest way to notice the verifier has started rejecting real work.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import type { HistoryLine, MeetingMark } from "../../lib/moments.ts";
 import type {
@@ -46,6 +46,7 @@ import type {
 import { useMeetingStream } from "../../hooks/useMeetingStream.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
+import { markLine, placeMarks } from "../../lib/moments.ts";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.tsx";
 import { ImportRecording } from "../ImportRecording/ImportRecording.tsx";
 import { ChatThread, MeetingChat } from "../MeetingChat/MeetingChat.tsx";
@@ -82,21 +83,35 @@ const REJECTION: Record<string, string> = {
 interface MeetingDetail {
   chat: ChatMessage[];
   extraction: MeetingExtraction | null;
+  marks: MeetingMark[];
   questions: MeetingQuestion[];
   segments: MeetingSegment[];
   speakers: MeetingSpeaker[];
   workItems: MeetingWorkItem[];
 }
 
-const NO_DETAIL: MeetingDetail = { chat: [], extraction: null, questions: [], segments: [], speakers: [], workItems: [] };
+const NO_DETAIL: MeetingDetail = { chat: [], extraction: null, marks: [], questions: [], segments: [], speakers: [], workItems: [] };
+
+/** A meeting and the moments marked in it. The marks are extra: without them the meeting still opens. */
+const fetchDetail = async (id: number): Promise<MeetingDetail> => {
+  const [{ chat, extraction, questions, segments, speakers, workItems }, marks] = await Promise.all([
+    api.meeting(id),
+    api.meetingMarks(id).catch(() => [] as MeetingMark[]),
+  ]);
+  return { chat: chat ?? [], extraction, marks, questions: questions ?? [], segments, speakers: speakers ?? [], workItems };
+};
 
 /**
  * One to-do on "To-dos found" (section 15, R12): the words and owner can be fixed first, because the
- * meeting's phrasing is rarely the task's best title. Add puts it on Tasks; Not a to-do keeps the row.
+ * meeting's phrasing is rarely the task's best title. Add puts it on Tasks; Not a to-do keeps the row,
+ * and offers a reason without demanding one, as rejecting an approval does. Unlike that one, this reason
+ * stays with the meeting and teaches nothing.
  */
 const TodoReview = ({ item, onAnswered }: { item: MeetingWorkItem; onAnswered: (items: MeetingWorkItem[]) => void }) => {
   const [task, setTask] = useState(item.task);
   const [owner, setOwner] = useState(item.owner ?? "");
+  const [dismissing, setDismissing] = useState(false);
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -104,7 +119,7 @@ const TodoReview = ({ item, onAnswered }: { item: MeetingWorkItem; onAnswered: (
     setBusy(true);
     setError("");
     try {
-      const r = await api.answerWorkItem(item.meeting_id, item.id, { action, owner: owner.trim() || null, task });
+      const r = await api.answerWorkItem(item.meeting_id, item.id, { action, owner: owner.trim() || null, task, ...(action === "dismiss" ? { reason } : {}) });
       onAnswered(r.workItems);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -122,16 +137,72 @@ const TodoReview = ({ item, onAnswered }: { item: MeetingWorkItem; onAnswered: (
         </span>
       )}
       <span className={styles.todoActions}>
-        <button className={styles.todoAdd} disabled={busy || !task.trim()} onClick={() => void answer("add")} type="button">
-          Add to tasks
-        </button>
-        <button className={styles.todoSkip} disabled={busy} onClick={() => void answer("dismiss")} type="button">
-          Not a to-do
-        </button>
+        {dismissing ? (
+          <>
+            <input
+              aria-label="Why is this not a to-do? Optional"
+              autoFocus
+              className={styles.todoTask}
+              disabled={busy}
+              maxLength={300}
+              onChange={(e) => setReason(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !busy) void answer("dismiss");
+                if (e.key === "Escape") setDismissing(false);
+              }}
+              placeholder="Why not? (optional, kept with this meeting only)"
+              value={reason}
+            />
+            <button className={styles.todoSkip} disabled={busy} onClick={() => void answer("dismiss")} type="button">
+              Not a to-do
+            </button>
+            <button className={styles.todoSkip} disabled={busy} onClick={() => setDismissing(false)} type="button">
+              Cancel
+            </button>
+          </>
+        ) : (
+          <>
+            <button className={styles.todoAdd} disabled={busy || !task.trim()} onClick={() => void answer("add")} type="button">
+              Add to tasks
+            </button>
+            <button className={styles.todoSkip} disabled={busy} onClick={() => setDismissing(true)} type="button">
+              Not a to-do
+            </button>
+          </>
+        )}
         {error && <span className={styles.hint}>{error}</span>}
       </span>
     </li>
   );
+};
+
+/** Words with the marks that fall in them, each in front of the line being said when it was made (R4). */
+const MarkedText = ({ marksAt, segments }: { marksAt: Map<number, MeetingMark[]>; segments: MeetingSegment[] }) =>
+  segments.map((s, i) => (
+    <Fragment key={s.id}>
+      {i > 0 && " "}
+      <MarkChips marks={marksAt.get(s.id)} />
+      {s.text}
+    </Fragment>
+  ));
+
+const MarkChips = ({ marks }: { marks: MeetingMark[] | undefined }) =>
+  marks?.map((k) => (
+    <Fragment key={k.id}>
+      <span className={styles.markChip}>{markLine(k.atMs)}</span>{" "}
+    </Fragment>
+  ));
+
+/** The marks by the transcript line they go in front of. `TAIL` holds those after the last line. */
+const TAIL = -1;
+const marksBySegment = (segments: MeetingSegment[], marks: MeetingMark[]): Map<number, MeetingMark[]> => {
+  const at = new Map<number, MeetingMark[]>();
+  const places = placeMarks(segments.map((s) => s.end_ms), marks.map((k) => k.atMs));
+  for (const [i, mark] of marks.entries()) {
+    const key = segments[places[i]]?.id ?? TAIL;
+    at.set(key, [...(at.get(key) ?? []), mark]);
+  }
+  return at;
 };
 
 interface Turn {
@@ -456,16 +527,15 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
   const [openedAt] = useState(() => Date.now());
 
   const load = useCallback(async (id: number): Promise<void> => {
-    const { chat, extraction, questions, segments, speakers, workItems } = await api.meeting(id);
-    setDetail({ chat: chat ?? [], extraction, questions: questions ?? [], segments, speakers: speakers ?? [], workItems });
+    setDetail(await fetchDetail(id));
   }, []);
 
   // Opened from Today's "To-dos found" card: load that meeting's detail once.
   useEffect(() => {
     if (initialId === null) return;
     let cancelled = false;
-    void api.meeting(initialId).then(({ chat, extraction, questions, segments, speakers, workItems }) => {
-      if (!cancelled) setDetail({ chat: chat ?? [], extraction, questions: questions ?? [], segments, speakers: speakers ?? [], workItems });
+    void fetchDetail(initialId).then((next) => {
+      if (!cancelled) setDetail(next);
     });
     return () => {
       cancelled = true;
@@ -687,6 +757,8 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
     await api.setMeetingKeep(id, keepTranscript);
     reloadMeetings();
   };
+
+  const marksAt = marksBySegment(detail.segments, detail.marks);
 
   return (
     <div className={styles.page}>
@@ -1055,7 +1127,9 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
                     turn.segments.map((s) => (
                       <p className={styles.line} key={s.id}>
                         <span className={styles.stamp}>{clock(s.start_ms)}</span>
-                        {s.text}
+                        <span>
+                          <MarkedText marksAt={marksAt} segments={[s]} />
+                        </span>
                       </p>
                     ))
                   ) : (
@@ -1071,10 +1145,17 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
                         </button>
                         <span className={styles.stamp}>{clock(turn.segments[0].start_ms)}</span>
                       </div>
-                      <p className={styles.turnText}>{turn.segments.map((s) => s.text).join(" ")}</p>
+                      <p className={styles.turnText}>
+                        <MarkedText marksAt={marksAt} segments={turn.segments} />
+                      </p>
                     </div>
                   );
                 })}
+                {marksAt.has(TAIL) && (
+                  <p className={styles.turnText}>
+                    <MarkChips marks={marksAt.get(TAIL)} />
+                  </p>
+                )}
               </div>
             </>
           )}

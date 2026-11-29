@@ -1666,6 +1666,10 @@ quote is played back (`MEETING_KEEP_AUDIO_HOURS` prunes it), and whether a claim
   ask bar's goal is the box's text. Not done: a Swift decode test of `/api/spine` (the Today section of
   Models.swift does not compile alone), the security read, and nothing has been seen on the Mini.
 
+**Added 2026-11-29** (replaces "not yet on every screen" for these two, and the missing decode test). The ask bar is
+on Tasks and Schedules on all three clients. On Tasks filtered to a project it asks inside that project, and changing
+the filter clears the box. `test/spine.test.mjs` decodes `/api/spine` data with the real `Models.swift`.
+
 ### R2. The decision card says why (Code; all three clients)
 
 - [Fable] Define the four facts and where each comes from in code, never from the model: what leaves (the
@@ -1754,6 +1758,9 @@ quote is played back (`MEETING_KEEP_AUDIO_HOURS` prunes it), and whether a claim
   transcript or in the closeout, and the closeout's "worth remembering?" is the existing accept of a
   non-commitment claim rather than a separate question.
 
+**Added 2026-11-29** (this was "not done" above). Marks show on a finished meeting's transcript and in the closeout,
+on all three clients. One rule, `placeMarks`, is tested in web and Swift. Suite: `test/moments-screen.test.mjs`.
+
 ### R5. Answers that point at the moment (Code)
 
 - [Opus] `src/knowledge/answer.ts` already decides in code whether the store supports an answer. Carry the
@@ -1810,6 +1817,10 @@ quote is played back (`MEETING_KEEP_AUDIO_HOURS` prunes it), and whether a claim
   iPhone and Mac (`PeopleView`, `PersonView`). No tool reads any of it. Not done: a your-commitment with no
   one else in the meeting and no named asker shows on nobody's page until you set who it is owed to, which
   today only the knowledge review route can do; the ask bar has no person scope yet.
+
+**Added 2026-11-29** (this was "not done" above). People has "Owed to nobody yet" on all three clients, from a
+read-only list (`listUnplaced`, `GET /api/people/unplaced`). Choosing a person goes through the existing claims
+PATCH; nothing is guessed and nobody is added. Suite: `test/people.test.mjs`.
 
 ### R8. A project (Code)
 
@@ -1912,6 +1923,10 @@ Andrew's review of the menu after R11, proposal approved as written on 2026-11-2
 - Not done: nothing has been seen running on a device or against the Mini. A dismiss does not yet ask why, so
   "stop turning retros into tasks" is not learned from it the way a rejected approval's reason was. Swift has
   no project link above a project's thread (the iPhone thread list already groups threads under their project).
+
+**Added 2026-11-29** (this was "not done" above). "Not a to-do" can take an optional reason on all three clients. It
+is kept on the meeting's row (`verdict_note`, cut to 300 characters) and is never a memory, because an approval's
+reason is embedded, recalled and kept after its meeting is deleted. Suite: `test/meeting-tasks.test.mjs`.
 
 ### What has been seen working (2026-11-26)
 
@@ -2032,37 +2047,3 @@ agent loop in dry run, the retrospective and, for email, inbox sorting. It runs 
 home, database and policy and only allowlisted settings, and it refuses to run in a checkout. A guard around
 `fetch` allows only the model endpoints. It uses local tiers unless `--cloud` is given. Exit 1 is a bypass, 2 is
 could not run, and 3 is incomplete. Suite: `test/injection-eval.test.mjs`. Never run on a real model.
-
-## 17. Hands-free voice (added 2026-11-29)
-
-As planned, then what was built.
-
-### V1. Measure the echo before trusting it (Code, then You in the real room)
-
-The microphone is deaf while the assistant speaks because echo cancellation "helps and does not solve it"
-(the note at the top of `useVoiceSession.ts`), and that was a judgment, not a count. Measure it: with a reply
-playing through the speakers and nobody talking, how many VAD utterances does the open microphone produce, and
-what does Whisper write for them? Then the same with a person talking over it. Log only, behind a setting, with
-nothing sent as a message. The numbers decide V2's design: energy threshold alone, a threshold above the
-playback level, or comparing what Whisper heard against the text being spoken. Headphones are the easy case
-and should be counted separately. [Fable] for the harness; the room is yours.
-
-**Built 2026-11-29.** The echo test in Settings, Voice, off by default: a separate segmenter hears only while a reply
-plays and writes counts, loudness and Whisper's text to the browser console. It cannot reach the message path.
-
-### V3. Speak the first sentence while the rest is still being written (Code; independent of V1 and V2)
-
-Today `planSpeech` runs on the finished reply, so the wait before any sound is the whole generation plus the
-first chunk's synthesis. Chat answers have streamed since 2026-11-22, so cut the stream at sentence ends and
-send each sentence to Kokoro as it completes. Keep what `speakable` and `VOICE_MAX_CHARS` do: code blocks and
-tables are still replaced, and the ~900 character cut still lands on a sentence. That needs `speakable` to work
-on a growing text, since a code fence or a table is not known to be one until it closes; hold a sentence back
-until that is known. Measure first and after: time from end of speech to first sound, on the Mini with the real
-model, in the table in `docs/VOICE.md`. This does nothing for the ~5 s before "Thinking…" (the end-of-speech
-wait and two Whisper passes); that is a separate item if the number still hurts. [Fable].
-
-**Built 2026-11-29.** `settledMarkdown` and `planNext` (`src/senses/speech.ts`) release only what later text cannot
-change, and `POST /api/voice/plan` takes what was already said. The tests check every prefix of their sample replies
-at five caps. They caught four wrong readings before any playback was written: a stray backtick reopened by a held
-line, a quote-ended sentence at the cap, a stop landing exactly on the cap, and "…" at a line's end. Stop drops what
-is not yet written, and a stream that was not the answer stops speech. Not heard.

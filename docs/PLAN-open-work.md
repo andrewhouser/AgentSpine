@@ -266,10 +266,10 @@ cites every important assertion and shows a disagreement instead of silently pic
 **Order.** Adjusted from the review: measurement moves ahead of the big builds, because "better" needs a
 baseline, and the meeting recall number is still unmeasured.
 
-- **K0. Privacy and retention.** Not built: a per-source sensitivity flag. A project is private by default, which
-  covers everything filed in one; the gap is an item with no project, so K3 makes every Inbox item private until
-  a person says otherwise, and K2 and K4 inherit the source's sensitivity for everything derived from it. There
-  is no export path today; when K3 or K6 add one it must call `logDataEvent("export", ...)`.
+- **K0. Privacy and retention (Decision).** Not built: a per-source sensitivity flag. Everything it would cover is
+  already private: a project is private by default, K3 makes every Inbox item with no project private, and K2 and K4
+  inherit the source's sensitivity. So the flag could only make a source less private, which is your choice, the same
+  kind as A5. There is no export path today; when K3 or K6 add one it must call `logDataEvent("export", ...)`.
 - **K1. Evaluation set.** You (deferred 2026-11-21): write 30 to 50 questions you actually care about (some with
   changed information, some whose right answer is "not enough evidence"), then run `npm run eval:knowledge --
   /path/to/questions.json [k]` on the Mini before changing retrieval again. `VECTOR_MIN_SIMILARITY` is set from the
@@ -370,15 +370,18 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
   (`RUN_TOKENS_PER_STEP`, `RUN_MS_PER_STEP`, `COMPACT_AT_TOKENS`) from a week of real runs, and raising `MAX_STEPS`
   so the token budget, not the count, is what binds; chat history (8 turns in 6,000 characters) is unchanged. The
   "Along the way" lines (web; iPhone and Mac 2026-11-29, in the run and the live turn) are not seen running.
-- **LP4 More than one tool call per step (measure first).** The protocol is one JSON action per turn and every
-  step pays prefill. Bench native tool calling on the standard model through `mlx_lm.server` against the current
-  protocol: parse failures, steps per task, seconds per task. Switch only if it wins. Not checked: how well
-  `mlx_lm.server` handles native tool calls.
+- **LP4 More than one tool call per step (bench written 2026-11-29; You, on the model host).** The protocol is one
+  JSON action per turn and every step pays prefill. Run `node bench/tool-protocol.mjs lp4` (add `--target` and
+  `--model`, because bench scripts don't read `.env`). It compares the JSON protocol with the server's native tool
+  calling on invented tools: unreadable replies, steps, seconds and correct answers. Switch only if native wins.
+  Before a switch, the real tools need JSON Schema (they describe their arguments in prose), and the full prompt
+  needs its own run. Never run on a real model.
 - **LP5 Chat goes ahead of scheduled work (built 2026-11-25).** Not checked: how long a chat waits in practice on
   the Mini (one step of a job, which is one model call; measure it with a watcher running).
 - **LP6 Load tool descriptions on demand (built 2026-11-25, off by default until measured; `TOOL_DOCS_MODE=core`).**
-  Not done: the bench on the model host (does the model read before it guesses, and what does the first request of
-  a run save), then switching the default.
+  You: run `node bench/tool-protocol.mjs lp6` on the model host (bench written 2026-11-29, never run on a real
+  model). It shows the first request's tokens and seconds in each mode, and whether the model reads a tool's
+  instructions before using it. Then decide whether to switch the default.
 
 ### CP. Capabilities (each waits on a decision below)
 
@@ -776,9 +779,9 @@ leaves the machine stops and writes down what it found.
 
 ### R1. The spine replaces Today (Code; web, Mac and iPhone together)
 
-- The ask bar is on Today and on a project's screen on all three clients, not yet on every screen. Person and meeting scopes wait for R7 and R4; the ask bar has no person scope yet (see R7).
+- The ask bar is on Today, Tasks, Schedules and a project's screen on all three clients. **Decision [Fable]:** Meetings, People and Knowledge have none. A bar with no scope starts unpinned, so a question sized `deep` can reach the cloud tier (if a key is set) before a private tool pins the run. Either leave them without a bar or start their threads local-only, which is a new rule. Study, Files and Clients need the same look. Person and meeting scopes wait for R7 and R4; the ask bar has no person scope yet (see R7).
 - "Prep" is not shown on the spine's ahead band: nothing in the code defined it yet, so it waited for R7's counts. R9 now shows prep counts on a 1:1's Today line. Whether the spine shows prep is not decided.
-- Not done: a Swift decode test of `/api/spine` (the Today section of Models.swift does not compile alone), the security read, and nothing has been seen on the Mini.
+- Not done: the security read, and nothing has been seen on the Mini.
 
 ### R2. The decision card says why (Code; all three clients)
 
@@ -792,11 +795,11 @@ To switch them on, Andrew sets `CHECKIN_MODE` and `INBOX_SORT_MODE` in the Mini'
 
 ### R4. Meetings on the line (Code; all three clients)
 
-Not done: marks are not yet shown on a finished meeting's transcript or in the closeout, and the closeout's "worth remembering?" is the existing accept of a non-commitment claim rather than a separate question.
+Marks on a finished transcript and in the closeout (built 2026-11-29) are not seen running. Not done: the closeout's "worth remembering?" is the existing accept of a non-commitment claim rather than a separate question.
 
 ### R7. A person (Code; the core of the manager work)
 
-Not done: a your-commitment with no one else in the meeting and no named asker shows on nobody's page until you set who it is owed to, which today only the knowledge review route can do; the ask bar has no person scope yet.
+"Owed to nobody yet" on People (built 2026-11-29) lists your commitments owed to nobody and sets who each is owed to. It is not seen running, and you can pick only people already there: adding one by name waits on the R7 decision below. Not done: the ask bar has no person scope yet.
 
 ### R9. "For today": the line before a 1:1 or a review (Code, then a decision)
 
@@ -815,8 +818,10 @@ The model-worded version is not built: use the code version first and decide whe
 ### R12. The menu review: fewer places, one Ask box, drag to reorder, meeting to-dos reviewed (Code; all three clients; built 2026-11-27)
 
 - **How many are pinned:** iPhone is not changed: iOS's tab bar shows four and folds the rest, so fewer than four would need a hand-built More tab (and deep links that can reach into it). Yours to decide whether that is worth building.
-- Not done: nothing has been seen running on a device or against the Mini. A dismiss does not yet ask why, so
-  "stop turning retros into tasks" is not learned from it the way a rejected approval's reason was. Swift has
+- Not done: nothing has been seen running on a device or against the Mini. A dismiss can say why (built 2026-11-29), and nothing
+  learns from it. **Decision:** learning needs a path that keeps the reason local all the way, and the reason is not
+  cleared when transcript retention clears quotes (deleting the meeting removes it). Also not done: a to-do whose
+  words were cleared cannot be dismissed (the server answers "a to-do needs words"; an older bug). Swift has
   no project link above a project's thread (the iPhone thread list already groups threads under their project).
 
 ### What has been seen working (2026-11-26)
@@ -916,12 +921,25 @@ Mac or iPhone, V1 and V2 go with it.
 (`web/src/hooks/useVoiceSession.ts`). A reply is already cut into sentence-sized chunks (`chunkForSpeech`,
 240 characters) and the next chunk is synthesized while the current one plays. What is missing is below.
 
-### V1. Measure the echo before trusting it (built 2026-11-29; You, in the real room)
+### V1. Measure the echo before trusting it (Code, then You in the real room)
 
-Choose each case in Settings, Voice, Echo test (speakers or headphones, quiet or talking over it), get several long
-replies, and keep the `[voice echo]` lines from the browser console (`docs/VOICE.md`). The counts decide V2's
-design: energy threshold alone, a threshold above the playback level, or comparing what Whisper heard against the
-text being spoken. Not heard or run yet.
+The microphone is deaf while the assistant speaks because echo cancellation "helps and does not solve it"
+(the note at the top of `useVoiceSession.ts`), and that was a judgment, not a count. Measure it: with a reply
+playing through the speakers and nobody talking, how many VAD utterances does the open microphone produce, and
+what does Whisper write for them? Then the same with a person talking over it. Log only, behind a setting, with
+nothing sent as a message. The numbers decide V2's design: energy threshold alone, a threshold above the
+playback level, or comparing what Whisper heard against the text being spoken. Headphones are the easy case
+and should be counted separately. [Fable] for the harness; the room is yours.
+
+**Built 2026-11-29 by Opus (`3987e4d`). Open until Fable has reviewed it.** The text above is the request as it was
+written. To review: `startEcho` and `endEcho` in `web/src/hooks/useVoiceSession.ts`, the `echoTest` setting
+(`web/src/lib/voiceSettings.ts`; Settings, Voice) and "The echo test" in `docs/VOICE.md`. Check that nothing the test
+hears can become a message or be saved, that it changes nothing when it is off, and that its counts can answer V2's
+question. It transcribes through `listenForTurn`, so stock noise phrases come back empty, not as Whisper wrote
+them. It has no automated test and has not been run.
+
+After the review, you: run each case (speakers or headphones, quiet or talking over it) in the real room and keep the
+`[voice echo]` lines from the browser console.
 
 ### V2. Barge-in: talking stops it (Code, after V1)
 
@@ -934,16 +952,30 @@ the run that was still writing is cancelled or left to finish on screen, and wha
 (only the chunks that were played, so the history matches what you heard). Stop stays. If V1 shows speakers
 cannot be told from a person, V2 ships for headphones only and says so in Settings, Voice. [Fable].
 
-### V3. Speak the first sentence while the rest is still being written (built 2026-11-29; You, on the Mini)
+### V3. Speak the first sentence while the rest is still being written (Code; independent of V1 and V2)
 
-Measure the time to the first sound before and after this change, on the Mini with the real model, and put both
-numbers in the table in `docs/VOICE.md`. The console prints the "after" number; the "before" needs the commit
-before this one. Not heard yet. It does nothing for the ~5 s before "Thinking…" (the end-of-speech wait and two
-Whisper passes), which is a separate item if the number still hurts.
+Today `planSpeech` runs on the finished reply, so the wait before any sound is the whole generation plus the
+first chunk's synthesis. Chat answers have streamed since 2026-11-22, so cut the stream at sentence ends and
+send each sentence to Kokoro as it completes. Keep what `speakable` and `VOICE_MAX_CHARS` do: code blocks and
+tables are still replaced, and the ~900 character cut still lands on a sentence. That needs `speakable` to work
+on a growing text, since a code fence or a table is not known to be one until it closes; hold a sentence back
+until that is known. Measure first and after: time from end of speech to first sound, on the Mini with the real
+model, in the table in `docs/VOICE.md`. This does nothing for the ~5 s before "Thinking…" (the end-of-speech
+wait and two Whisper passes); that is a separate item if the number still hurts. [Fable].
+
+**Built 2026-11-29 by Opus (`3987e4d`). Open until Fable has reviewed it.** The text above is the request as it was
+written. To review: `settledMarkdown` and `planNext` (`src/senses/speech.ts`, tested at every prefix of the sample
+replies in `test/speech.test.mjs`), `POST /api/voice/plan`, and the playback in `useVoiceSession.ts` with its effect
+in `ChatView.tsx`. The playback has no automated test and has not been heard, so look hardest there: Stop partway
+through a reply, a streamed draft that is withdrawn, a failed run, a failed speech request, a final reply that
+differs from the draft, and an earlier turn still on screen when a new message is sent.
+
+After the review, you: measure the time to the first sound on the Mini with the real model. The "before" number was
+not taken first, as the text above asks, so it needs `39b2851`, which does not print the number: time it by hand.
 
 ### Sequence and decisions
 
-Left: V3's timing and V1's counts (yours), then V2, which waits on V1's counts.
+Order: Fable reviews V1 and V3, then V3's timing and V1's counts (yours), then V2, which waits on V1's counts.
 
 Yours to decide:
 - V2: whether an interruption cancels the run. Proposed: yes, and the partial answer stays on screen, marked.

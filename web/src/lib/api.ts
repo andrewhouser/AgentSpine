@@ -1,7 +1,7 @@
 import type { DecisionCard } from "./decision.ts";
 import type { Dial, DialAgreement, DialLevel, WouldHave } from "./dials.ts";
 import type { AroundLine, HistoryLine, MeetingMark } from "./moments.ts";
-import type { DueGroups, Person, PersonRow } from "./people.ts";
+import type { DueGroups, Person, PersonRow, UnplacedItem } from "./people.ts";
 import type { ProjectPage } from "./project-page.ts";
 import type { FinishedRun } from "./spokenAlerts.ts";
 /**
@@ -206,7 +206,7 @@ export const api = {
     post<{ message: string; queued: null | number }>(`/api/outbox/retro/${id}`, { answer }),
   /** Everyone the knowledge store names, your team first (section 15, R7). */
   /** Answer one to-do on a meeting's "To-dos found" list (section 15, R12): the only way one reaches Tasks. */
-  answerWorkItem: (meetingId: number, itemId: number, body: { action: "add" | "dismiss"; owner?: null | string; task?: string }) =>
+  answerWorkItem: (meetingId: number, itemId: number, body: { action: "add" | "dismiss"; owner?: null | string; reason?: string; task?: string }) =>
     post<{ taskId: null | number; workItems: MeetingWorkItem[] }>(`/api/meetings/${meetingId}/work-items/${itemId}`, body),
   /**
    * Accept one auto-approval proposal.
@@ -491,6 +491,8 @@ export const api = {
   people: () => request<PersonRow[]>("/api/people"),
   /** Every open commitment, grouped late, this week, later, undated (section 15, R12). */
   peopleDue: () => request<DueGroups>("/api/people/due"),
+  /** Your open commitments owed to nobody yet (section 15, R7). Set one with `knowledgeReview`'s `owedTo`. */
+  peopleUnplaced: () => request<UnplacedItem[]>("/api/people/unplaced"),
   person: (id: number) => request<Person>(`/api/people/${id}`),
   /**
    * What to say aloud for a reply: cleaned of markup and cut into pieces to synthesise in turn,

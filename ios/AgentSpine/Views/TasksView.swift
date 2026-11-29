@@ -103,6 +103,11 @@ struct TasksView: View {
         .task { await load() }
         .onChange(of: showDone) { Task { await load() } }
         .onChange(of: filterProject) { Task { await load() } }
+        // Filtered to a project, the question runs in that project, so it stays local like every run in one.
+        .modifier(AskBarFoot(
+            placeholder: filterProject == nil ? "Ask anything…" : "Ask about this project…",
+            projectID: filterProject, scopeLabel: projectName(filterProject)
+        ))
         .toolbar {
             ToolbarItem(placement: .spineLeading) {
                 Toggle(isOn: $showDone) { Image(systemName: "checkmark.circle") }

@@ -571,6 +571,38 @@ struct AskBar: View {
     }
 }
 
+/// The thread an ask bar opened. Its own type because a screen can already push an `Int` of its own (a run on
+/// Schedules), and two destinations for one type would clash.
+struct AskedThread: Hashable, Identifiable {
+    let id: Int
+}
+
+/// The ask bar at the foot of a screen (section 15, R1), opening the thread it starts in that screen's own stack.
+struct AskBarFoot: ViewModifier {
+    let placeholder: String
+    var projectID: Int?
+    var scopeLabel: String?
+
+    @State private var asked: AskedThread?
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom) {
+                AskBar(placeholder: placeholder, projectID: projectID, scopeLabel: scopeLabel) { asked = AskedThread(id: $0) }
+                    // A new scope starts an empty box, so words typed for one project never go to another, or to none.
+                    .id(projectID)
+                    .background(Spine.Palette.bg)
+            }
+            .navigationDestination(item: $asked) { thread in
+                #if os(macOS)
+                MacThreadDetail(conversationID: thread.id)
+                #else
+                ThreadView(conversationID: thread.id)
+                #endif
+            }
+    }
+}
+
 /// One card for many (A3), shared by the iPhone's `ApprovalCard` and the Mac's `MacApprovalCard`: every row
 /// the call holds, each with a way to take it off or put it back. Every row stays listed, taken off or not,
 /// because the answer must name each one (src/confirmations.ts, `narrowBatch`). A label is the sender's
@@ -738,9 +770,12 @@ struct MomentLinkView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("\u{201C}\(moment.quote)\u{201D}")
-                .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).italic())
-                .foregroundStyle(Spine.Palette.textDim)
+            // A moment you marked has no quote: a mark is a time and nothing else.
+            if !moment.quote.isEmpty {
+                Text("\u{201C}\(moment.quote)\u{201D}")
+                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).italic())
+                    .foregroundStyle(Spine.Palette.textDim)
+            }
             HStack(spacing: Spine.Space.md) {
                 Text([moment.meetingTitle, moment.speaker ?? "", MomentWords.atLine(moment.atMs)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(Spine.Palette.textFaint)
@@ -833,6 +868,54 @@ struct TurnSourcesView: View {
         }
         .padding(.leading, Spine.Space.md)
         .overlay(alignment: .leading) { Rectangle().fill(Spine.Palette.spine).frame(width: 3) }
+    }
+}
+
+/// A finished meeting's marks by the transcript line each goes in front of (section 15, R4), shared by the
+/// iPhone and the Mac. Placement is `MomentWords.placeMarks`, the same rule as the web's.
+struct TranscriptMarks {
+    private var before: [Int: [MeetingMark]] = [:]
+    /// Marked after the last line, or in a meeting whose transcript is no longer kept.
+    private(set) var after: [MeetingMark] = []
+
+    init(_ segments: [MeetingSegment], _ marks: [MeetingMark]) {
+        let places = MomentWords.placeMarks(segments.map(\.endMs), marks.map(\.atMs))
+        for (mark, place) in zip(marks, places) {
+            if place < segments.count {
+                before[segments[place].id, default: []].append(mark)
+            } else {
+                after.append(mark)
+            }
+        }
+    }
+
+    /// The lines' words as one paragraph, each mark in front of the line being said when it was made.
+    func text(_ segments: [MeetingSegment]) -> AttributedString {
+        var out = AttributedString()
+        for (i, segment) in segments.enumerated() {
+            if i > 0 { out += AttributedString(" ") }
+            for mark in before[segment.id] ?? [] { out += Self.chip(mark) + AttributedString(" ") }
+            out += AttributedString(segment.text)
+        }
+        return out
+    }
+
+    /// The marks that come after the last line, or nil when there are none.
+    var tail: AttributedString? {
+        guard !after.isEmpty else { return nil }
+        var out = AttributedString()
+        for (i, mark) in after.enumerated() {
+            if i > 0 { out += AttributedString(" ") }
+            out += Self.chip(mark)
+        }
+        return out
+    }
+
+    private static func chip(_ mark: MeetingMark) -> AttributedString {
+        var chip = AttributedString(MomentWords.markLine(mark.atMs))
+        chip.font = SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold)
+        chip.foregroundColor = Color.attention
+        return chip
     }
 }
 

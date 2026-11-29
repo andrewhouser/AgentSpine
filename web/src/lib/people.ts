@@ -129,3 +129,16 @@ export const dueWhenLine = (due: null | string): string => {
   const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
   return m && month ? `due ${Number(m[3])} ${month}` : `due ${due}`;
 };
+
+/** Something you said you would do, owed to nobody yet, so it is on nobody's page (section 15, R7). */
+export interface UnplacedItem {
+  claimId: number;
+  due: null | string;
+  late: boolean;
+  moment: null | PersonMoment;
+  text: string;
+}
+
+export const UNPLACED_TITLE = "Owed to nobody yet";
+export const UNPLACED_NOTE = "You said you would do these, and nothing says who for. Choose who each one is owed to and it moves to their page. Nothing is guessed.";
+export const UNPLACED_PICK = "Who is it owed to?";

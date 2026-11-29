@@ -448,6 +448,8 @@ struct ClientCommitmentsView: View {
 struct PeopleView: View {
     @State private var people: [PersonRow] = []
     @State private var due = DueGroups.empty
+    @State private var unplaced: [UnplacedItem] = []
+    @State private var settingOwedTo = false
     @State private var loaded = false
     @State private var error: String?
 
@@ -481,6 +483,7 @@ struct PeopleView: View {
                     }
                 }
             }
+            if !unplaced.isEmpty { unplacedSection }
             if loaded && people.isEmpty && error == nil {
                 EmptyNotice(symbol: "person.2", title: "No one yet", detail: "People appear here as meetings are reviewed.")
                     .listRowBackground(Color.clear)
@@ -514,11 +517,59 @@ struct PeopleView: View {
         .task { await load() }
     }
 
+    /// Your commitments owed to nobody yet (section 15, R7). Choosing a name is the review that sets it. Only
+    /// people already here are offered, so a choice never adds someone to the store.
+    private var unplacedSection: some View {
+        Section {
+            ForEach(unplaced) { item in
+                unplacedRow(item)
+            }
+        } header: {
+            Text("\(PeopleWords.unplacedTitle) (\(unplaced.count))")
+        } footer: {
+            Text(PeopleWords.unplacedNote)
+        }
+    }
+
+    private func unplacedRow(_ item: UnplacedItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.text)
+            let when = [PeopleWords.dueWhenLine(item.due), item.late ? "late" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !when.isEmpty {
+                Text(when)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(item.late ? Spine.Palette.attention : Spine.Palette.textDim)
+            }
+            if let m = item.moment {
+                MomentLinkView(moment: MomentRef(at: m.at, atMs: m.atMs, audio: m.audio, meetingId: m.meetingId, meetingTitle: m.meetingTitle, quote: m.quote, speaker: m.speaker))
+            }
+            Menu(PeopleWords.unplacedPick) {
+                ForEach(people) { p in
+                    Button(p.name) { Task { await setOwedTo(item, p.name) } }
+                }
+            }
+            .buttonStyle(.borderless)
+            .disabled(settingOwedTo || people.isEmpty)
+        }
+    }
+
+    private func setOwedTo(_ item: UnplacedItem, _ name: String) async {
+        settingOwedTo = true
+        defer { settingOwedTo = false }
+        do {
+            try await APIClient.shared.setOwedTo(item.claimId, name: name)
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func load() async {
         do {
             people = try await APIClient.shared.people()
             // An older server has no Due list; the people still show.
             due = (try? await APIClient.shared.peopleDue()) ?? .empty
+            unplaced = (try? await APIClient.shared.peopleUnplaced()) ?? []
             error = nil
         } catch {
             self.error = error.localizedDescription

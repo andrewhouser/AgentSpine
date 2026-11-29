@@ -71,3 +71,15 @@
   font-weight: 600;
   margin: 14px 0 6px;
 }
+
+.pick {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  flex: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  max-width: 12rem;
+  padding: 6px 8px;
+}

@@ -280,7 +280,7 @@ export const AppShell = () => {
               title="Activity"
             />
           ))}
-        {route.view === "schedules" && <SchedulesView />}
+        {route.view === "schedules" && <SchedulesView onAsk={(text) => ask(text)} />}
         {route.view === "meetings" && <MeetingsView initialId={meetingToOpen} key={meetingToOpen ?? "list"} projects={projects} />}
         {route.view === "settings" && (
           <SettingsView
@@ -300,7 +300,7 @@ export const AppShell = () => {
             title="Heads-up"
           />
         )}
-        {route.view === "tasks" && <TasksView projects={projects} />}
+        {route.view === "tasks" && <TasksView onAsk={ask} projects={projects} />}
         {route.view === "study" && <StudyView />}
         {route.view === "overview" && <OverviewView />}
         {route.view === "files" && <FilesView />}

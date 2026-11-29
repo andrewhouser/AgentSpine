@@ -4,6 +4,7 @@ import type { Project, Task } from "../../lib/types.ts";
 
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
+import { AskBar } from "../AskBar/AskBar.tsx";
 import styles from "../ListPage/ListPage.module.css";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
 
@@ -15,6 +16,8 @@ const dueText = (iso: null | string): string =>
 interface TasksViewProps {
   /** Embedded on a project page: fixed to that project, no page header. */
   embedded?: boolean;
+  /** The ask bar's question (section 15, R1), in the project the list is filtered to, if any. No bar without it. */
+  onAsk?: (text: string, projectId?: number) => Promise<void>;
   /** Fixed project for this list; new tasks are filed under it. */
   projectId?: number;
   /** Project names for the label and filter. */
@@ -22,7 +25,7 @@ interface TasksViewProps {
 }
 
 /** The assistant's own to-do list and follow-ups. The same list it reads and writes in chat. */
-export const TasksView = ({ embedded = false, projectId, projects = [] }: TasksViewProps = {}) => {
+export const TasksView = ({ embedded = false, onAsk, projectId, projects = [] }: TasksViewProps = {}) => {
   const [showDone, setShowDone] = useState(false);
   const [filter, setFilter] = useState("");
   const activeProject = projectId ?? (filter ? Number(filter) : undefined);
@@ -182,6 +185,15 @@ export const TasksView = ({ embedded = false, projectId, projects = [] }: TasksV
           </div>
         );
       })}
+      {onAsk && (
+        // Keyed by the filter, so words typed for one project are never sent after switching to another, or to none.
+        <AskBar
+          key={activeProject ?? "all"}
+          onAsk={(text) => onAsk(text, activeProject)}
+          placeholder={activeProject === undefined ? "Ask anything…" : "Ask about this project…"}
+          scopeLabel={projects.find((p) => p.id === activeProject)?.name}
+        />
+      )}
     </div>
   );
 };

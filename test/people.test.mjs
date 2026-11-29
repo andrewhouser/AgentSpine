@@ -20,7 +20,7 @@ const store = await import("../src/memory/store.ts");
 await import("../src/meetings/store.ts");
 const k = await import("../src/knowledge/store.ts");
 const cache = await import("../src/calendar-cache.ts");
-const { dueGroups, listDue, listPeople, openBetween, readPerson } = await import("../src/knowledge/people.ts");
+const { dueGroups, listDue, listPeople, listUnplaced, openBetween, readPerson } = await import("../src/knowledge/people.ts");
 
 let passed = 0;
 let failed = 0;
@@ -116,6 +116,27 @@ const item = (due, extra = {}) => ({ claimId: 1, direction: "you-owe", due, infe
 const g = dueGroups([item("2026-12-30", { claimId: 4 }), item(null, { claimId: 3 }), item("2026-11-28", { claimId: 2 }), item("2026-11-20", { claimId: 1, late: true })], NOW);
 check("grouped late, this week, later, undated", [g.late, g.soon, g.later, g.undated].map((x) => x.map((d) => d.claimId)), [[1], [2], [4], [3]]);
 check("a date it cannot read is undated, not lost", dueGroups([item("next sprint")], NOW).undated.length, 1);
+
+console.log("\nOWED TO NOBODY YET (R7)");
+const alone = meeting("Focus time", "2026-11-25T09:00:00Z", ["Robin"]);
+const soloClaim = claim({ due: "2026-11-20", kind: "commitment", owner: "me", passage: "I'll write up the rollback steps.", sourceRef: `meeting:${alone}`, speaker: "Robin", text: "Write up the rollback steps" });
+const onAnyPage = (id) => listPeople(NOW).some((p) => readPerson(p.id, NOW).open.some((o) => o.claimId === id));
+const peopleBefore = k.listEntities("person").length;
+const waiting = listUnplaced(NOW).find((u) => u.claimId === soloClaim.id);
+check("with no one else there, it is on nobody's page", onAnyPage(soloClaim.id), false);
+check("so it is listed here, late, with its moment", [waiting?.text, waiting?.late, waiting?.moment?.meetingId], ["Write up the rollback steps", true, alone]);
+check("nothing that is on someone's page is listed", listUnplaced(NOW).filter((u) => onAnyPage(u.claimId)), []);
+check("someone else's promise is never listed", listUnplaced(NOW).some((u) => u.claimId === theirs.id), false);
+check("reading the list sets nothing and adds nobody", [k.getClaim(soloClaim.id).owed_to_id, k.listEntities("person").length], [null, peopleBefore]);
+k.setClaimSensitive(soloClaim.id, true);
+check("a sensitive one is left out, as everywhere else", listUnplaced(NOW).some((u) => u.claimId === soloClaim.id), false);
+k.setClaimSensitive(soloClaim.id, false);
+// The body both screens send to the claims PATCH: no owner, so the claim's owner is left alone.
+k.reviewClaim(soloClaim.id, "accept", { owedTo: "Lee Okafor" });
+const set = k.getClaim(soloClaim.id);
+check("choosing a person moves it to their page", [onAnyPage(soloClaim.id), listUnplaced(NOW).some((u) => u.claimId === soloClaim.id)], [true, false]);
+check("and leaves its owner, words and due date alone", [set.owner_id, set.text, set.due], [soloClaim.owner_id, soloClaim.text, soloClaim.due]);
+check("a person already here is not added twice", k.listEntities("person").length, peopleBefore);
 
 fs.rmSync(root, { force: true, recursive: true });
 console.log(`\n${passed} passed, ${failed} failed`);

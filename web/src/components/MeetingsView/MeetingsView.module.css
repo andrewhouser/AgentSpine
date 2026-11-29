@@ -671,6 +671,18 @@ button.tag {
   font-size: 0.75rem;
 }
 
+/* A moment you marked, in front of the line being said when you marked it. */
+.markChip {
+  background: var(--attention-soft);
+  border: 1px solid var(--attention-line);
+  border-radius: var(--radius-sm);
+  color: var(--attention);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
 .history {
   background: var(--accent-soft);
   border: 1px solid var(--accent-line);
@@ -708,6 +720,7 @@ button.tag {
   align-items: center;
   display: flex;
   flex-basis: 100%;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

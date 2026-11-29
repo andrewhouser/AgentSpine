@@ -322,3 +322,31 @@ export const listDue = (now: Date = new Date()): DueGroups => {
   }
   return dueGroups(items, now);
 };
+
+/** Your open commitment that runs to nobody in particular, so it is on no person's page and not in Due. */
+export interface UnplacedItem {
+  claimId: number;
+  due: null | string;
+  late: boolean;
+  moment: Moment | null;
+  text: string;
+}
+
+/**
+ * What you said you would do with nobody to owe it to (section 15, R7): no one else was named in the meeting, or
+ * there were several and none of them asked. Nothing is guessed here. An item leaves this list when you choose the
+ * person, through the claims review (`owedTo`), which is the only thing that writes a direction. Reading the list
+ * adds nobody: `directionOf` infers without creating anyone.
+ */
+export const listUnplaced = (now: Date = new Date()): UnplacedItem[] =>
+  usable()
+    .filter((c) => c.kind === "commitment" && (c.owner_id == null || k.isSelfName(c.ownerName)))
+    .filter((c) => {
+      const d = k.directionOf(c);
+      return d.owedToId == null && !d.owedToMe;
+    })
+    .map((c) => {
+      const due = c.due ? Date.parse(c.due) : NaN;
+      return { claimId: c.id, due: c.due, late: Number.isFinite(due) && due < now.getTime(), moment: momentOf(c), text: c.text };
+    })
+    .sort((a, b) => Number(b.late) - Number(a.late) || a.claimId - b.claimId);

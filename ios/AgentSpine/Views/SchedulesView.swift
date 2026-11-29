@@ -105,6 +105,7 @@ struct SchedulesView: View {
         .listStyle(.plain)
         .navigationTitle("Schedules")
         .navigationDestination(item: $openRun) { RunDetailView(runID: $0) }
+        .modifier(AskBarFoot(placeholder: "Ask anything…"))
         .refreshable { await load() }
         .task { await load() }
         .alert(

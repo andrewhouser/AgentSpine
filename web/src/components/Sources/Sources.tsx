@@ -18,7 +18,8 @@ export const MomentLink = ({ moment }: { moment: PersonMoment }) => {
   const [playing, setPlaying] = useState(false);
   return (
     <div className={styles.moment}>
-      <q className={styles.quote}>{moment.quote}</q>
+      {/* A moment you marked has no quote: a mark is a time and nothing else. */}
+      {moment.quote && <q className={styles.quote}>{moment.quote}</q>}
       <div className={styles.where}>
         <span>
           {moment.meetingTitle}

@@ -1,15 +1,16 @@
 import { useState } from "react";
 
-import type { DueGroups, Person, PersonMoment, PersonOpenItem, PersonRow } from "../../lib/people.ts";
+import type { DueGroups, Person, PersonMoment, PersonOpenItem, PersonRow, UnplacedItem } from "../../lib/people.ts";
 
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
-import { atLine, directionLabel, DUE_SECTIONS, dueOwnerLine, dueWhenLine, forTodayLabel, oneToOneLine, openCountLine } from "../../lib/people.ts";
+import { atLine, directionLabel, DUE_SECTIONS, dueOwnerLine, dueWhenLine, forTodayLabel, oneToOneLine, openCountLine, UNPLACED_NOTE, UNPLACED_PICK, UNPLACED_TITLE } from "../../lib/people.ts";
 import styles from "../ListPage/ListPage.module.css";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
 import own from "./PeopleView.module.css";
 
 const NONE: PersonRow[] = [];
+const NOTHING_UNPLACED: UnplacedItem[] = [];
 const NO_ONE: null | Person = null;
 const NOTHING_DUE: DueGroups = { late: [], later: [], soon: [], undated: [] };
 
@@ -132,13 +133,58 @@ const PersonPage = ({ id, onBack }: { id: number; onBack: () => void }) => {
 };
 
 /**
+ * A commitment of yours that is owed to nobody yet. Choosing a name is the review that sets it, the same
+ * one Swap uses. Only people already here are offered, so a choice never adds someone to the store.
+ */
+const UnplacedCard = ({ item, onSet, people }: { item: UnplacedItem; onSet: () => void; people: PersonRow[] }) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const choose = async (owedTo: string): Promise<void> => {
+    if (!owedTo) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.knowledgeReview(item.claimId, { owedTo, review: "accept" });
+      onSet();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={styles.card}>
+      <div className={styles.body}>
+        <div className={styles.title}>
+          {item.text}
+          {item.late && <span className={own.late}>late</span>}
+        </div>
+        {item.due && <div className={styles.meta}>{dueWhenLine(item.due)}</div>}
+        <MomentLine moment={item.moment} />
+        {error && <div className={styles.error}>{error}</div>}
+      </div>
+      <select aria-label={`${UNPLACED_PICK} ${item.text}`} className={own.pick} disabled={busy} onChange={(e) => void choose(e.target.value)} value="">
+        <option value="">{UNPLACED_PICK}</option>
+        {people.map((p) => (
+          <option key={p.id} value={p.name}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+};
+
+/**
  * People (section 15, R7): what is due and whose it is first (R12, Andrew's 2026-11-27 review: the
  * list of what is owed matters more than who), then everyone the knowledge store names, your team
  * first. Built from reviewed meeting claims only; nothing here collects anything about anyone.
  */
 export const PeopleView = ({ initialId = null }: { initialId?: null | number }) => {
-  const [people] = useResource(() => api.people().catch(() => NONE), NONE);
-  const [due] = useResource(() => api.peopleDue().catch(() => NOTHING_DUE), NOTHING_DUE);
+  const [people, reloadPeople] = useResource(() => api.people().catch(() => NONE), NONE);
+  const [due, reloadDue] = useResource(() => api.peopleDue().catch(() => NOTHING_DUE), NOTHING_DUE);
+  const [unplaced, reloadUnplaced] = useResource(() => api.peopleUnplaced().catch(() => NOTHING_UNPLACED), NOTHING_UNPLACED);
   const anyDue = DUE_SECTIONS.some((s) => due[s.key].length > 0);
   // Opened straight to someone from a 1:1 on Today's line (section 15, R9).
   const [open, setOpen] = useState<null | number>(initialId);
@@ -167,6 +213,26 @@ export const PeopleView = ({ initialId = null }: { initialId?: null | number }) 
           ))}
         </section>
       ))}
+      {unplaced.length > 0 && (
+        <section>
+          <h2 className={own.subhead}>
+            {UNPLACED_TITLE} ({unplaced.length})
+          </h2>
+          <p className={styles.meta}>{UNPLACED_NOTE}</p>
+          {unplaced.map((item) => (
+            <UnplacedCard
+              item={item}
+              key={item.claimId}
+              onSet={() => {
+                reloadUnplaced();
+                reloadDue();
+                reloadPeople();
+              }}
+              people={people}
+            />
+          ))}
+        </section>
+      )}
       <h2 className={own.subhead}>People</h2>
       {people.length === 0 && <div className={styles.empty}>No one yet. People appear here as meetings are reviewed.</div>}
       {people.map((p) => (

@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 
+import type { MeetingMark } from "../../lib/moments.ts";
 import type { CloseoutClaim, CloseoutPreview, CloseoutState, CommitmentTask, Meeting, Project, RunbookSaved } from "../../lib/types.ts";
 
 import { api } from "../../lib/api.ts";
@@ -66,6 +67,7 @@ export const MeetingCloseout = ({ meeting, onSaved, projects }: MeetingCloseoutP
   const [saved, setSaved] = useState("");
   // One item at a time (section 15, R4): extracted items are mostly false positives, so each gets its own look.
   const [step, setStep] = useState(0);
+  const [marks, setMarks] = useState<MeetingMark[]>([]);
 
   const load = useCallback(
     async (project: null | number) => {
@@ -154,6 +156,8 @@ export const MeetingCloseout = ({ meeting, onSaved, projects }: MeetingCloseoutP
           onClick={() => {
             setOpen(true);
             void load(projectId);
+            // The moments are a help while reviewing, so a failure to read them does not stop the close-out.
+            void api.meetingMarks(meeting.id).then(setMarks, () => undefined);
           }}
           type="button"
         >
@@ -214,6 +218,14 @@ export const MeetingCloseout = ({ meeting, onSaved, projects }: MeetingCloseoutP
           Keep the full transcript searchable in the project
         </label>
       )}
+
+      {marks.length > 0 && <h3 className={styles.heading}>Moments you marked</h3>}
+      {marks.map((k) => (
+        <MomentLink
+          key={k.id}
+          moment={{ at: null, atMs: k.atMs, audio: false, meetingId: meeting.id, meetingTitle: "You marked this", quote: "", speaker: null }}
+        />
+      ))}
 
       <h3 className={styles.heading}>
         Waiting for review{state && state.claims.length > 0 ? `: ${Math.min(step, state.claims.length - 1) + 1} of ${state.claims.length}` : " (0)"}

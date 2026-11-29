@@ -2905,6 +2905,17 @@ struct DueGroups: Codable, Hashable {
     }
 }
 
+/// `GET /api/people/unplaced` (section 15, R7): something you said you would do, owed to nobody yet.
+struct UnplacedItem: Codable, Hashable, Identifiable {
+    let claimId: Int
+    let due: String?
+    let late: Bool
+    let moment: PersonMoment?
+    let text: String
+
+    var id: Int { claimId }
+}
+
 struct PersonHeardItem: Codable, Hashable, Identifiable {
     let claimId: Int
     let kind: String
@@ -2981,6 +2992,10 @@ enum PeopleWords {
     static func dueOwnerLine(_ direction: String, name: String) -> String {
         direction == "you-owe" ? "You owe \(first(name))" : "\(first(name)) owes you"
     }
+
+    static let unplacedTitle = "Owed to nobody yet"
+    static let unplacedNote = "You said you would do these, and nothing says who for. Choose who each one is owed to and it moves to their page. Nothing is guessed."
+    static let unplacedPick = "Who is it owed to?"
 
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -3080,6 +3095,18 @@ enum MomentWords {
         let m = (s % 3600) / 60
         let sec = String(format: "%02d", s % 60)
         return "\(h > 0 ? "\(h):\(String(format: "%02d", m))" : "\(m)"):\(sec) into the meeting"
+    }
+
+    /// "Marked at 14:02", in the transcript's own stamps (minutes do not roll over into hours there).
+    static func markLine(_ atMs: Int) -> String {
+        let s = max(0, atMs) / 1000
+        return "Marked at \(s / 60):\(String(format: "%02d", s % 60))"
+    }
+
+    /// Which line of the transcript each mark goes in front of: the one being said at the mark, or the next
+    /// one when nobody was speaking. `ends.count` means after the last line (or that no transcript is kept).
+    static func placeMarks(_ ends: [Int], _ marks: [Int]) -> [Int] {
+        marks.map { atMs in ends.firstIndex { $0 >= atMs } ?? ends.count }
     }
 }
 

@@ -48,3 +48,19 @@ export const liveLine = (elapsedMs: number): string => {
   const min = Math.floor(Math.max(0, elapsedMs) / 60_000);
   return min < 1 ? "Recording now · just started" : `Recording now · ${min} min`;
 };
+
+/** "Marked at 14:02", in the transcript's own stamps (minutes do not roll over into hours there). */
+export const markLine = (atMs: number): string => {
+  const total = Math.floor(Math.max(0, atMs) / 1000);
+  return `Marked at ${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+
+/**
+ * Which line of the transcript each mark goes in front of: the one being said at the mark, or the next one
+ * when nobody was speaking. `ends.length` means after the last line (or that no transcript is kept).
+ */
+export const placeMarks = (ends: number[], marks: number[]): number[] =>
+  marks.map((atMs) => {
+    const i = ends.findIndex((end) => end >= atMs);
+    return i < 0 ? ends.length : i;
+  });

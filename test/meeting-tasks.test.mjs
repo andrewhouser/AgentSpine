@@ -53,5 +53,32 @@ check("another meeting's item is not found here", answerWorkItem(id, drop, "add"
 check("empty words are refused", (() => { const x = store.addWorkItem(m2, { owner: null, quote: "q", startMs: 1, task: "T", verdict: "review", verdictNote: null }); return answerWorkItem(m2, x, "add", { task: "  " }).error === "a to-do needs words"; })());
 check("Today counts only what is still waiting", store.meetingsWithTodos().find((x) => x.meetingId === m2)?.count === 1);
 
+console.log("\nWHY IT WAS NOT A TO-DO (R12)");
+// The tables a learner would write to, made here so "nothing written" is a real answer and not a missing table.
+await import("../src/memory/rag.ts");
+await import("../src/learn/lessons.ts");
+const { rawDb } = memory;
+const todo = (task) => store.addWorkItem(m2, { owner: null, quote: "q", startMs: 1, task, verdict: "review", verdictNote: "the check's note" });
+const count = (table) => rawDb.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+const learned = () => [count("memories"), count("lesson_proposals"), count("kv"), count("confirmations"), count("runs")].join();
+const before2 = learned();
+const said = todo("Retro follow-up");
+answerWorkItem(m2, said, "dismiss", { reason: "  It was a retro note, not a task.  " });
+check("a reason is kept on the meeting's own row, trimmed", store.getWorkItem(said).verdict_note === "It was a retro note, not a task.");
+check("and nowhere else: no memory, lesson, tally, approval or run", learned() === before2);
+const bare = todo("Think about it more");
+check("no reason dismisses just the same", answerWorkItem(m2, bare, "dismiss").taskId === null && store.getWorkItem(bare).verdict === "dismissed" && store.getWorkItem(bare).verdict_note === null);
+const blank = todo("Think again");
+answerWorkItem(m2, blank, "dismiss", { reason: "   " });
+check("a blank one is no reason", store.getWorkItem(blank).verdict === "dismissed" && store.getWorkItem(blank).verdict_note === null);
+const long = todo("Long");
+answerWorkItem(m2, long, "dismiss", { reason: "x".repeat(400) });
+check("a long one is cut, as an approval's is, and never refused", store.getWorkItem(long).verdict_note.length === 300);
+const kept = todo("Send the slides");
+answerWorkItem(m2, kept, "add", { reason: "not for an add" });
+check("a reason on an add is ignored", store.getWorkItem(kept).verdict_note.startsWith("added to your tasks"));
+store.deleteMeeting(m2);
+check("the reason goes when the meeting is deleted", store.getWorkItem(said) === undefined);
+
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

@@ -40,11 +40,26 @@ const check = (name, got, want) => {
 const nf = [[], ["backfill"], ["data", "backfill"]];
 const lives = [0, 59_999, 60_000, 754_000];
 const ats = [null, 0, 862_000, 3_725_000];
-const webLines = [...nf.map(words.notFoundLine), ...lives.map(words.liveLine), ...ats.map(people.atLine)];
+const stamps = [0, 842_000, 3_725_000];
+// A meeting with a silence between its second and third lines, and marks: in a line, on a line's last moment, in
+// the silence, after the last line.
+const ends = [4000, 9000, 30_000];
+const markTimes = [2000, 9000, 15_000, 45_000];
+const webLines = [
+  ...nf.map(words.notFoundLine),
+  ...lives.map(words.liveLine),
+  ...ats.map(people.atLine),
+  ...stamps.map(words.markLine),
+  words.placeMarks(ends, markTimes).join(","),
+  words.placeMarks([], markTimes).join(","),
+];
 
 console.log("\nTHE WEB'S WORDS");
 check("not found", nf.map(words.notFoundLine), ["", "Not recorded anywhere: backfill.", "Not recorded anywhere: data, backfill."]);
 check("recording now", lives.map(words.liveLine), ["Recording now · just started", "Recording now · just started", "Recording now · 1 min", "Recording now · 12 min"]);
+check("a mark's stamp is the transcript's", stamps.map(words.markLine), ["Marked at 0:00", "Marked at 14:02", "Marked at 62:05"]);
+check("each mark goes in front of the line being said, or the next one", words.placeMarks(ends, markTimes), [0, 1, 2, 3]);
+check("with no transcript kept, every mark comes at the end", words.placeMarks([], markTimes), [0, 0, 0, 0]);
 
 // Real shapes, as the server builds them.
 const meet = (title, started) => {
@@ -95,6 +110,9 @@ for w in nf { print(MomentWords.notFoundLine(w)) }
 for l in [${lives.join(", ")}] { print(MomentWords.liveLine(l)) }
 let ats: [Int?] = [${ats.map(opt).join(", ")}]
 for a in ats { print(MomentWords.atLine(a)) }
+for a in [${stamps.join(", ")}] { print(MomentWords.markLine(a)) }
+print(MomentWords.placeMarks([${ends.join(", ")}], [${markTimes.join(", ")}]).map(String.init).joined(separator: ","))
+print(MomentWords.placeMarks([], [${markTimes.join(", ")}]).map(String.init).joined(separator: ","))
 print("--")
 let dir = URL(fileURLWithPath: CommandLine.arguments[1])
 do {
