@@ -117,6 +117,95 @@ const breakLong = (sentence: string, max: number): string[] => {
   return [sentence.slice(0, cut).trim(), ...breakLong(sentence.slice(cut).trim(), max)].filter(Boolean);
 };
 
+/**
+ * The part of a reply still being written that nothing written later can change the reading of (V3).
+ *
+ * `speakable` works on finished markdown, and some of its rules reach across lines: a code fence, inline code, a
+ * link or a tag is not known to be one until it closes. So anything open is held back from the start of its line. On
+ * the line still being written, a finished sentence counts only when the line has no formatting in it, and a list
+ * number ("1.") is not a sentence. Holding too much only costs a moment. Letting go too early says the wrong thing
+ * aloud, so every doubt holds. `test/speech.test.mjs` checks every prefix of its sample replies.
+ */
+export const settledMarkdown = (markdown: string): string => {
+  let text = markdown.replace(/\r\n?/g, "\n");
+  // Holding a line back can take away the mark that closed something earlier (a stray backtick paired with one on the
+  // line being written), so the rules run until they change nothing. Each pass only shortens the text, so it ends.
+  for (let cut = false; ; cut = true) {
+    const next = settleOnce(text, cut);
+    if (next === text) return text;
+    text = next;
+  }
+};
+
+const settleOnce = (input: string, cut: boolean): string => {
+  let text = input;
+  // Closed fences are blanked at the same length, so the checks below do not read code as prose.
+  const blank = (t: string): string => t.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, "x"));
+  const holdFrom = (at: number): void => {
+    if (at >= 0) text = text.slice(0, text.lastIndexOf("\n", at - 1) + 1);
+  };
+  holdFrom(blank(text).indexOf("```"));
+
+  const ticks = [...blank(text).matchAll(/`/g)];
+  if (ticks.length % 2) holdFrom(ticks[ticks.length - 1]!.index);
+  for (const [open, close] of [["<", ">"], ["[", "]"], ["](", ")"]] as const) {
+    const seen = blank(text);
+    for (let at = seen.indexOf(open); at >= 0; ) {
+      const end = seen.indexOf(close, at + open.length);
+      if (end < 0) {
+        holdFrom(at);
+        break;
+      }
+      at = seen.indexOf(open, end + close.length);
+    }
+  }
+
+  const lineStart = text.lastIndexOf("\n") + 1;
+  const line = text.slice(lineStart);
+  if (/[*_~`<[|#]/.test(line)) return text.slice(0, lineStart);
+  let end = 0;
+  // Not "…": `speakable` adds a full stop after one at the end of a line, and this line may go on.
+  // The stop has to be followed by something, which the first pass checks. A later pass sees the text already cut
+  // there, so the end of the line counts for it.
+  for (const m of line.matchAll(cut ? /[.!?]["')\]]?(?=\s|$)/g : /[.!?]["')\]]?(?=\s)/g)) end = m.index + m[0].length;
+  return text.slice(0, lineStart) + (/^\s*\d+[.)]$/.test(line.slice(0, end)) ? "" : line.slice(0, end));
+};
+
+export interface SpeechPlan {
+  /** What was already said is not how this reply begins, so it is a different reply. */
+  changed: boolean;
+  /** What to say next, in order. */
+  chunks: string[];
+  /** Everything said once those are played. Sent back with the next request. */
+  spoken: string;
+}
+
+/**
+ * The text up to its last plain stop whose following space is also inside `max`, which is where `cutAtSentence` can
+ * cut. The closing space is added before the cut, so the "3." of "3.5" at the edge is never taken for a stop.
+ */
+const throughLastStop = (text: string, max: number): string => {
+  const head = `${text} `.slice(0, max);
+  const end = Math.max(...[". ", "! ", "? "].map((stop) => head.lastIndexOf(stop)));
+  return end > 0 ? head.slice(0, end + 1) : "";
+};
+
+/**
+ * What to say next of a reply that may still be being written, given what has already been said. The cap holds over
+ * the whole reply. `cutAtSentence` cuts only after a plain stop followed by a space, so while the reply is being
+ * written nothing past the last such stop is said. The finished reply then never
+ * turns out to be shorter than what was said.
+ */
+export const planNext = (markdown: string, spoken: string, done: boolean, maxChars: number): SpeechPlan => {
+  const ready = done ? speakable(markdown, maxChars) : throughLastStop(speakable(settledMarkdown(markdown)), maxChars);
+  if (ready.startsWith(spoken)) {
+    const rest = ready.slice(spoken.length).trim();
+    return { changed: false, chunks: chunkForSpeech(rest), spoken: rest ? ready : spoken };
+  }
+  if (spoken.startsWith(ready)) return { changed: false, chunks: [], spoken };
+  return { changed: true, chunks: done ? chunkForSpeech(ready) : [], spoken: done ? ready : "" };
+};
+
 // --- listening ---
 
 /**

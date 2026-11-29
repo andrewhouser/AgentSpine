@@ -7,6 +7,7 @@
  * reminder machinery nudges it. No invoicing; `time_report` gives the numbers one would use.
  */
 import { rawDb } from "../memory/store.ts";
+import { getProject } from "../projects/store.ts";
 
 rawDb.exec(`
   CREATE TABLE IF NOT EXISTS clients (
@@ -122,6 +123,26 @@ export const upsertClient = (name: string, f: ClientFields): ClientRow => {
       cur.id,
     );
   return findClient(cur.id)!;
+};
+
+export type SetProjectOutcome = { error: string; ok: false; status: 400 | 404 } | { ok: true; row: ClientRow };
+
+/**
+ * Put a client in a project, or take it out with null (PLAN-open-work section 14, U6). By id, not by name: the
+ * upsert above creates a client it cannot find, and a screen choosing a project must never do that. `projectId` is
+ * checked as it came off the wire, so a body with the field missing or misspelt is refused and never read as
+ * "clear it". Changes this one link only. A thread already in the project stays there, so it stays local-only.
+ */
+export const setClientProject = (id: number, projectId: unknown): SetProjectOutcome => {
+  if (!rawDb.prepare("SELECT 1 FROM clients WHERE id = ?").get(id)) return { error: "no such client", ok: false, status: 404 };
+  if (projectId !== null) {
+    if (typeof projectId !== "number" || !Number.isInteger(projectId) || projectId <= 0) {
+      return { error: "projectId must be a project's id, or null for no project", ok: false, status: 400 };
+    }
+    if (!getProject(projectId)) return { error: "no such project", ok: false, status: 400 };
+  }
+  rawDb.prepare("UPDATE clients SET project_id = ?, updated = ? WHERE id = ?").run(projectId, now(), id);
+  return { ok: true, row: findClient(id)! };
 };
 
 /** Store the summary of a site audit on a client. `json` is an `AuditSummary`, already serialised. */

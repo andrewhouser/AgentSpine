@@ -96,6 +96,30 @@ compares consonant skeletons (J‑N), which catches all of those and also, unavo
 distinctive wake word needs it less. These are synthetic voices in a quiet room; a real room will
 differ, and the `heard "…"` text beside the Hands-free button is how you see what Whisper wrote.
 
+### Time to the first sound (V3, built 2026-11-29; not measured yet)
+
+A reply is now spoken while it is still being written. Each time there is something new, the browser sends the
+text so far and what has already been said, and the server returns only sentences that nothing written later can
+change (`planNext` in `src/senses/speech.ts`). An open code block, link, tag or stray backtick is held back from the
+start of its line, and so is an unfinished line with formatting in it. `test/speech.test.mjs` checks every prefix of
+its sample replies at several caps. The finished reply comes from the ledger and only the rest of it is added. If
+what streamed was not the answer, speech stops; if the finished reply is different, it is said whole.
+
+The browser console gets one line per spoken reply: `[voice] first sound N ms after you stopped`. The clock starts
+when the end-of-speech wait is over, so add 0.8 s for the time since your last word. It covers the second Whisper
+pass, the model and the first piece of speech. To compare, say the same question several times on the Mini with the
+real model, before and after this change, and put both numbers in the table above. Nobody has done that yet.
+
+### The echo test (V1, built 2026-11-29; not run yet)
+
+Settings, Voice, **Echo test** measures what the microphone hears while a reply plays. It is off by default. Choose
+the case you are testing (speakers or headphones, quiet or talking over it) and ask for a few long replies. Each one
+adds a `[voice echo]` line to the browser console with how many stretches of speech it heard, how long each was, how
+loud, and what Whisper wrote. An empty `heard` means Whisper wrote nothing or only a stock noise phrase. A reply with
+no echo is logged as 0, so the counts can be turned into a rate. The test has its own segmenter and never sends a
+message. The app does not save what it heard. The numbers decide whether talking over it (V2) can work on speakers
+or only on headphones.
+
 ### Why not just tell Whisper the word?
 
 It looks like the obvious fix and it is a trap. Putting the wake word in the decoder prompt fixed
@@ -120,7 +144,8 @@ cannot survive.
   turns it off (and the browser's recording indicator with it).
 - **You cannot talk over it.** The microphone is deaf while it speaks, because the speakers are in
   the same room and it would otherwise transcribe itself, answer that, and loop. The **Stop**
-  button interrupts instead.
+  button interrupts instead, and skips whatever is still being written. The echo test above is the first step
+  towards changing this.
 - **Only voice-initiated messages are spoken.** Type a message while Hands-free is on and the
   answer stays on screen.
 - **Replies are cut at ~900 characters** (`VOICE_MAX_CHARS`), on a sentence boundary. Code blocks
@@ -137,6 +162,6 @@ cannot survive.
 |---|---|
 | `web/src/hooks/useVoiceSession.ts` | the state machine, microphone, playback |
 | `web/src/lib/vad.ts` | cutting a live stream into utterances (tested) |
-| `src/senses/speech.ts` | what to say aloud; whether you were addressed (tested) |
+| `src/senses/speech.ts` | what to say aloud, finished or still being written; whether you were addressed (tested) |
 | `src/senses/voice.ts`, `/api/voice/*` | status, listen, plan, speak |
 | `services/tts/` | the Kokoro service and its LaunchAgent |

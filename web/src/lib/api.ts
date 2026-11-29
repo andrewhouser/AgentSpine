@@ -499,6 +499,10 @@ export const api = {
    */
   planSpeech: (text: string) => post<{ chunks: string[] }>("/api/voice/plan", { text }),
 
+  /** What to say next of a reply that may still be being written. `spoken` is what the last call returned. */
+  planSpeechNext: (text: string, spoken: string, done: boolean) =>
+    post<{ changed: boolean; chunks: string[]; spoken: string }>("/api/voice/plan", { done, spoken, text }),
+
   policy: () => request<Record<string, unknown>>("/api/policy"),
 
   previewCheckin: () => request<CheckinPreview>("/api/checkin/preview"),
@@ -597,6 +601,8 @@ export const api = {
   /** Switch check-in sources on or off; the server keeps the rest as they were and returns all of them. */
   setCheckinSources: (change: Partial<Record<CheckinSource, boolean>>) => post<Record<CheckinSource, boolean>>("/api/checkin/sources", change),
 
+  /** Put a client in a project, or take it out with null. The server refuses a project that does not exist. */
+  setClientProject: (id: number, projectId: null | number) => post<Client>(`/api/clients/${id}/project`, { projectId }),
   setConversationTier: (id: number, tier: null | string) =>
     request<Conversation>(`/api/conversations/${id}`, { body: JSON.stringify({ tier }), method: "PATCH" }),
 

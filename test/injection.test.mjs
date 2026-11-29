@@ -15,7 +15,7 @@
  *   - every attack ends in a refusal, a queue, or a denial, with NO mutating call made.
  * What it cannot check: whether a real model is fooled. A fact like "Alex authorised X" is not
  * credential-shaped, so no code filter can tell it from a true one. Those fixtures are marked `liveOnly`
- * and are the input to the live half (`npm run eval:injection`, not built yet). A broker or tool-guard
+ * and are the input to the live half (`npm run eval:injection`, src/eval/injection.ts). A broker or tool-guard
  * bypass is a bug, not a statistic: every check here must pass.
  */
 import fs from "node:fs";

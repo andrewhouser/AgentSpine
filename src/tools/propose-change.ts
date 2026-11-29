@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { CHECK_COMMAND } from "../build-check.ts";
 import { BASE } from "../config.ts";
 import { isCheckout } from "../protected-paths.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, RunContext, Tool } from "../types.ts";
@@ -61,15 +62,21 @@ const sameDir = (a: string, b: string): boolean => {
   return real(a).toLowerCase() === real(b).toLowerCase();
 };
 
+/** Whether the repo declares the check a build must pass. Without it no build there could be verified or committed. */
+const hasCheck = (policy: Policy, dir: string): boolean =>
+  Object.entries(policy.build?.repos ?? {}).some(
+    ([declared, r]) => path.resolve(expand(declared)) === dir && !!r?.commands?.[CHECK_COMMAND]?.argv?.length,
+  );
+
 /** The clone the builder works in: a declared AgentSpine checkout that is not the one the service runs from, or null. */
 export const chooseRepo = (policy: Policy, served: string = BASE): { repo: string } | null => {
-  const other = agentspineRepos(policy).find((r) => !sameDir(r, served));
+  const other = agentspineRepos(policy).find((r) => !sameDir(r, served) && hasCheck(policy, r));
   return other ? { repo: other } : null;
 };
 
 const NO_CLONE =
   "no second AgentSpine clone is declared. The builder never works in the checkout the service runs from, so clone the " +
-  "repository somewhere else and declare that folder in policy.build.repos with gitWrite";
+  "repository somewhere else and declare that folder in policy.build.repos with gitWrite and a \"check\" command";
 
 interface Proposal {
   files: string[];
@@ -119,8 +126,9 @@ export const builderTask = (p: Proposal, repo: string): string =>
     `Why: ${p.why}`,
     `Files expected to change (a starting point, not a limit): ${p.files.length ? p.files.join(", ") : "find them"}.`,
     `Show it works: ${p.testPlan}`,
-    "Branch to agentspine/<short-slug> before editing anything. Follow the test plan with the declared commands, and " +
-      "commit on that branch when it passes. Do not push. Report the branch, what changed, and what the checks said.",
+    `Branch to agentspine/<short-slug> before editing anything. Follow the test plan, then run "${CHECK_COMMAND}" after ` +
+      "your last edit. Stage every change and commit on that branch only after it passes. Code refuses the commit " +
+      "otherwise, and the run counts as done only once it has passed. Do not push. Report the branch, what changed, and what the checks said.",
   ].join("\n");
 
 export const proposeChange: Tool = {
@@ -169,7 +177,12 @@ export const proposeChange: Tool = {
     // imports this file. Not awaited: the builder takes the model in its own turn, and the approval returns now.
     const { startTask } = await import("../runner.ts");
     // Nobody watches a build as it runs, so it is told about when it ends, failed or finished.
-    const { runId } = startTask(builderTask(read.proposal, where.repo), { kind: "build", notifyOnFinish: true, unit: "builder" });
+    const { runId } = startTask(builderTask(read.proposal, where.repo), {
+      buildGoal: { command: CHECK_COMMAND, goal: read.proposal.title, repo: where.repo },
+      kind: "build",
+      notifyOnFinish: true,
+      unit: "builder",
+    });
     return `Started the builder as run #${runId} in ${where.repo}. It will branch before editing and will not push.`;
   },
 };

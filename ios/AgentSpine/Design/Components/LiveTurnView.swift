@@ -50,6 +50,9 @@ struct LiveTurnView: View {
             if case .failed(let message) = stream.phase {
                 Text(message).font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote)).foregroundStyle(Spine.Palette.danger)
             }
+            ForEach(Array(stream.notes.compactMap(RunNoteWords.describe).enumerated()), id: \.offset) { _, text in
+                RunNoteLine(text: text)
+            }
             if let note = stream.transportNote {
                 Label(note, systemImage: "wifi.exclamationmark")
                     .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
@@ -88,6 +91,25 @@ struct LiveTurnView: View {
     }
 }
 
+/// One thing that happened to a run along the way (LP3), as a quiet line. The live turn on both
+/// apps and the run page draw the same one; the run page also has the time.
+struct RunNoteLine: View {
+    let text: String
+    var time: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
+            if let time, !time.isEmpty {
+                Text(time).foregroundStyle(Spine.Palette.textFaint)
+            }
+            Text(text)
+                .foregroundStyle(Spine.Palette.textDim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+        .accessibilityElement(children: .combine)
+    }
+}
 
 /// The steps a running turn is working through, each waiting, in progress or done.
 ///

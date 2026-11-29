@@ -171,6 +171,7 @@ struct RootView: View {
                     BuildsView()
                 }
             }
+        case .instagram: stacked(tab) { InstagramView() }
         case .settings: stacked(tab) { SettingsView() }
         }
     }

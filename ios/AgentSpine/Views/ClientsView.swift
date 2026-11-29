@@ -11,6 +11,8 @@ struct ClientsView: View {
     @State private var newName = ""
     // Prospects (PLAN-open-work section 14, U4): ranked by the server, every sentence made there.
     @State private var prospects: [Client] = []
+    /// For each row's project menu (U6). Nil until loaded, so no menu offers "No project" alone.
+    @State private var projects: [Project]?
     @State private var pasting = false
     @State private var pasteText = ""
     /// What the last paste did, or what an outreach request started. Shown once, then cleared.
@@ -81,7 +83,9 @@ struct ClientsView: View {
                         if let notes = c.notes, !notes.isEmpty {
                             Text(notes).font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption)).foregroundStyle(Spine.Palette.textDim).lineLimit(3)
                         }
-                        ClientCommitmentsView(clientID: c.id)
+                        projectMenu(c)
+                        // Keyed on the project too, so choosing one loads its commitments.
+                        ClientCommitmentsView(clientID: c.id).id("\(c.id)-\(c.projectID ?? 0)")
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
@@ -155,6 +159,7 @@ struct ClientsView: View {
                     .labelStyle(ProspectReasonStyle())
                     .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
             }
+            projectMenu(p)
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
@@ -180,6 +185,38 @@ struct ClientsView: View {
             Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("Actions for \(p.name)")
+    }
+
+    /// Which project a client is in (U6), as the server last said: nothing moves until it answers.
+    private func projectMenu(_ c: Client) -> some View {
+        Menu {
+            projectButton("No project", id: nil, for: c)
+            ForEach(projects ?? []) { p in
+                projectButton(p.name, id: p.id, for: c)
+            }
+        } label: {
+            Label(projectName(c), systemImage: "folder")
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+        }
+        .fixedSize()
+        .disabled(projects == nil || busyID != nil)
+        .accessibilityLabel("Project of \(c.name): \(projectName(c))")
+        .help("The client's reviewed commitments come from this project. Work in a project stays on your own machines.")
+    }
+
+    private func projectButton(_ title: String, id: Int?, for c: Client) -> some View {
+        Button {
+            Task { await setProject(c, id) }
+        } label: {
+            if c.projectID == id { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+        .disabled(c.projectID == id)
+    }
+
+    /// A project missing from the list (archived or deleted) is still named, never shown as none.
+    private func projectName(_ c: Client) -> String {
+        guard let id = c.projectID else { return "No project" }
+        return projects?.first { $0.id == id }?.name ?? "Project #\(id)"
     }
 
     private func statusTitle(_ label: String, current: Bool) -> String {
@@ -258,7 +295,19 @@ struct ClientsView: View {
         }
     }
 
+    private func setProject(_ c: Client, _ projectID: Int?) async {
+        busyID = c.id
+        defer { busyID = nil }
+        do {
+            try await APIClient.shared.setClientProject(c.id, projectID: projectID)
+        } catch {
+            actionError = error.localizedDescription
+        }
+        await load()
+    }
+
     private func load() async {
+        async let listed = try? APIClient.shared.projects()
         async let time = try? APIClient.shared.timeSummary(days: 30)
         // A server that predates prospects has no such route; the rest of the screen still loads.
         async let ranked = try? APIClient.shared.prospects()
@@ -269,6 +318,7 @@ struct ClientsView: View {
             loadError = error.localizedDescription
         }
         prospects = await ranked ?? []
+        if let found = await listed { projects = found }
         totals = await time?.totals ?? []
         loaded = true
     }
@@ -301,6 +351,246 @@ private struct ProspectReasonStyle: LabelStyle {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             configuration.icon.font(.system(size: 4)).foregroundStyle(Spine.Palette.textFaint)
             configuration.title.foregroundStyle(Spine.Palette.textDim)
+        }
+    }
+}
+
+// MARK: - Instagram queue
+
+/// The Instagram posting queue (docs/INSTAGRAM.md), shared by the iPhone and the Mac. In this file
+/// because a new one needs a project edit.
+///
+/// This list only finds a post. Approving makes it public, so that is done one post at a time on
+/// `InstagramPostView`, under the whole of it: no swipe, no button on a row, nothing in bulk.
+struct InstagramView: View {
+    @State private var queue: InstagramQueue?
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let error {
+                ErrorNotice(message: error) { Task { await load() } }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            if let queue {
+                InstagramModeLine(queue: queue)
+                if queue.rows.isEmpty {
+                    EmptyNotice(
+                        symbol: "camera",
+                        title: "The queue is empty",
+                        detail: "Seed it with npm run instagram -- seed."
+                    )
+                    .listRowBackground(Color.clear)
+                }
+                ForEach(queue.rows) { post in
+                    NavigationLink {
+                        InstagramPostView(postID: post.id)
+                    } label: {
+                        row(post)
+                    }
+                }
+            } else if error == nil {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Instagram")
+        .refreshable { await load() }
+        // Runs again on the way back from a post, so a row says what the server now says.
+        .onAppear { Task { await load() } }
+    }
+
+    private func row(_ post: InstagramPost) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(post.id)
+                .font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                .foregroundStyle(Spine.Palette.text)
+            Text(InstagramWords.statusLine(post.status, approved: post.approved, approvedChanged: post.approvedChanged))
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.textDim)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func load() async {
+        do {
+            queue = try await APIClient.shared.instagramQueue()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Off, dry run or live, in the web's words. Live is in the danger colour: approving then is publishing.
+private struct InstagramModeLine: View {
+    let queue: InstagramQueue
+
+    var body: some View {
+        Text(InstagramWords.mode(enabled: queue.enabled, live: queue.live))
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+            .foregroundStyle(queue.live ? Spine.Palette.danger : Spine.Palette.textDim)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One post in full, and the only place to approve it.
+///
+/// What is approved is what was read. The card is the server's own text, caption and image line
+/// included, never shortened, and Approve comes after it on the page, so reaching it means passing
+/// all of it. It sends the hash of the post on screen, and the server refuses if the post has
+/// changed. When different content loads, the page goes back to its top and any hold in progress
+/// is dropped. It is live only while the last load succeeded, nothing here is saved, and the page
+/// changes only when the server has answered.
+struct InstagramPostView: View {
+    let postID: String
+
+    @State private var queue: InstagramQueue?
+    @State private var post: InstagramPost?
+    /// The post on screen is what the last load returned.
+    @State private var isCurrent = false
+    @State private var busy = false
+    @State private var error: String?
+    /// Different content loaded, or the post is gone. Shown at the top, where the page goes back to.
+    @State private var changed: String?
+    /// Why the last answer did not go through. Shown beside the button that was used.
+    @State private var problem: String?
+    /// The newest load; an older one that finishes late is ignored.
+    @State private var loads = 0
+
+    var body: some View {
+        ScrollView {
+            // Not lazy: the whole post is laid out above the button.
+            VStack(alignment: .leading, spacing: Spine.Space.lg) {
+                notices
+                if let queue { InstagramModeLine(queue: queue) }
+                if let post {
+                    // One identity for what is read and what approves it: a change to either resets both.
+                    VStack(alignment: .leading, spacing: Spine.Space.lg) {
+                        content(post)
+                        actions(post)
+                    }
+                    .id(post)
+                } else if error == nil && changed == nil {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+            .padding(Spine.Space.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .id(post?.hash ?? "")
+        .navigationTitle("Instagram post")
+        .spineInlineTitle()
+        .refreshable { await load() }
+        .task(id: postID) { await load() }
+    }
+
+    @ViewBuilder private var notices: some View {
+        if let error {
+            ErrorNotice(message: error) { Task { await load() } }
+        }
+        if let changed { warning(changed) }
+    }
+
+    private func warning(_ text: String) -> some View {
+        Text(text)
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).weight(.semibold))
+            .foregroundStyle(Spine.Palette.danger)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Says so when it is only what was last loaded: an answer whose reply was lost may have gone through.
+    private func statusText(_ post: InstagramPost) -> String {
+        let line = InstagramWords.statusLine(post.status, approved: post.approved, approvedChanged: post.approvedChanged)
+        return isCurrent || busy ? line : "When last loaded: \(line)"
+    }
+
+    @ViewBuilder private func content(_ post: InstagramPost) -> some View {
+        Text(statusText(post))
+            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+            .foregroundStyle(Spine.Palette.textDim)
+        if let link = post.permalink, let url = URL(string: link) {
+            Link("View the post", destination: url)
+        }
+        Text(verbatim: post.card)
+            .font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption))
+            .foregroundStyle(Spine.Palette.text)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Spine.Space.md)
+            .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.md))
+    }
+
+    @ViewBuilder private func actions(_ post: InstagramPost) -> some View {
+        if let problem { warning(problem) }
+        if post.canTakeBack {
+            Button("Take the approval back") { Task { await takeBack(post) } }
+                .buttonStyle(.bordered)
+                .disabled(busy)
+        } else if post.canApprove {
+            if isCurrent || busy {
+                HoldToApprove(busy: busy) { Task { await approve(post) } }
+                    .frame(maxWidth: 320)
+            } else {
+                Text("This can be approved once it loads again.")
+                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                    .foregroundStyle(Spine.Palette.textDim)
+            }
+        } else if post.status == "pending" {
+            warning("This cannot be approved: \(post.blockers.joined(separator: "; "))")
+        }
+    }
+
+    /// `shown` is the post that was under the button. If it is not still the one on screen, this does nothing.
+    private func approve(_ shown: InstagramPost) async {
+        guard isCurrent, !busy, shown == post, shown.canApprove else { return }
+        await answer { try await APIClient.shared.approveInstagram(shown) }
+    }
+
+    /// Taking one back only ever makes less public, so it does not wait for a fresh load.
+    private func takeBack(_ shown: InstagramPost) async {
+        guard !busy else { return }
+        await answer { try await APIClient.shared.revokeInstagram(shown.id) }
+    }
+
+    /// Send it, then load again whatever happened, so a refusal, a timeout and a success all end
+    /// on what the server says. Nothing is sent twice.
+    private func answer(_ send: () async throws -> InstagramPost) async {
+        busy = true
+        isCurrent = false
+        problem = nil
+        defer { busy = false }
+        do {
+            _ = try await send()
+        } catch {
+            problem = error.localizedDescription
+        }
+        await load()
+    }
+
+    private func load() async {
+        loads += 1
+        let mine = loads
+        do {
+            let found = try await APIClient.shared.instagramQueue()
+            guard mine == loads else { return }
+            let fresh = found.rows.first { $0.id == postID }
+            if let post, let fresh, post.hash != fresh.hash {
+                changed = "This post changed. Read it again before approving."
+            } else if fresh == nil {
+                changed = "This post is no longer in the queue."
+            } else {
+                changed = nil
+            }
+            queue = found
+            post = fresh
+            isCurrent = fresh != nil
+            error = nil
+        } catch {
+            guard mine == loads else { return }
+            isCurrent = false
+            self.error = error.localizedDescription
         }
     }
 }

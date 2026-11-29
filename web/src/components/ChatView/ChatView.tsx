@@ -152,7 +152,7 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
     settings: voiceConfig.settings,
     speakReady: voiceConfig.status?.speakReady ?? false,
   });
-  const { notifyReply } = voice;
+  const { notifyPartial, notifyReply } = voice;
 
   const onRunComplete = useCallback(() => {
     // The persisted turn supersedes the streamed one, but only once it is here. Clearing the
@@ -179,6 +179,15 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
   }, [conversationId, notifyReply, onTitleMayHaveChanged, reloadThread, runId, setThread]);
 
   const live = useRunStream(active, onRunComplete);
+
+  // A spoken reply starts on its first finished sentence (V3). "final" empties the streamed answer as it sets the
+  // summary, and the finished reply comes from the ledger through notifyReply, so an empty answer is passed on only
+  // while there is no summary: then it means what streamed was not the answer.
+  const liveAnswer = live?.answer ?? "";
+  const liveDone = !live || live.summary !== null;
+  useEffect(() => {
+    if (!liveDone) notifyPartial(liveAnswer);
+  }, [liveAnswer, liveDone, notifyPartial]);
 
   /**
    * A question appeared or went away in this thread without this view doing it — asked by a

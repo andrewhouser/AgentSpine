@@ -310,6 +310,7 @@ struct MacThreadDetail: View {
                 summary: liveSummary,
                 failure: liveFailure,
                 note: stream.transportNote,
+                along: stream.notes.compactMap(RunNoteWords.describe),
                 confirmations: liveConfirmations,
                 onDecided: decided
             )

@@ -14,6 +14,7 @@
  * long-running callers (server/scheduler) reuse it; the short-lived `do` CLI closes it
  * itself on exit.
  */
+import { findingMessage, MAX_CHECK_RETURNS, unverified, type BuildGoal } from "./build-check.ts";
 import { proposeDatesFromChat } from "./headsup/dates.ts";
 import {
   loadPolicy,
@@ -141,6 +142,11 @@ export interface RunOpts {
    * run of its own, which the Builds page then shows. An unknown name fails the run rather than running without it.
    */
   unit?: string;
+  /**
+   * What this build must achieve and the declared check that proves it (SC8). Set by code when a build starts. The
+   * run ends "ok" only when code saw that check pass after the last edit; otherwise it ends failed, "NOT VERIFIED".
+   */
+  buildGoal?: BuildGoal;
 }
 
 /**
@@ -657,7 +663,20 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
         tools: [], // filled in by the loop, which alone knows what this setting lets the run see
         writeDir: opts.noMemory ? null : writeDefaultDir(),
       });
-      const { summary, steps, trace } = await runAgent(task, policy, runId, {
+      let returned = 0;
+      const { buildGoal } = opts;
+      const agentResult = await runAgent(task, policy, runId, {
+        ...(buildGoal
+          ? {
+              beforeFinish: async () => {
+                if (returned >= MAX_CHECK_RETURNS) return null;
+                const finding = await unverified(buildGoal, runId);
+                if (!finding) return null;
+                returned++;
+                return findingMessage(buildGoal, finding);
+              },
+            }
+          : {}),
         budgetRunId: runId,
         harness,
         // A chat turn ends on someone's screen and must end in an answer; every other kind
@@ -686,7 +705,11 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
         tier: sizing.tier,
         ...(unit ? { maxSteps: unit.maxSteps, tools: unit.tools } : {}),
       });
+      const { steps, trace } = agentResult;
       store.saveTrace(runId, trace);
+      // Asked again here, because a run can end without a finish the loop accepted (the step cap, a stuck loop).
+      const finding = buildGoal ? await unverified(buildGoal, runId) : null;
+      const summary = finding ? `NOT VERIFIED: ${finding}. The builder's own account: ${agentResult.summary}` : agentResult.summary;
       /**
        * A run whose tool calls errored did not do what it was asked, however fluent its
        * closing summary. Reported "ok", a scheduled job that failed to save its own output
@@ -700,6 +723,9 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
         const names = [...new Set(errored)].join(", ");
         const note = `${errored.length} tool call(s) errored (${names}). Agent's summary: ${summary}`;
         store.finishRun(runId, "failed", note);
+        publish(runId, { status: "failed", type: "run_end" });
+      } else if (finding) {
+        store.finishRun(runId, "failed", summary);
         publish(runId, { status: "failed", type: "run_end" });
       } else {
         store.finishRun(runId, "ok", summary);
@@ -765,7 +791,7 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
       // way out and read it on the way back" loop.
       if (opts.notifyOnFinish) {
         void notify(
-          `Finished: ${task.slice(0, 60)}`,
+          `${finding ? "Not verified" : "Finished"}: ${task.slice(0, 60)}`,
           summary.slice(0, 500) || "Done, with nothing to report.",
           {
             priority: 3,

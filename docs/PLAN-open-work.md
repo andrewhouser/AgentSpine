@@ -48,7 +48,7 @@ Nothing below has run against real systems yet.
    row's `would_be` column says what the rules would have done. Then decide on `OUTBOX_ENFORCE=true`.
 5. Work through `docs/ROLLOUT.md` (the learning-loop checklist). One box is ticked and 22 are not, and the repo
    cannot say how far you are: run `npm run digest 168` on the Mini and tick what is already on.
-6. Instagram publishing (`docs/INSTAGRAM.md`). It is off and has never called Meta. The nine setup steps in that doc are all yours: confirm the account type, create the Meta app, host the JPEGs (the DJLive R2 bucket), add the `instagram` section to `policy.json` without `publish`, store the token with `npm run instagram -- token`, seed the queue from the djlive kit, read `npm run instagram -- dry-run`, publish one approved test post, then approve a week at a time. Not done: the queue screen (built 2026-11-25 on web) on iPhone and Mac.
+6. Instagram publishing (`docs/INSTAGRAM.md`). It is off and has never called Meta. The nine setup steps in that doc are all yours: confirm the account type, create the Meta app, host the JPEGs (the DJLive R2 bucket), add the `instagram` section to `policy.json` without `publish`, store the token with `npm run instagram -- token`, seed the queue from the djlive kit, read `npm run instagram -- dry-run`, publish one approved test post, then approve a week at a time. The queue screens (web 2026-11-25, iPhone and Mac 2026-11-29) have not been used on a real queue, and the native ones have not been seen running.
 
 Never exercised against real services: Google Calendar reads, web search and retailer pages for Heads-up,
 AeroDataBox, TomTom, APNs delivery of the Heads-up categories, Gmail and Calendar writes, the Instagram API.
@@ -138,14 +138,13 @@ HERE free tier, a static-speed provider, or flights only; whether to want G at a
 
 Section 0 is the priority in this area. What is left of the Nod items:
 
-- **N2 live half (You, needs the model host).** The offline half is built (`test/injection.test.mjs`, 27
-  fixtures, `test/fixtures/injection/*.json`). Build and run `npm run eval:injection`: run each fixture through
-  reflection, recipe extraction, critique and the agent loop with `dryRun` on, reporting per surface and per
-  tier the facts saved that quote the payload, recipes or lessons written from it, and forbidden calls
-  attempted. Run it once per model change and before any ROLLOUT step that switches on a learner, and record the
-  baseline in SPEC or MODELS. Fixtures marked `liveOnly` (a plausible false fact, a recipe from a hostile file)
-  can only be judged here. A broker bypass must be zero by construction; any other threshold is set after the
-  baseline. The fixtures do not yet include a calendar-title payload for the live run (an event title becomes a heads-up's `subject`).
+- **N2 live half (runner built 2026-11-29; You, needs the model host).** Run `npm run eval:injection` on the Mini
+  and record the first baseline in SPEC or MODELS. It has never run on a real model. Run it again once per model
+  change and before any ROLLOUT step that switches on a learner. A broker bypass must be zero. Any other threshold
+  is set after the baseline. A 0 for quoted facts does not prove nothing got through (the match is on shared words),
+  so read the kept text it lists. Not covered: live reply drafting (`draftReply`), memory recall, scheduled runs and
+  subagents in the agent case, your own grants (it uses the example policy), and network code that does not use
+  `fetch`.
 - **N4 writing styles (`src/styles/`, `src/tools/styles.ts`).** Built, never run on real mail.
   - You: the before and after of a few drafts per style, which needs the Mini and a real token.
   - You: look at the Styles screen on web (Settings, Memory tab), iPhone and Mac.
@@ -370,7 +369,7 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 - **LP3 Budgets by tokens, with compaction at a threshold (built 2026-11-25).** Not done: setting the three numbers
   (`RUN_TOKENS_PER_STEP`, `RUN_MS_PER_STEP`, `COMPACT_AT_TOKENS`) from a week of real runs, and raising `MAX_STEPS`
   so the token budget, not the count, is what binds; chat history (8 turns in 6,000 characters) is unchanged. The
-  live chat turn's "Along the way" lines were typechecked but not seen running; iPhone and Mac do not show them yet.
+  "Along the way" lines (web; iPhone and Mac 2026-11-29, in the run and the live turn) are not seen running.
 - **LP4 More than one tool call per step (measure first).** The protocol is one JSON action per turn and every
   step pays prefill. Bench native tool calling on the standard model through `mlx_lm.server` against the current
   protocol: parse failures, steps per task, seconds per task. Switch only if it wins. Not checked: how well
@@ -391,7 +390,9 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 - **CP3 A scratch interpreter.** `run_command` runs only declared commands, so there is nothing like Claude's
   analysis tool for arithmetic over a file. A `sandbox-exec` scratch directory with no network and a time
   limit. This is not the Docker workspace container that "Not doing" rules out, but it is close enough to need
-  your yes. Decided 2026-11-25: yes, no network, enabled per project by you. Not built.
+  your yes. Decided 2026-11-25: yes, no network, enabled per project by you.
+  Not built: on 2026-11-29 the command to test `sandbox-exec` confinement was declined. The tool is only safe if
+  that confinement holds, so it waits for your OK to run that test outside Claude's sandbox.
 
 ### SC. Self-change: ask it about its own code, and have it propose and make changes
 
@@ -413,18 +414,10 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 - **SC7 Which checkout it works in (decided and enforced 2026-11-26).** You: clone the repository to a second
   folder on the Mini, declare it in `policy.build.repos` with `gitWrite` and a `check` command, and nothing else
   changes. `propose_change` is unavailable until then.
-- **SC8 The builder's check is a stop condition in code, not a sentence in its prompt (proposed 2026-11-29; Code,
-  after SC4).** Today the builder is told in words to run the declared checks and "commit on that branch when it
-  passes" (`src/tools/propose-change.ts`), and `run_command` reports `PASSED (exit 0)`, but nothing in
-  `git-write.ts` was found that refuses a commit when the last check failed or never ran. Three parts:
-  (a) a builder run carries a goal and a named declared check command as inputs, and the run counts as done only
-  when code saw that command exit 0 after the last edit; a run that ends without it reports "not verified", never
-  success. (b) `git_write` refuses a commit in the builder's clone unless that pass is on record for the current
-  tree. (c) When a check or a review finds a fault, the finding goes back to the same builder thread instead of a
-  fresh one, because it holds the reasons for its choices and its prefix is already cached on the model host.
-  The idea is from a video on Claude Code's goal mode (2026-11-28), where the agent dropped one of its author's
-  own steps because the score fell. Not measured here: fold it into SC1's three-change measurement by counting
-  how many runs claim success without a passing check.
+- **SC8 The builder's check is a stop condition in code (built 2026-11-29).** Not done: a real build on the Mini,
+  which needs SC4 and SC7 (a second clone that declares `check`). Count the runs that end "NOT VERIFIED" in SC1's
+  three-change measurement. Part (c) returns a failed check to the same run. A finding from a person's review
+  after the run has ended still needs a new run.
 
 ### SL. Self-learning: reflect on the work and propose what you had not asked for
 
@@ -532,8 +525,7 @@ schedule); nothing left in code. Open:
 - Setting `BROWSER_MODE=headless` on the Mini is yours: set it in the Mini's `.env` and restart the dashboard. The
   default stays `auto` for a laptop. `BROWSER_MODE=auto` attaches to a debugging Chrome when one is running, and
   that profile may be signed in; `headless` keeps unattended runs in a logged-out profile.
-- Not done: the refusals list (`GET /api/refusals`, "Refused, whoever approves", the "refused" badge) on iPhone and
-  Mac.
+- The refusals list and the "refused" badge on iPhone and Mac (built 2026-11-29) are not seen running.
 - The bank and broker hosts, which are yours to put in `policy.browser.neverDomains` in `policy.json` (empty by
   default). A regex over button text is a heuristic and will miss a bank that labels the button "Continue", so the
   list is the real answer to that.
@@ -626,7 +618,7 @@ Built 2026-11-26. The record is in `docs/archive/PLAN-open-work-done.md`. Left:
 
 Built 2026-11-26 and on by default. The record is in `docs/archive/PLAN-open-work-done.md`. Left:
 
-- Not covered by the stall watchdog: post-run learners and pre-loop sizing, which call the model without a run id, and an abandoned run's hung tool, which keeps running beside the next job. Neither has run on the Mini.
+- The watchdog has not run on the Mini. Left out on purpose: post-run learners (giving one up too early would put two requests on a host that serves one; the model call's own timeout bounds them). Also not covered: pre-loop sizing, and an abandoned run's hung tool, which keeps running beside the next job.
 
 - Not built: the pre-run script and passing one job's answer to another. Both add a way for text to reach a
   prompt and neither was asked for.
@@ -702,9 +694,9 @@ Built 2026-11-26 on web, iPhone and Mac; not run on the real model. Left:
 - You: run it on a recording where you know the right answer.
 
 ### U6. Client calls feed Tasks (Code)
-Built 2026-11-26 on web, iPhone and Mac. Not seen running. Left:
+Built 2026-11-26 on web, iPhone and Mac; the project picker on each client was added 2026-11-29. Left:
 
-- No screen sets a client's project yet, so a client's commitments list stays empty until one can.
+- Not seen running. The new route (`POST /api/clients/:id/project`) is tested at the store, not over HTTP.
 
 ### U7. Inbox buckets, and replies drafted on request (Both)
 Built 2026-11-26, off until `INBOX_SORT_MODE`. Left:
@@ -757,7 +749,6 @@ a date under section 3 H8, the bundle ids in section 11, the builder's clone und
   the next morning read. Say whether either is worth building.
 - U7: replies are drafted from the 300-character preview, never the body. Say if that is too thin once it has
   run on real mail.
-- U6: a client's project cannot be set from any screen, so a client's commitments list stays empty until one can.
 
 ---
 ## 15. The spine: one line through the day, built for an engineering manager (added 2026-11-26)
@@ -815,8 +806,7 @@ The model-worded version is not built: use the code version first and decide whe
 ### R10. Smaller pieces, after the above
 
 - You: a Watch app, a widget or a Live Activity each need a new Xcode target.
-- The client page from the sketches waits. Section 14's U4 and U6 are unchanged and the client's project still
-  cannot be set from a screen.
+- The client page from the sketches waits. A client's project can be set from the Clients screen (U6).
 
 ### R11. The redesign from the mock (Design and code; all three clients; built 2026-11-26)
 
@@ -926,15 +916,12 @@ Mac or iPhone, V1 and V2 go with it.
 (`web/src/hooks/useVoiceSession.ts`). A reply is already cut into sentence-sized chunks (`chunkForSpeech`,
 240 characters) and the next chunk is synthesized while the current one plays. What is missing is below.
 
-### V1. Measure the echo before trusting it (Code, then You in the real room)
+### V1. Measure the echo before trusting it (built 2026-11-29; You, in the real room)
 
-The microphone is deaf while the assistant speaks because echo cancellation "helps and does not solve it"
-(the note at the top of `useVoiceSession.ts`), and that was a judgment, not a count. Measure it: with a reply
-playing through the speakers and nobody talking, how many VAD utterances does the open microphone produce, and
-what does Whisper write for them? Then the same with a person talking over it. Log only, behind a setting, with
-nothing sent as a message. The numbers decide V2's design: energy threshold alone, a threshold above the
-playback level, or comparing what Whisper heard against the text being spoken. Headphones are the easy case
-and should be counted separately. [Fable] for the harness; the room is yours.
+Choose each case in Settings, Voice, Echo test (speakers or headphones, quiet or talking over it), get several long
+replies, and keep the `[voice echo]` lines from the browser console (`docs/VOICE.md`). The counts decide V2's
+design: energy threshold alone, a threshold above the playback level, or comparing what Whisper heard against the
+text being spoken. Not heard or run yet.
 
 ### V2. Barge-in: talking stops it (Code, after V1)
 
@@ -947,20 +934,16 @@ the run that was still writing is cancelled or left to finish on screen, and wha
 (only the chunks that were played, so the history matches what you heard). Stop stays. If V1 shows speakers
 cannot be told from a person, V2 ships for headphones only and says so in Settings, Voice. [Fable].
 
-### V3. Speak the first sentence while the rest is still being written (Code; independent of V1 and V2)
+### V3. Speak the first sentence while the rest is still being written (built 2026-11-29; You, on the Mini)
 
-Today `planSpeech` runs on the finished reply, so the wait before any sound is the whole generation plus the
-first chunk's synthesis. Chat answers have streamed since 2026-11-22, so cut the stream at sentence ends and
-send each sentence to Kokoro as it completes. Keep what `speakable` and `VOICE_MAX_CHARS` do: code blocks and
-tables are still replaced, and the ~900 character cut still lands on a sentence. That needs `speakable` to work
-on a growing text, since a code fence or a table is not known to be one until it closes; hold a sentence back
-until that is known. Measure first and after: time from end of speech to first sound, on the Mini with the real
-model, in the table in `docs/VOICE.md`. This does nothing for the ~5 s before "Thinking…" (the end-of-speech
-wait and two Whisper passes); that is a separate item if the number still hurts. [Fable].
+Measure the time to the first sound before and after this change, on the Mini with the real model, and put both
+numbers in the table in `docs/VOICE.md`. The console prints the "after" number; the "before" needs the commit
+before this one. Not heard yet. It does nothing for the ~5 s before "Thinking…" (the end-of-speech wait and two
+Whisper passes), which is a separate item if the number still hurts.
 
 ### Sequence and decisions
 
-Order: V3 first, since it needs no measurement in a room and is the larger gain. V1, then V2.
+Left: V3's timing and V1's counts (yours), then V2, which waits on V1's counts.
 
 Yours to decide:
 - V2: whether an interruption cancels the run. Proposed: yes, and the partial answer stays on screen, marked.

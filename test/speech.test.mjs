@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 
-import { chunkForSpeech, cutAtSentence, isNoise, matchWake, soundKey, speakable } from "../src/senses/speech.ts";
+import { chunkForSpeech, cutAtSentence, isNoise, matchWake, planNext, settledMarkdown, soundKey, speakable } from "../src/senses/speech.ts";
 
 const wake = (text, aliases = ["Jana", "Joanna"]) => matchWake(text, "Gianna", aliases);
 
@@ -102,6 +102,57 @@ assert.equal(speakable(long, 25), "First sentence here.");
   const broken = chunkForSpeech(run, 40);
   assert.equal(broken.join(" "), run);
   assert.ok(broken.every((c) => c.length <= 40 && !/^\s|\s$/.test(c)));
+}
+
+// --- speaking a reply while it is still being written (V3) ---
+{
+  assert.equal(settledMarkdown("Hello there. How ar"), "Hello there.");
+  assert.equal(settledMarkdown("Hello there."), "", "a stop with nothing after it may be 3.5 or a file name");
+  assert.equal(settledMarkdown("1. Fir"), "", "a list number is not a sentence");
+  assert.equal(settledMarkdown("Run this:\n```js\nconst a = 1. \n"), "Run this:\n", "an open fence is held");
+  assert.equal(settledMarkdown("Done.\nSee [the docs. They"), "Done.\n", "so is an open link");
+  assert.equal(settledMarkdown("This is **bold. Still** going"), "", "and a line with formatting in it");
+
+  const replies = [
+    "Yes. It is on Tuesday at 3.5 hours past noon. Bring a coat! Will you go? I would.",
+    "Here is how.\n\n```js\nconst a = `x. y`;\n// Done. Really.\n```\n\nThat is all. Ask me more.",
+    "# Plan\n\n1. First thing. Then rest.\n2. Second *thing. Really* now.\n- **Bold. Text** here\n* Star. Item\n\nEnd. Of list.",
+    "| A. x | B |\n|---|---|\n| 1. a | 2 |\nAfter the table. Good.\n\n---\nLast line",
+    "See [the docs. Page](https://example.test/a.b) now. Or <https://example.test>. Or https://example.test/x. Done.",
+    "If a < b. Then stop. And c > d. Fine.\nUse `npm run. check` here. A stray ` tick. Then more.\nAnother ` one. End.",
+    "A [list. Of\nthings] spans lines. Yes.\n> Quoted. Text.\n~~Gone. Now~~ kept. An __underlined. Word__ too.",
+    "She said \"Go. Now.\" Then left… Then came back. ```inline fence. Here``` after. End.",
+    "Open fence at the end. Here.\n```\nnever. Closed. At all",
+    "![A photo. Of it](a.png) is here.\r\nWindows line. Ends. <b>Tag. Text</b> ok. Bye.",
+    "It was about 18 to 3.5 now. Then it was 3.5 again. Version 1.2.3 shipped. Good.",
+    "One sentence that goes on and on and on past any small cap without a stop until here. Then two.",
+  ];
+  let points = 0;
+  for (const reply of replies) {
+    for (const cap of [20, 40, 41, 60, 900]) {
+      const whole = speakable(reply, cap);
+      let spoken = "";
+      const said = [];
+      for (let i = 0; i <= reply.length; i++) {
+        const plan = planNext(reply.slice(0, i), spoken, false, cap);
+        assert.equal(plan.changed, false, `cap ${cap}, ${i} characters of ${JSON.stringify(reply)}`);
+        assert.ok(whole.startsWith(plan.spoken), `cap ${cap}, ${i} of ${JSON.stringify(reply)}: said ${JSON.stringify(plan.spoken)}, whole is ${JSON.stringify(whole)}`);
+        spoken = plan.spoken;
+        said.push(...plan.chunks);
+        points++;
+      }
+      const last = planNext(reply, spoken, true, cap);
+      assert.equal(last.changed, false);
+      assert.equal([...said, ...last.chunks].join(" "), whole, "nothing is repeated, skipped or reordered");
+    }
+  }
+  assert.ok(points > 4000);
+
+  // The point of it: the first sentence is ready long before the reply is.
+  assert.deepEqual(planNext("It is sunny. The rest is sti", "", false, 900).chunks, ["It is sunny."]);
+  // A different reply is said whole, and a finished one that is shorter adds nothing.
+  assert.deepEqual(planNext("It is raining.", "It is sunny.", true, 900), { changed: true, chunks: ["It is raining."], spoken: "It is raining." });
+  assert.deepEqual(planNext("It is", "It is sunny.", false, 900).chunks, []);
 }
 
 console.log("speech: ok");

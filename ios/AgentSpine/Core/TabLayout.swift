@@ -9,7 +9,7 @@ enum AppTab: String, CaseIterable, Codable, Hashable {
     // R12): Today, Ask, Meetings and Tasks in the bar. Projects and Memory are in Settings, Check-in
     // is inside Heads-up, Drop zone inside Knowledge, Builds inside Activity, and Search is the Ask
     // tab's own search field.
-    case today, threads, meetings, tasks, people, headsup, knowledge, schedules, files, study, clients, activity, settings
+    case today, threads, meetings, tasks, people, headsup, knowledge, schedules, files, study, clients, activity, instagram, settings
 
     var title: String {
         switch self {
@@ -25,6 +25,7 @@ enum AppTab: String, CaseIterable, Codable, Hashable {
         case .clients: return "Clients"
         case .meetings: return "Meetings"
         case .activity: return "Activity"
+        case .instagram: return "Instagram"
         case .settings: return "Settings"
         }
     }
@@ -43,6 +44,7 @@ enum AppTab: String, CaseIterable, Codable, Hashable {
         case .clients: return "person.crop.rectangle.stack"
         case .meetings: return "person.2.wave.2"
         case .activity: return "list.bullet.rectangle"
+        case .instagram: return "camera"
         case .settings: return "gearshape"
         }
     }

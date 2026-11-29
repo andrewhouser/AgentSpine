@@ -366,6 +366,12 @@ export interface AgentOpts {
    * watcher and the CLI never carry the tool.
    */
   imagesAvailable?: boolean;
+  /**
+   * Asked each time the loop is about to accept a finish. A string is why it may not finish yet, and goes back
+   * into this same conversation as the next message; null accepts it. The caller bounds how often it says no
+   * (SC8, src/build-check.ts), and the step and token budgets bound it as well.
+   */
+  beforeFinish?: () => Promise<null | string>;
   /** Step ceiling for this loop. Subagents get a tighter one than the top-level run. */
   maxSteps?: number;
   /** Tokens this loop may spend (LP3). Defaults to the ceiling times RUN_TOKENS_PER_STEP. */
@@ -929,6 +935,12 @@ const runAgentLoop = async (
             ? "Your reply was empty. Answer the user now, in plain prose, using what the tools returned."
             : 'Your summary was empty. Finish with {"action":"final","summary":"<what you did>"}.',
         });
+        continue;
+      }
+
+      const notYet = await opts.beforeFinish?.();
+      if (notYet) {
+        messages.push({ role: "user", content: notYet });
         continue;
       }
 

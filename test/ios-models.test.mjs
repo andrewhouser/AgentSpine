@@ -262,6 +262,78 @@ for (const needle of ["struct HeadsupPrefs", "struct HeadsupUnavailable", "struc
   if (!headsupSection.includes(needle)) throw new Error(`the Heads-up section is missing ${needle} — markers moved?`);
 }
 
+// --- refused calls, run notes, the Instagram queue and a client's project, as the server builds them ---
+const { REFUSED_PREFIX } = await import("../src/broker.ts");
+const { describeRunNote } = await import("../web/src/lib/runNotes.ts");
+const igQueue = await import("../src/instagram/queue.ts");
+const clientStore = await import("../src/clients/store.ts");
+const { createProject } = await import("../src/projects/store.ts");
+const { clientView } = await import("../src/clients/prospects.ts");
+
+const noteRun = store.startRun({ kind: "schedule", task: "nightly" });
+store.logAction(noteRun, { args: {}, tool: "browser" }, null, "denied", `${REFUSED_PREFIX} moving money is refused`);
+store.logAction(null, { args: {}, tool: "web_fetch" }, null, "denied", `${REFUSED_PREFIX} a never-visit domain`);
+store.logAction(noteRun, { args: {}, tool: "write_file" }, null, "denied", "DENIED: outside the writable folders");
+const refusalRows = store.listRefusals(20);
+const noteCases = [
+  ["paused_for_person", { waitedMs: 42_400 }],
+  ["paused_for_person", { waitedMs: 200 }],
+  ["paused_for_person", { waitedMs: 59_600 }],
+  ["paused_for_person", { waitedMs: 185_000 }],
+  ["paused_for_person", {}],
+  ["compacted", { after: 17_900, before: 31_200, stubs: 3 }],
+  ["compacted", { after: 600, before: 999.6, stubs: 1 }],
+  ["compacted", { after: 1500, before: 1_234_567, stubs: 0 }],
+  ["budget", { reason: "tokens", tokens: 221_400 }],
+  ["budget", { elapsedMs: 720_000, reason: "time" }],
+  ["budget", { elapsedMs: 90_000.5, reason: "time" }],
+  ["budget", { reason: "steps", steps: 10 }],
+  ["budget", { reason: "steps" }],
+  ["budget", { reason: "steps", steps: 0 }],
+  ["something_new", { reason: { nested: true }, tokens: "many" }],
+];
+for (const [kind, detail] of noteCases) store.addRunNote(noteRun, kind, detail);
+fs.writeFileSync(path.join(root, "refusals.json"), JSON.stringify(refusalRows));
+fs.writeFileSync(path.join(root, "run-notes.json"), JSON.stringify(store.runNotes(noteRun)));
+fs.writeFileSync(path.join(root, "run-notes-expected.json"), JSON.stringify(noteCases.map(([kind, detail]) => describeRunNote({ detail, kind }) ?? "")));
+// The same notes as live events: the detail's fields beside the envelope.
+fs.writeFileSync(path.join(root, "run-note-events.json"), JSON.stringify(noteCases.map(([type, detail], seq) => JSON.stringify({ ...detail, seq, ts: "2026-11-29T10:00:00.000Z", type }))));
+
+const clientProject = createProject("Ridgeline");
+const inProject = clientStore.setClientProject(clientStore.upsertClient("Ridgeline Cabinets", {}).id, clientProject);
+fs.writeFileSync(path.join(root, "clients.json"), JSON.stringify([clientView(inProject.row), clientView(clientStore.upsertClient("No Project Co", {}))]));
+
+const igRow = {
+  account: "example.studio", approved: 0, approved_at: null, approved_by: null, approved_hash: null, caption: "First line\n\nLast line", expires_at: "2026-11-27T20:00:00.000Z",
+  hold_reason: null, id: "2026-11-27T12:00/S14/feed", image_path: "a.jpg", image_sha256: "ab", image_url: "https://img.example/a.jpg", kind: "post", note: null, permalink: null,
+  problem: null, publish_at: "2026-11-27T18:00:00.000Z", publish_local: "2026-11-27T12:00", release_condition: null, require_live: 0, status: "pending", surface: "feed", tz: "America/Chicago",
+};
+const igSeen = igQueue.contentHash(igRow);
+const igRows = [
+  igRow,
+  { ...igRow, approved: 1, approved_hash: igSeen },
+  { ...igRow, approved: 1, approved_hash: igSeen, caption: "Edited" },
+  { ...igRow, image_url: null },
+  { ...igRow, status: "published" },
+].map(igQueue.rowForClient);
+fs.writeFileSync(path.join(root, "instagram.json"), JSON.stringify({ enabled: true, live: false, rows: igRows }));
+
+const cut = (start, end) => {
+  const a = models.indexOf(start);
+  const b = a < 0 ? -1 : models.indexOf(end, a + 1);
+  if (a < 0) throw new Error(`could not find "${start}" in ${modelsPath}`);
+  return models.slice(a, b < 0 ? undefined : b);
+};
+const notesSection = cut("// MARK: - Refused calls and run notes", "\n// MARK:");
+const instagramSection = cut("// MARK: - Instagram queue", "\n// MARK:");
+const clientSection = `${cut("struct Client:", "\n}\n")}\n}\n`;
+
+// The web's sentences are in its component, so they are looked for there rather than imported.
+const igWeb = fs.readFileSync(path.join(REPO, "web/src/components/InstagramView/InstagramView.tsx"), "utf8");
+for (const m of instagramSection.matchAll(/static let \w+ = "([^"]+)"/g)) {
+  if (!igWeb.includes(m[1])) throw new Error(`the web's Instagram page no longer says "${m[1]}"`);
+}
+
 const main = [
   "",
   "let dec = JSONDecoder()",
@@ -395,12 +467,50 @@ const main = [
   '    print("  FAIL  heads-up threw: \\(error)")',
   "    failed += 1",
   "}",
+  "do {",
+  "    let calls = try dec.decode([RefusedCall].self, from: load(CommandLine.arguments[12]))",
+  '    check("refused calls decode, without the ordinary denial", calls.map(\\.tool) == ["web_fetch", "browser"], "\\(calls)")',
+  '    check("runId maps onto runID, and may be absent", calls[0].runID == nil && (calls[1].runID ?? 0) > 0)',
+  '    check("the reason has no prefix", calls[1].reason == "moving money is refused", calls[1].reason)',
+  `    check("the refusal prefix is the broker's", RefusalWords.prefix == ${JSON.stringify(REFUSED_PREFIX)})`,
+  '    check("a refusal is told from a denial", RefusalWords.isRefused(RefusalWords.prefix + " x") && !RefusalWords.isRefused("DENIED: x") && !RefusalWords.isRefused(nil))',
+  "",
+  "    let notes = try dec.decode([RunNote].self, from: load(CommandLine.arguments[13]))",
+  "    let wanted = try dec.decode([String].self, from: load(CommandLine.arguments[14]))",
+  "    let events = try dec.decode([String].self, from: load(CommandLine.arguments[15]))",
+  '    check("run notes decode, unknown kinds and all", notes.count == wanted.count, "\\(notes.count)")',
+  "    for (i, note) in notes.enumerated() {",
+  '        let said = RunNoteWords.describe(note) ?? ""',
+  '        check("note \\(i) (\\(note.kind)) reads as on the web", said == wanted[i], "\\n        want \\(wanted[i])\\n        got  \\(said)")',
+  "        let live = RunNote(eventType: note.kind, ts: nil, data: Data(events[i].utf8)).flatMap(RunNoteWords.describe) ?? \"\"",
+  '        check("and the same from its live event", live == wanted[i], live)',
+  "    }",
+  '    check("any other event is not a note", RunNote(eventType: "tool_call", ts: nil, data: Data("{}".utf8)) == nil)',
+  "",
+  "    let clients = try dec.decode([Client].self, from: load(CommandLine.arguments[16]))",
+  '    check("a client\'s project_id maps onto projectID", (clients[0].projectID ?? 0) > 0)',
+  '    check("a client in no project decodes nil", clients[1].projectID == nil)',
+  "",
+  "    let ig = try dec.decode(InstagramQueue.self, from: load(CommandLine.arguments[17]))",
+  "    let post = ig.rows[0]",
+  '    check("the Instagram queue decodes", ig.enabled && !ig.live && ig.rows.count == 5)',
+  `    check("the hash is the server's, untouched", post.hash == ${JSON.stringify(igSeen)})`,
+  `    check("so is the whole card, caption and image", post.card == ${JSON.stringify(igRows[0].card)} && post.card.hasSuffix("Last line") && post.card.contains("https://img.example/a.jpg"))`,
+  '    check("only a pending, unapproved, unblocked post can be approved", ig.rows.map(\\.canApprove) == [true, false, true, false, false], "\\(ig.rows.map(\\.canApprove))")',
+  '    check("only a pending, approved one can be taken back", ig.rows.map(\\.canTakeBack) == [false, true, false, false, false])',
+  '    check("an edited post has a new hash and says so", ig.rows[2].approvedChanged && ig.rows[2].hash != post.hash)',
+  '    let off = InstagramWords.mode(enabled: false, live: false), live = InstagramWords.mode(enabled: true, live: true), dry = InstagramWords.mode(enabled: true, live: false)',
+  '    check("off, live and dry run are told apart", off == InstagramWords.off && live == InstagramWords.live && dry == InstagramWords.dryRun)',
+  "} catch {",
+  '    print("  FAIL  refusals, notes, clients or Instagram threw: \\(error)")',
+  "    failed += 1",
+  "}",
   'print("RESULT \\(passed) \\(failed)")',
   "exit(failed == 0 ? 0 : 1)",
 ].join("\n");
 
 const swiftFile = path.join(root, "decode.swift");
-fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + main);
+fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + instagramSection + main);
 
 // --- compile and run ---
 const binary = path.join(root, "decode");
@@ -431,6 +541,12 @@ try {
     path.join(root, "headsup-run.json"),
     path.join(root, "headsup-research.json"),
     path.join(root, "headsup-prefs.json"),
+    path.join(root, "refusals.json"),
+    path.join(root, "run-notes.json"),
+    path.join(root, "run-notes-expected.json"),
+    path.join(root, "run-note-events.json"),
+    path.join(root, "clients.json"),
+    path.join(root, "instagram.json"),
   ], {
     encoding: "utf8",
   });
@@ -439,7 +555,7 @@ try {
   code = 1;
 }
 
-console.log("\nthe app's own Build/BuildCommand/BuildDiff, MeetingLiveStatus, Study and Heads-up models, decoding real server output\n");
+console.log("\nthe app's own Build/BuildCommand/BuildDiff, MeetingLiveStatus, Study, Heads-up, refusal, run note, Client and Instagram models, decoding real server output\n");
 console.log(output.split("\n").filter((l) => !l.startsWith("RESULT")).join("\n").trimEnd());
 
 const tally = /RESULT (\d+) (\d+)/.exec(output);

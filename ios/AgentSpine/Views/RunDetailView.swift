@@ -34,6 +34,7 @@ struct RunDetailView: View {
 
                 if let detail {
                     header(detail.run)
+                    alongTheWay(detail.notes ?? [])
 
                     if detail.actions.isEmpty {
                         Text("No tool calls — this run answered from what it already knew.")
@@ -46,7 +47,8 @@ struct RunDetailView: View {
                                 target: action.target,
                                 args: action.args,
                                 output: action.output,
-                                status: action.status
+                                status: action.status,
+                                refused: RefusalWords.isRefused(action.output)
                             )
                         }
                     }
@@ -104,6 +106,25 @@ struct RunDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What happened to the run that is not a tool call (LP3), in the web's words. A kind this
+    /// build does not know is left out, heading and all if it was the only one.
+    @ViewBuilder private func alongTheWay(_ notes: [RunNote]) -> some View {
+        let lines = notes.compactMap { note in
+            RunNoteWords.describe(note).map { (time: SpineDate.timeOfDay(note.ts), text: $0) }
+        }
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("ALONG THE WAY")
+                    .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2).weight(.semibold))
+                    .foregroundStyle(Spine.Palette.textFaint)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    RunNoteLine(text: line.text, time: line.time)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     @ViewBuilder private func trace(_ messages: [TraceMessage]) -> some View {

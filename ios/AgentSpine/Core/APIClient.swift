@@ -673,6 +673,11 @@ final class APIClient {
         try await send(request("/api/runs/\(id)"), as: RunDetail.self)
     }
 
+    /// Calls refused whoever approves (D2), newest first, without their arguments.
+    func refusals(limit: Int = 20) async throws -> [RefusedCall] {
+        try await send(request("/api/refusals", query: ["limit": String(limit)]), as: [RefusedCall].self)
+    }
+
     /// The saved copy leaves out the raw trace (`OfflineStore.withoutTrace`), so offline it shows what the run did.
     func runKeepingCopy(_ id: Int) async throws -> Loaded<RunDetail> {
         try await sendKeepingCopy(
@@ -1006,6 +1011,14 @@ final class APIClient {
         return try await send(jsonRequest("/api/clients", method: "POST", body: body), as: Client.self)
     }
 
+    /// Put a client in a project, or take it out with nil. Nil is sent as an explicit null: the
+    /// server refuses a missing field rather than reading it as "clear".
+    @discardableResult
+    func setClientProject(_ id: Int, projectID: Int?) async throws -> Client {
+        let body: [String: Any] = ["projectId": projectID.map { $0 as Any } ?? NSNull()]
+        return try await send(jsonRequest("/api/clients/\(id)/project", method: "POST", body: body), as: Client.self)
+    }
+
     func deleteClient(_ id: Int) async throws {
         try await sendRaw(jsonRequest("/api/clients/\(id)", method: "DELETE"))
     }
@@ -1175,6 +1188,45 @@ final class APIClient {
             jsonRequest("/api/outbox/wish", method: "POST", body: ["text": text]),
             as: ReviewWishResult.self
         )
+    }
+
+    // MARK: - Instagram queue
+
+    /// Never kept as a saved copy: an approval must rest on what the server says now.
+    func instagramQueue() async throws -> InstagramQueue {
+        try await send(request("/api/instagram/queue"), as: InstagramQueue.self)
+    }
+
+    /// Approve one post: the exact content whose `hash` was on screen. The server refuses (409) when
+    /// the post has changed since, and that sentence is thrown as it is.
+    @discardableResult
+    func approveInstagram(_ post: InstagramPost) async throws -> InstagramPost {
+        try await answerInstagram(post.id, action: "approve", body: ["hash": post.hash])
+    }
+
+    @discardableResult
+    func revokeInstagram(_ id: String) async throws -> InstagramPost {
+        try await answerInstagram(id, action: "revoke", body: [:])
+    }
+
+    private func answerInstagram(_ id: String, action: String, body: [String: Any]) async throws -> InstagramPost {
+        // A row id has slashes and colons in it ("2026-11-27T12:00/S14/feed") and must stay one path
+        // segment. `request` sets `path`, which would escape the escapes, so the path goes on here.
+        guard let segment = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics), !segment.isEmpty else {
+            throw APIError.badURL
+        }
+        var req = try jsonRequest("/api/instagram/queue", method: "POST", body: body)
+        guard let base = req.url, var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
+            throw APIError.badURL
+        }
+        parts.percentEncodedPath = "/api/instagram/queue/\(segment)/\(action)"
+        guard let url = parts.url else { throw APIError.badURL }
+        req.url = url
+        do {
+            return try await send(req, as: InstagramPost.self)
+        } catch APIError.server(409, let reason) {
+            throw APIError.refused(reason)
+        }
     }
 
     // MARK: - Recipes

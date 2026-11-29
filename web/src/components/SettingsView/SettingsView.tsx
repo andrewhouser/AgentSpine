@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { ThemeChoice } from "../../lib/preferences.ts";
 import type { Memory, VoiceStatus } from "../../lib/types.ts";
-import type { VoiceSettings } from "../../lib/voiceSettings.ts";
+import type { EchoTest, VoiceSettings } from "../../lib/voiceSettings.ts";
 
 import { api } from "../../lib/api.ts";
 import { cloudLine, guessLine, usesLine } from "../../lib/memory.ts";
@@ -341,6 +341,29 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
                 On, it catches those, and also near-homophones like “Jane” or “Gina”. Off, only the spellings
                 above count, and a name it writes differently is simply missed. A more distinctive wake
                 word needs this far less.
+              </span>
+            </div>
+
+            <div className={styles.field}>
+              <label className={styles.fieldLabel} htmlFor="voice-echo">
+                Echo test
+              </label>
+              <select
+                className={styles.search}
+                id="voice-echo"
+                onChange={(e) => updateVoice({ echoTest: e.target.value as EchoTest })}
+                value={voice.echoTest}
+              >
+                <option value="off">Off</option>
+                <option value="speakers-quiet">Speakers, nobody talking</option>
+                <option value="speakers-talking">Speakers, talking over it</option>
+                <option value="headphones-quiet">Headphones, nobody talking</option>
+                <option value="headphones-talking">Headphones, talking over it</option>
+              </select>
+              <span className={styles.fieldHint}>
+                Measures what the microphone hears while a reply plays. Each reply adds one “[voice echo]” line to
+                the browser console. Nothing it hears is sent as a message, and the app doesn’t save it. Turn it off when you have
+                your counts.
               </span>
             </div>
 

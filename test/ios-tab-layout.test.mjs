@@ -35,7 +35,7 @@ if (!swiftc) {
 }
 
 // Since the 2026-11-27 menu review (section 15, R12): Today, Ask (the threads), Meetings and Tasks in the bar.
-const all = ["today", "threads", "meetings", "tasks", "people", "headsup", "knowledge", "schedules", "files", "study", "clients", "activity", "settings"];
+const all = ["today", "threads", "meetings", "tasks", "people", "headsup", "knowledge", "schedules", "files", "study", "clients", "activity", "instagram", "settings"];
 
 // Each case: what was saved, and the order that must come out.
 const rest = (...first) => [...first, ...all.filter((t) => !first.includes(t))];
@@ -94,10 +94,10 @@ try {
     }
   });
   const split = lines[cases.length];
-  if (split === "4 9") console.log("  PASS  four tabs in the bar, the other nine under More");
+  if (split === "4 10") console.log("  PASS  four tabs in the bar, the other ten under More");
   else {
     failed++;
-    console.log(`  FAIL  bar/more split: want "4 9", got "${split}"`);
+    console.log(`  FAIL  bar/more split: want "4 10", got "${split}"`);
   }
 } catch (error) {
   failed++;

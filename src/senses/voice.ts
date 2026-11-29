@@ -34,7 +34,7 @@ import {
   WHISPER_MODEL_DIR,
 } from "../config.ts";
 import { modelReady, transcribeWav, withDecodedUpload } from "./dictate.ts";
-import { chunkForSpeech, isNoise, matchWake, speakable } from "./speech.ts";
+import { chunkForSpeech, isNoise, matchWake, planNext, speakable, type SpeechPlan } from "./speech.ts";
 
 export interface VoiceStatus {
   /** The defaults a browser with no saved choice starts from. */
@@ -150,6 +150,9 @@ export const listenForTurn = async (
  * — a reply that was only a code block — which the browser treats as "stay quiet", not an error.
  */
 export const planSpeech = (text: string): string[] => chunkForSpeech(speakable(text, VOICE_MAX_CHARS));
+
+/** The next pieces of a reply that is still being written, or the last of it once `done` (V3, see `planNext`). */
+export const planSpeechNext = (text: string, spoken: string, done: boolean): SpeechPlan => planNext(text, spoken, done, VOICE_MAX_CHARS);
 
 /**
  * Synthesise one piece of a reply. Returns WAV bytes.

@@ -206,6 +206,7 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
   const PINNED = [
     "src/agent.ts",
     "src/broker.ts",
+    "src/build-check.ts",
     "src/config.ts",
     "src/confirmations.ts",
     // The decision card (section 15, R2): what a person reads before approving, so it may not be edited unseen.

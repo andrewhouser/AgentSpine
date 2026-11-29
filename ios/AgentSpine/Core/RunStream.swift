@@ -50,6 +50,8 @@ final class RunStream {
     private(set) var calls: [LiveCall] = []
     private(set) var phase: Phase = .idle
     private(set) var pendingConfirmationIDs: [Int] = []
+    /// Things that happened to the run that are not tool calls (LP3), said by `RunNoteWords`.
+    private(set) var notes: [RunNote] = []
     /// The plan card's newest snapshot; empty until the turn's first tool call (src/plan.ts).
     private(set) var plan: [PlanStep] = []
     /// Set when the stream itself cannot be held open, as opposed to the run failing.
@@ -76,6 +78,7 @@ final class RunStream {
         lastSeq = -1
         answerText = ""
         calls = []
+        notes = []
         plan = []
         pendingConfirmationIDs = []
         transportNote = nil
@@ -147,6 +150,10 @@ final class RunStream {
                 guard let data = json.data(using: .utf8),
                       let event = try? JSONDecoder().decode(RunEvent.self, from: data)
                 else { continue }
+                // Only an event not seen before: a replay after a reconnection must not say it twice.
+                if event.seq > lastSeq, let note = RunNote(eventType: event.type, ts: event.ts, data: data) {
+                    notes.append(note)
+                }
                 apply(event)
             }
             // The byte stream ended without an error: the server closed it, which it does

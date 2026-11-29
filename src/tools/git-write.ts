@@ -37,6 +37,11 @@
  * agent may commit without asking only to branches it made, and everything else, including a
  * default branch named something this code has never heard of, queues.
  *
+ * ## In the builder's clone, a commit needs a pass
+ *
+ * There, `commit` is refused unless the declared `check` passed on exactly what is staged (SC8,
+ * `src/build-check.ts`). It is checked as the commit runs, so an approved card is held to it too.
+ *
  * ## Why `classify` runs git
  *
  * `classify(args)` is handed nothing but the model's arguments, and the classification turns
@@ -58,6 +63,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { commitMatchesPass, commitRefusal, isBuilderClone } from "../build-check.ts";
 import { BASE } from "../config.ts";
 import { expand, real } from "../fs-scope.ts";
 import { clip } from "../stash.ts";
@@ -285,6 +291,8 @@ export const gitWrite: Tool = {
         case "commit": {
           const message = String(a?.message ?? "").trim();
           const branch = currentBranch(root) ?? "(no branch)";
+          const refusal = await commitRefusal(root);
+          if (refusal) return `REFUSED: not committed, because ${refusal}`;
           // --only would need pathspecs; the index is what `add` already shaped.
           const out = await git(root, ["commit", "-m", message]).catch((err: any) => {
             const text = String(err?.stdout ?? err?.message ?? "");
@@ -294,7 +302,11 @@ export const gitWrite: Tool = {
           if (out === "NOTHING TO COMMIT")
             return `nothing to commit in ${root} — the index is empty. Use git_write "add" first, or check git_status.`;
           const head = await git(root, ["log", "-n1", "--pretty=format:%h %s"]).catch(() => "");
-          return `committed on ${branch} in ${root}\n${head}`;
+          const changed = isBuilderClone(root) && !(await commitMatchesPass(root));
+          return (
+            `committed on ${branch} in ${root}\n${head}` +
+            (changed ? "\nNOT VERIFIED: a repository hook changed the files as they were committed. Run the check again and say so in your report." : "")
+          );
         }
 
         case "diff": {

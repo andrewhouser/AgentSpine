@@ -18,7 +18,7 @@ export interface VoiceConfig {
   status: null | VoiceStatus;
 }
 
-const FALLBACK: VoiceSettings = { aliases: "", soundsAlike: true, timeoutSeconds: 20, wakeWord: "Gianna" };
+const FALLBACK: VoiceSettings = { aliases: "", echoTest: "off", soundsAlike: true, timeoutSeconds: 20, wakeWord: "Gianna" };
 
 export const useVoiceConfig = (): VoiceConfig => {
   const [status, setStatus] = useState<null | VoiceStatus>(null);

@@ -56,6 +56,8 @@ struct MacTurnSpine: View {
     var failure: String?
     /// The stream could not be held open. Not the same as the run failing.
     var note: String?
+    /// What happened to the run along the way (LP3), each already in words.
+    var along: [String] = []
     var confirmations: [Confirmation] = []
     var onDecided: () async -> Void = {}
 
@@ -67,6 +69,7 @@ struct MacTurnSpine: View {
         case weather(WeatherCard)
         case failure(String)
         case note(String)
+        case along(Int, String)
         case waiting(Confirmation)
 
         var id: String {
@@ -78,6 +81,7 @@ struct MacTurnSpine: View {
             case .weather: return "weather"
             case .failure: return "failure"
             case .note: return "note"
+            case .along(let index, _): return "along-\(index)"
             case .waiting(let confirmation): return "waiting-\(confirmation.id)"
             }
         }
@@ -142,6 +146,7 @@ struct MacTurnSpine: View {
             rows.append(.text(summary))
         }
         if let failure, !failure.isEmpty { rows.append(.failure(failure)) }
+        rows += along.enumerated().map { Row.along($0.offset, $0.element) }
         if let note, !note.isEmpty { rows.append(.note(note)) }
         rows += unmatched.map(Row.waiting)
         return rows
@@ -166,7 +171,7 @@ struct MacTurnSpine: View {
             SpineRow(node: .verdict(.error), isFirst: isFirst, isLast: isLast) { content(for: row) }
         case .waiting:
             SpineRow(node: .waiting, isFirst: isFirst, isLast: isLast) { content(for: row) }
-        case .plan, .progress, .text, .note, .weather:
+        case .plan, .progress, .text, .note, .along, .weather:
             SpineRow(node: .plain, isFirst: isFirst, isLast: isLast) { content(for: row) }
         }
     }
@@ -196,6 +201,8 @@ struct MacTurnSpine: View {
             Label(text, systemImage: "wifi.exclamationmark")
                 .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                 .foregroundStyle(Spine.Palette.textDim)
+        case .along(_, let text):
+            RunNoteLine(text: text)
         case .waiting(let confirmation):
             MacApprovalCard(confirmation: confirmation) { await onDecided() }
         }

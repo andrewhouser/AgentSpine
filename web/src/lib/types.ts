@@ -877,6 +877,8 @@ export interface Client {
   next_action: null | string;
   next_action_due: null | string;
   notes: null | string;
+  /** The project this client is in, or null. Its reviewed commitments are the client's. */
+  project_id?: null | number;
   /** True when the status is one of the prospect ones. */
   prospect?: boolean;
   site?: null | string;

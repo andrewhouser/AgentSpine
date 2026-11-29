@@ -6,6 +6,8 @@ import SwiftUI
 struct MacActivityView: View {
     @Environment(AppState.self) private var state
     @State private var selection: Int?
+    /// Calls refused whoever approves (D2), listed apart from the runs.
+    @State private var refusals: [RefusedCall] = []
 
     var body: some View {
         HSplitView {
@@ -25,26 +27,59 @@ struct MacActivityView: View {
         .navigationTitle("Activity")
         .toolbar {
             ToolbarItem {
-                Button { Task { await state.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                Button { Task { await refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .help("Refresh runs")
             }
         }
+        .task { await loadRefusals() }
+    }
+
+    private func refresh() async {
+        await state.refresh()
+        await loadRefusals()
+    }
+
+    /// A server that predates this route, or one out of reach, leaves the list as it was.
+    private func loadRefusals() async {
+        if let found = try? await APIClient.shared.refusals() { refusals = found }
     }
 
     @ViewBuilder private var list: some View {
         if let error = state.loadError, state.recentRuns.isEmpty {
             ErrorNotice(message: error) { Task { await state.refresh() } }
-        } else if state.recentRuns.isEmpty {
+        } else if state.recentRuns.isEmpty && refusals.isEmpty {
             EmptyNotice(
                 symbol: "list.bullet.rectangle",
                 title: state.lastLoaded == nil ? "Loading…" : "Nothing has run yet",
                 detail: "Chat turns, scheduled jobs and watchers all show up here."
             )
         } else {
-            List(state.recentRuns, selection: $selection) { run in
-                row(run).tag(run.id)
+            List(selection: $selection) {
+                if !refusals.isEmpty { refusedSection }
+                ForEach(state.recentRuns) { run in
+                    row(run).tag(run.id)
+                }
             }
             .scrollContentBackground(.hidden)
+        }
+    }
+
+    /// Buttons rather than tagged rows: two refusals can be in one run, and two rows with one tag
+    /// would both light up.
+    private var refusedSection: some View {
+        Section {
+            ForEach(refusals) { call in
+                Button { if let run = call.runID { selection = run } } label: {
+                    RefusedCallRow(call: call)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(call.runID == nil)
+                .selectionDisabled()
+            }
+        } header: {
+            RefusedCallsHeader()
         }
     }
 

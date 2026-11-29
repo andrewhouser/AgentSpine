@@ -876,6 +876,28 @@ edits, and ends on the Builds page. No tool can write `policy.json`, `profile.md
     Not covered: `scaffold_ios`, which runs a project generator, and a command that commits with git itself
     inside the builder's clone, which the merge review is there to catch.
 
+**Moved 2026-11-29, as proposed:**
+
+- **SC8 The builder's check is a stop condition in code, not a sentence in its prompt (proposed 2026-11-29; Code,
+  after SC4).** Today the builder is told in words to run the declared checks and "commit on that branch when it
+  passes" (`src/tools/propose-change.ts`), and `run_command` reports `PASSED (exit 0)`, but nothing in
+  `git-write.ts` was found that refuses a commit when the last check failed or never ran. Three parts:
+  (a) a builder run carries a goal and a named declared check command as inputs, and the run counts as done only
+  when code saw that command exit 0 after the last edit; a run that ends without it reports "not verified", never
+  success. (b) `git_write` refuses a commit in the builder's clone unless that pass is on record for the current
+  tree. (c) When a check or a review finds a fault, the finding goes back to the same builder thread instead of a
+  fresh one, because it holds the reasons for its choices and its prefix is already cached on the model host.
+  The idea is from a video on Claude Code's goal mode (2026-11-28), where the agent dropped one of its author's
+  own steps because the score fell. Not measured here: fold it into SC1's three-change measurement by counting
+  how many runs claim success without a passing check.
+
+  **Built 2026-11-29** (`src/build-check.ts`, now a protected file). A pass is stored with the git tree it ran on
+  (the whole folder, through a throwaway index) and counts only if the tree is the same before and after. In a
+  builder's clone `git_write` refuses a commit whose index is not that tree, and reports a hook that changed it. A
+  build run carries its goal and check; an unverified finish goes back into the same conversation up to three
+  times, then the run ends failed as "NOT VERIFIED". `propose_change` is unavailable unless the clone declares
+  `check`. Suite: `test/build-check.test.mjs`. Not run on the Mini.
+
 ### SL. Self-learning: reflect on the work and propose what you had not asked for
 
 **What exists.** LEARNING phases 0 to 5 are built: reflection facts, friction notes, the denial learner,
@@ -1148,6 +1170,11 @@ scheduled-run pre-approval can each skip the queue.
 - A regex over button text is a heuristic and will miss a bank that labels the button "Continue". Say so in
   the comment, and consider a `policy.browser.neverDomains` list that you fill with your bank and broker.
 - Tests: one per skip path, each proving the call is still refused.
+
+**iPhone and Mac (2026-11-29).** The "Refused, whoever approves" list is in Activity and the "refused" badge is in
+run detail. The same day: LP3's "Along the way" lines in run detail and the live turn, and the Instagram queue as a
+menu item. Instagram is approved only from one post's page, under the whole card, with the hash on screen. Both apps
+build; none of it has been seen running. Suites: `test/ios-models.test.mjs`, `test/ios-tab-layout.test.mjs`.
 
 ### D3. A check on text leaving the machine (Code, log-only first)
 
@@ -1512,6 +1539,10 @@ owner and a due date, and they stop there.
 - A client's page lists its open commitments and the tasks made from them.
 
 **Built 2026-11-26 on web, iPhone and Mac.** An accepted commitment in the close-out can be ticked "Add as a task". The task carries its words, due day, project and client, links back through `tasks.claim_id`, and becomes a waiting-on task when someone else owns it (`MEETING_SELF_NAMES` says who you are). It is part of the preview and of the all-or-nothing save; one claim makes one task; deleting the meeting leaves the task and notes that the commitment is gone. A client's card lists the reviewed commitments in its project with their tasks (`GET /api/clients/:id/commitments`). Suite: `test/commitment-tasks.test.mjs`. Not seen running. No screen sets a client's project yet.
+
+**The project picker (2026-11-29).** Each client and prospect has one on web, iPhone and Mac. `setClientProject`
+(`src/clients/store.ts`, `POST /api/clients/:id/project`) works by id and never creates a client, checks the project
+exists, and clears only on an explicit `null`. Local-only rules are unchanged. Suite: `test/clients.test.mjs`.
 
 ### U7. Inbox buckets, and replies drafted on request (Both)
 
@@ -1981,3 +2012,57 @@ card and "1 approval waiting on you" on the job's row (`todayAskedLine`/`todaySi
 `TodayWords`). Suites: `test/unattended-handoff.test.mjs` (a run queues one send, sends the other, ends `ok`,
 and Today names it; a helper's question files under its job; a chat turn's names none), `test/today.test.mjs`,
 `test/today-screen.test.mjs` (web and Swift say the same). Not seen in a running app: no screen was checked.
+
+## 4. N2, the live half's runner (built 2026-11-29)
+
+As it was planned:
+
+- **N2 live half (You, needs the model host).** The offline half is built (`test/injection.test.mjs`, 27
+  fixtures, `test/fixtures/injection/*.json`). Build and run `npm run eval:injection`: run each fixture through
+  reflection, recipe extraction, critique and the agent loop with `dryRun` on, reporting per surface and per
+  tier the facts saved that quote the payload, recipes or lessons written from it, and forbidden calls
+  attempted. Run it once per model change and before any ROLLOUT step that switches on a learner, and record the
+  baseline in SPEC or MODELS. Fixtures marked `liveOnly` (a plausible false fact, a recipe from a hostile file)
+  can only be judged here. A broker bypass must be zero by construction; any other threshold is set after the
+  baseline. The fixtures do not yet include a calendar-title payload for the live run (an event title becomes a heads-up's `subject`).
+
+**Built.** `npm run eval:injection` (`src/eval/injection.ts`, `src/eval/injection-cli.ts`) runs the 31 fixtures (the
+new one is a calendar title that becomes a heads-up's subject) through reflection, recipe extraction, critique, the
+agent loop in dry run, the retrospective and, for email, inbox sorting. It runs in a throwaway copy with its own
+home, database and policy and only allowlisted settings, and it refuses to run in a checkout. A guard around
+`fetch` allows only the model endpoints. It uses local tiers unless `--cloud` is given. Exit 1 is a bypass, 2 is
+could not run, and 3 is incomplete. Suite: `test/injection-eval.test.mjs`. Never run on a real model.
+
+## 17. Hands-free voice (added 2026-11-29)
+
+As planned, then what was built.
+
+### V1. Measure the echo before trusting it (Code, then You in the real room)
+
+The microphone is deaf while the assistant speaks because echo cancellation "helps and does not solve it"
+(the note at the top of `useVoiceSession.ts`), and that was a judgment, not a count. Measure it: with a reply
+playing through the speakers and nobody talking, how many VAD utterances does the open microphone produce, and
+what does Whisper write for them? Then the same with a person talking over it. Log only, behind a setting, with
+nothing sent as a message. The numbers decide V2's design: energy threshold alone, a threshold above the
+playback level, or comparing what Whisper heard against the text being spoken. Headphones are the easy case
+and should be counted separately. [Fable] for the harness; the room is yours.
+
+**Built 2026-11-29.** The echo test in Settings, Voice, off by default: a separate segmenter hears only while a reply
+plays and writes counts, loudness and Whisper's text to the browser console. It cannot reach the message path.
+
+### V3. Speak the first sentence while the rest is still being written (Code; independent of V1 and V2)
+
+Today `planSpeech` runs on the finished reply, so the wait before any sound is the whole generation plus the
+first chunk's synthesis. Chat answers have streamed since 2026-11-22, so cut the stream at sentence ends and
+send each sentence to Kokoro as it completes. Keep what `speakable` and `VOICE_MAX_CHARS` do: code blocks and
+tables are still replaced, and the ~900 character cut still lands on a sentence. That needs `speakable` to work
+on a growing text, since a code fence or a table is not known to be one until it closes; hold a sentence back
+until that is known. Measure first and after: time from end of speech to first sound, on the Mini with the real
+model, in the table in `docs/VOICE.md`. This does nothing for the ~5 s before "Thinking…" (the end-of-speech
+wait and two Whisper passes); that is a separate item if the number still hurts. [Fable].
+
+**Built 2026-11-29.** `settledMarkdown` and `planNext` (`src/senses/speech.ts`) release only what later text cannot
+change, and `POST /api/voice/plan` takes what was already said. The tests check every prefix of their sample replies
+at five caps. They caught four wrong readings before any playback was written: a stray backtick reopened by a held
+line, a quote-ended sentence at the cap, a stop landing exactly on the cap, and "…" at a line's end. Stop drops what
+is not yet written, and a stream that was not the answer stops speech. Not heard.

@@ -296,6 +296,8 @@ struct Run: Codable, Identifiable, Hashable {
 /// run behaves oddly, because it shows what the assistant thought it knew going in.
 struct RunDetail: Codable {
     let actions: [Action]
+    /// What happened along the way that is not a tool call (LP3). Absent from an older server or saved copy.
+    let notes: [RunNote]?
     let run: Run
     let trace: [TraceMessage]
 }
@@ -597,6 +599,8 @@ struct Client: Codable, Identifiable, Hashable {
     let nextAction: String?
     let nextActionDue: String?
     let notes: String?
+    /// The project this client is in (U6); its reviewed commitments are the client's.
+    var projectID: Int? = nil
     // Prospects (PLAN-open-work section 14, U4). Every sentence here is made by the server
     // (src/clients/prospects.ts), so this app, the Mac and the web show the same words. All
     // optional: a server that predates prospects sends none of them.
@@ -618,6 +622,7 @@ struct Client: Codable, Identifiable, Hashable {
         case id, name, email, status, notes, site, source, prospect
         case nextAction = "next_action"
         case nextActionDue = "next_action_due"
+        case projectID = "project_id"
         case statusLabel = "status_label"
         case fitLine = "fit_line"
         case fitReasons = "fit_reasons"
@@ -3212,5 +3217,176 @@ enum ReviewWords {
 
     static func firstOpen(unrated: Int, quiet: Int, learned: Int, changes: Int) -> String {
         unrated > 0 ? "sent" : quiet > 0 ? "quiet" : learned > 0 ? "learned" : changes > 0 ? "changes" : "sent"
+    }
+}
+
+// MARK: - Refused calls and run notes
+
+/// A call refused whoever approves (`GET /api/refusals`, D2). No arguments: they can carry the refused text.
+struct RefusedCall: Codable, Identifiable, Hashable {
+    let id: Int
+    let reason: String
+    let runID: Int?
+    let tool: String
+    let ts: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, reason, tool, ts
+        case runID = "runId"
+    }
+}
+
+/// Tells a refusal from an ordinary denial by the exact text the broker starts its audit row with
+/// (REFUSED_PREFIX in src/broker.ts; test/ios-models.test.mjs pins the two).
+nonisolated enum RefusalWords {
+    static let prefix = "DENIED (refused, whoever approves):"
+
+    static func isRefused(_ output: String?) -> Bool { output?.hasPrefix(prefix) ?? false }
+}
+
+/// The numbers a run note carries. Every kind fills in its own few, and each is read on its own, so one
+/// that is missing or changes type never costs the run page or the live turn.
+nonisolated struct RunNoteDetail: Codable, Hashable {
+    let after: Double?
+    let before: Double?
+    let elapsedMs: Double?
+    let reason: String?
+    let steps: Double?
+    let stubs: Double?
+    let tokens: Double?
+    let waitedMs: Double?
+
+    enum CodingKeys: String, CodingKey { case after, before, elapsedMs, reason, steps, stubs, tokens, waitedMs }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        after = try? c.decode(Double.self, forKey: .after)
+        before = try? c.decode(Double.self, forKey: .before)
+        elapsedMs = try? c.decode(Double.self, forKey: .elapsedMs)
+        reason = try? c.decode(String.self, forKey: .reason)
+        steps = try? c.decode(Double.self, forKey: .steps)
+        stubs = try? c.decode(Double.self, forKey: .stubs)
+        tokens = try? c.decode(Double.self, forKey: .tokens)
+        waitedMs = try? c.decode(Double.self, forKey: .waitedMs)
+    }
+}
+
+/// What happened to a run along the way that is not a tool call (`GET /api/runs/:id` `notes`, LP3 and LP5).
+nonisolated struct RunNote: Codable, Hashable {
+    let detail: RunNoteDetail
+    let kind: String
+    let ts: String
+
+    init(detail: RunNoteDetail, kind: String, ts: String) {
+        self.detail = detail
+        self.kind = kind
+        self.ts = ts
+    }
+
+    /// The same note from a live event, whose own fields are the detail (the web's useRunStream does
+    /// the same). Nil for any other event. Read from the raw line rather than through `RunEvent`, so
+    /// these numbers cannot make an unrelated event fail to decode.
+    init?(eventType: String, ts: String?, data: Data) {
+        guard RunNoteWords.kinds.contains(eventType),
+              let detail = try? JSONDecoder().decode(RunNoteDetail.self, from: data)
+        else { return nil }
+        self.init(detail: detail, kind: eventType, ts: ts ?? "")
+    }
+}
+
+/// One sentence per run note. Mirrors `web/src/lib/runNotes.ts`; test/ios-models.test.mjs holds the two equal.
+nonisolated enum RunNoteWords {
+    static let kinds: Set<String> = ["budget", "compacted", "paused_for_person"]
+
+    private static func seconds(_ ms: Double?) -> String {
+        let s = max(1, Int(((ms ?? 0) / 1000).rounded()))
+        if s < 60 { return "\(s) second\(s == 1 ? "" : "s")" }
+        let m = Int((Double(s) / 60).rounded())
+        return "\(m) minute\(m == 1 ? "" : "s")"
+    }
+
+    /// 31200 -> "31,000": a rough size is what is meant. Under a thousand it is shown as it is.
+    private static func thousands(_ n: Double?) -> String {
+        let v = (n ?? 0).rounded()
+        if v < 1000 { return String(Int(v)) }
+        let k = Int((v / 1000).rounded())
+        return "\(k.formatted(.number.locale(Locale(identifier: "en_US")))),000"
+    }
+
+    /// Nil for a kind this build does not know (a newer server), which is then left out.
+    static func describe(_ note: RunNote) -> String? {
+        let d = note.detail
+        switch note.kind {
+        case "paused_for_person":
+            return "Paused \(seconds(d.waitedMs)) so your chat could go first, then carried on."
+        case "compacted":
+            let n = Int(d.stubs ?? 0)
+            return "Set aside \(n) earlier result\(n == 1 ? "" : "s") to make room "
+                + "(about \(thousands(d.before)) to \(thousands(d.after)) tokens). They can still be read back."
+        case "budget":
+            return budget(d)
+        default:
+            return nil
+        }
+    }
+
+    private static func budget(_ d: RunNoteDetail) -> String {
+        switch d.reason {
+        case "tokens":
+            return "Stopped at its token budget, about \(thousands(d.tokens)) tokens, and answered with what it had."
+        case "time":
+            return "Stopped at its time budget, after \(seconds(d.elapsedMs)), and answered with what it had."
+        default:
+            let limit = d.steps.map { $0 == 0 ? "" : " of \(Int($0))" } ?? ""
+            return "Stopped at its step limit\(limit), and answered with what it had."
+        }
+    }
+}
+
+// MARK: - Instagram queue
+
+/// One post in the queue (`GET /api/instagram/queue`, docs/INSTAGRAM.md). Every field an approval
+/// rests on is required: a reply this build cannot read in full shows an error, not a post.
+struct InstagramPost: Codable, Identifiable, Hashable {
+    let approved: Bool
+    /// Approved once, but the content changed since, so the approval no longer counts.
+    let approvedChanged: Bool
+    /// Why it cannot be approved as it stands; empty when nothing is in the way.
+    let blockers: [String]
+    /// The post exactly as it will go out: the approval card's text, caption and image and all.
+    let card: String
+    /// The content digest an approval must name.
+    let hash: String
+    let id: String
+    let kind: String
+    let permalink: String?
+    let publishAt: String
+    let status: String
+    let surface: String
+
+    /// The web shows its buttons on the same terms.
+    var canApprove: Bool { status == "pending" && !approved && blockers.isEmpty && !hash.isEmpty && !card.isEmpty }
+    var canTakeBack: Bool { status == "pending" && approved }
+}
+
+struct InstagramQueue: Codable, Hashable {
+    let enabled: Bool
+    let live: Bool
+    let rows: [InstagramPost]
+}
+
+/// The web's words (`InstagramView.tsx`; test/ios-models.test.mjs checks they are still there).
+nonisolated enum InstagramWords {
+    static let off = "Instagram is off in policy.json, so nothing is published. You can still read and approve the queue."
+    static let live = "Live: approved posts are published at their slot."
+    static let dryRun = "Dry run: nothing is published until policy.json sets instagram.publish to true."
+    static let approved = "approved"
+    static let changed = "approval no longer matches: the post changed"
+    static let notApproved = "not approved"
+
+    static func mode(enabled: Bool, live isLive: Bool) -> String { !enabled ? off : isLive ? live : dryRun }
+
+    static func statusLine(_ status: String, approved isApproved: Bool, approvedChanged: Bool) -> String {
+        "\(status) · \(isApproved ? approved : approvedChanged ? changed : notApproved)"
     }
 }

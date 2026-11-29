@@ -17,6 +17,8 @@ struct ToolCallRow: View {
     var flat = false
     /// An error the turn went on to get past (`RecoveredCalls`): the badge is muted and says so.
     var recovered = false
+    /// A denial no approval could have changed (D2): the badge says refused.
+    var refused = false
 
     @State private var expanded = false
 
@@ -51,7 +53,7 @@ struct ToolCallRow: View {
                     }
 
                     Spacer(minLength: 6)
-                    VerdictBadge(status: status, recovered: recovered)
+                    VerdictBadge(status: status, recovered: recovered, refused: refused)
 
                     if hasDetail {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
@@ -93,7 +95,7 @@ struct ToolCallRow: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 6)
-            VerdictBadge(status: status, recovered: recovered)
+            VerdictBadge(status: status, recovered: recovered, refused: refused)
             if hasDetail {
                 Image(systemName: expanded ? "chevron.up" : "chevron.down")
                     .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2))

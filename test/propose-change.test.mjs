@@ -26,6 +26,8 @@ const clone = checkout("agentspine-builder");
 const served = checkout("agentspine-served");
 const stranger = checkout("other-project", "something-else");
 
+// A clone must declare the check a build has to pass (SC8), or it is not a place the builder may work.
+const buildable = { commands: { check: { argv: ["true"] } }, gitWrite: true };
 const policyWith = (repos) => ({
   apps: { allow: [] },
   autoExecute: { dryRun: false, irreversibleAlwaysConfirm: true, reversible: true },
@@ -37,14 +39,14 @@ const policyWith = (repos) => ({
   web: { fetchAllowlist: [], searchEnabled: false },
 });
 process.env.POLICY_PATH = path.join(root, "policy.json");
-fs.writeFileSync(process.env.POLICY_PATH, JSON.stringify(policyWith({ [clone]: { gitWrite: true }, [served]: { gitWrite: true } })));
+fs.writeFileSync(process.env.POLICY_PATH, JSON.stringify(policyWith({ [clone]: buildable, [served]: buildable })));
 
 // A small builder unit, so the run can be checked for what a unit brings: its instructions and its tool ceiling.
 process.env.AGENTS_DIR = path.join(root, "agents");
 fs.mkdirSync(process.env.AGENTS_DIR);
 fs.writeFileSync(
   path.join(process.env.AGENTS_DIR, "builder.md"),
-  "---\nname: builder\ndescription: makes a change\ntier: standard\nmaxSteps: 3\ntools: git_status, read_file\n---\nBUILDER-INSTRUCTIONS: branch first.\n",
+  "---\nname: builder\ndescription: makes a change\ntier: standard\nmaxSteps: 5\ntools: git_status, read_file\n---\nBUILDER-INSTRUCTIONS: branch first.\n",
 );
 
 const prompts = [];
@@ -96,19 +98,20 @@ console.log("\nREADING A PROPOSAL");
 
 console.log("\nWHICH CHECKOUT");
 {
-  const both = policyWith({ [clone]: { gitWrite: true }, [served]: { gitWrite: true } });
+  const both = policyWith({ [clone]: buildable, [served]: buildable });
   check("a separate clone is chosen, not the served one", chooseRepo(both, served), { repo: clone });
   // Decided 2026-11-26: a crash or a reboot while the builder was on its branch in the served checkout would
   // restart the service on code nobody has read, so that checkout is never the builder's.
-  const onlyServed = policyWith({ [served]: { gitWrite: true } });
+  const onlyServed = policyWith({ [served]: buildable });
   check("the served checkout is never chosen, even when it is the only one", chooseRepo(onlyServed, served), null);
-  check("nor under another spelling of its path", chooseRepo(policyWith({ [served.toUpperCase()]: { gitWrite: true } }), served), null);
+  check("nor under another spelling of its path", chooseRepo(policyWith({ [served.toUpperCase()]: buildable }), served), null);
   // Through the tool, "served" is this repository itself, which is what the suite is running from.
   const { BASE } = await import("../src/config.ts");
-  const onlyThis = tool.checkPolicy(policyWith({ [BASE]: { gitWrite: true } }), good);
+  const onlyThis = tool.checkPolicy(policyWith({ [BASE]: buildable }), good);
   check("and the tool is then unavailable, saying what to declare", [onlyThis.allowed, /second AgentSpine clone/.test(onlyThis.reason)], [false, true]);
-  check("a repo that is not AgentSpine is never chosen", chooseRepo(policyWith({ [stranger]: { gitWrite: true } }), served), null);
-  check("nor one without gitWrite", chooseRepo(policyWith({ [clone]: { gitWrite: false } }), served), null);
+  check("a repo that is not AgentSpine is never chosen", chooseRepo(policyWith({ [stranger]: buildable }), served), null);
+  check("nor one that declares no check to pass", chooseRepo(policyWith({ [clone]: { gitWrite: true } }), served), null);
+  check("nor one without gitWrite", chooseRepo(policyWith({ [clone]: { ...buildable, gitWrite: false } }), served), null);
 }
 
 console.log("\nTHE CARD");
@@ -119,14 +122,14 @@ console.log("\nTHE CARD");
     check(`it says "${part.slice(0, 40)}"`, c.summary.includes(part), true);
   }
   check("refused without a declared AgentSpine checkout", tool.checkPolicy(policyWith({}), good).allowed, false);
-  check("refused when build is off", tool.checkPolicy({ ...policyWith({ [clone]: { gitWrite: true } }), build: { enabled: false, repos: { [clone]: { gitWrite: true } } } }, good).allowed, false);
+  check("refused when build is off", tool.checkPolicy({ ...policyWith({ [clone]: buildable }), build: { enabled: false, repos: { [clone]: buildable } } }, good).allowed, false);
 }
 
 console.log("\nWHO MAY PROPOSE: A LIVE CHAT AND THE WEEKLY REVIEW, NOTHING UNWATCHED");
 {
   // The card's words become the builder's task once approved, so they must not come from a run nobody was
   // reading, which may have taken them from a page. Decided 2026-11-26.
-  const p = policyWith({ [clone]: { gitWrite: true } });
+  const p = policyWith({ [clone]: buildable });
   const pendingBefore = store.listConfirmations("pending").length;
   const from = async (run, kind) => {
     const runId = store.startRun({ kind, task: "probe" });
@@ -142,7 +145,7 @@ console.log("\nWHO MAY PROPOSE: A LIVE CHAT AND THE WEEKLY REVIEW, NOTHING UNWAT
 
 console.log("\nTHROUGH THE BROKER: TRUST CANNOT SKIP IT");
 {
-  const p = { ...policyWith({ [clone]: { gitWrite: true } }), autoApprove: [{ target: "agentspine", tool: "propose_change" }], autoExecute: { dryRun: true, irreversibleAlwaysConfirm: false, reversible: true }, trust: { chatAutoTools: ["propose_change"] } };
+  const p = { ...policyWith({ [clone]: buildable }), autoApprove: [{ target: "agentspine", tool: "propose_change" }], autoExecute: { dryRun: true, irreversibleAlwaysConfirm: false, reversible: true }, trust: { chatAutoTools: ["propose_change"] } };
   const runId = store.startRun({ kind: "schedule", task: "probe" });
   const r = await executeCall({ args: good, tool: "propose_change" }, p, runId, runId, { conversational: true, goal: "x", preApproved: true });
   check("every skip set, and it would still queue", /would have been QUEUED/.test(r.output), true);
@@ -166,7 +169,9 @@ console.log("\nAPPROVING STARTS THE BUILDER, AS A RUN OF ITS OWN");
   // Each offered tool is a "- name: description" line in the prompt (toolDocs in src/agent.ts).
   const offered = (name) => sent.includes(`\\n- ${name}: `);
   check("it was offered the unit's tools only", [offered("git_status"), offered("read_file"), offered("notify"), offered("propose_change")], [true, true, false, false]);
-  check("it finished with the builder's report", [row.status, row.note], ["ok", "branch agentspine/fix-x, checks passed"]);
+  // The stand-in says the checks passed and never ran them. That is the case SC8 exists for.
+  check("a claimed pass that code never saw is not a success", [row.status, /^NOT VERIFIED: /.test(row.note)], ["failed", true]);
+  check("and the builder's own account is kept after it", row.note.endsWith("branch agentspine/fix-x, checks passed"), true);
 }
 
 console.log("\nAN UNKNOWN UNIT FAILS THE RUN");

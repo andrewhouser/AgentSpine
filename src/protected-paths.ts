@@ -12,7 +12,7 @@
  *     policy loader (`config.ts`), the project narrowing, and this file;
  *   - the path a model's call takes to reach them: the loop, the runner, the run facts (`harness.ts`), the registry;
  *   - the tools that can change a checkout or start the builder: the write tools (which enforce this list), git,
- *     declared commands, `propose_change`, and the folder scoping they share;
+ *     the builder's check (`build-check.ts`), declared commands, `propose_change`, and the folder scoping they share;
  *   - the modules that hold the Google and Instagram write tokens, the browser, and the test that pins all of it.
  * It is still not a sandbox. The builder works in a second clone and merging stays with the person, which is the
  * real gate; this makes sure a change to one of these is seen as a card on the way.
@@ -32,6 +32,7 @@ import path from "node:path";
 export const PROTECTED_PATHS = [
   "src/agent.ts",
   "src/broker.ts",
+  "src/build-check.ts",
   "src/config.ts",
   "src/confirmations.ts",
   "src/decision-card.ts",

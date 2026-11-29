@@ -1103,6 +1103,7 @@ src/                 the agent — no build step, two runtime dependencies
   judge.ts         cloud-preferring yes/no for the rare real judgment call
   spine.ts         heartbeat (once | loop)
   confirm.ts       human approval CLI for queued actions
+  build-check.ts      the builder's check as a gate: a pass is tied to the files it ran on, and a commit or a finish needs one
   protected-paths.ts  the gate files and the code around them: an edit to one always waits for you, with its diff
   area-map.md      the map of this codebase, trusted context for a run working in this repo
   area-map.ts      reads that map; no tool may write it
@@ -1953,7 +1954,16 @@ git clone https://github.com/<you>/AgentSpine.git ~/Developer/AgentSpine-builder
 ```
 
 and add that folder to `policy.build.repos` in `policy.json` with `"gitWrite": true` and the
-commands the builder may run (`check`).
+commands the builder may run. One must be called `check` (for example
+`"check": { "argv": ["npm", "run", "check"], "timeoutMs": 900000 }`). Without it, `propose_change`
+stays unavailable.
+
+Code holds the builder to that check (`src/build-check.ts`). A pass is recorded with the exact
+files it ran on. In the clone, `git_write` refuses a commit unless `check` passed on exactly what is
+staged. A builder that tries to finish without a pass after its last edit is sent back, in the same
+conversation, up to three times. If it still has no pass, the run ends as failed and its result
+starts with "NOT VERIFIED", whatever the builder says. The check runs the clone's own tests, so a
+change that weakens a test can still pass: read the branch before you merge it.
 
 The builder branches to `agentspine/<slug>` before it edits, runs the declared checks, and commits
 on the branch. It waits its turn behind your chat like a scheduled job, the stall watchdog watches

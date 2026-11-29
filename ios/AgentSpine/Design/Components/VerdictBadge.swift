@@ -10,9 +10,12 @@ struct VerdictBadge: View {
     /// An `error` the turn went on to get past (`RecoveredCalls`): kept visible and labelled, and
     /// no longer drawn in the failure colour. Ignored for any other verdict.
     var recovered = false
+    /// A denial no approval could have changed (D2, `RefusalWords`): labelled "refused", not
+    /// "denied". Ignored for any other verdict.
+    var refused = false
 
     var body: some View {
-        let style = Self.style(for: status, recovered: recovered)
+        let style = Self.style(for: status, recovered: recovered, refused: refused)
         Label(style.label, systemImage: style.symbol)
             .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
             .padding(.horizontal, 7)
@@ -20,11 +23,13 @@ struct VerdictBadge: View {
             .background(style.color.opacity(0.14), in: Capsule())
             .foregroundStyle(style.color)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                recovered && status == .error
-                    ? "Broker verdict: error, but a later call in the turn ran"
-                    : "Broker verdict: \(style.label)"
-            )
+            .accessibilityLabel(spoken(style.label))
+    }
+
+    private func spoken(_ label: String) -> String {
+        if recovered && status == .error { return "Broker verdict: error, but a later call in the turn ran" }
+        if refused && status == .denied { return "Broker verdict: refused, whoever approves" }
+        return "Broker verdict: \(label)"
     }
 
     /// The colour a verdict gets. Public to the module so the spine's nodes use the same mapping.
@@ -32,7 +37,14 @@ struct VerdictBadge: View {
         style(for: status, recovered: recovered).color
     }
 
-    private static func style(for status: BrokerStatus?, recovered: Bool) -> (label: String, symbol: String, color: Color) {
+    private static func style(
+        for status: BrokerStatus?,
+        recovered: Bool,
+        refused: Bool = false
+    ) -> (label: String, symbol: String, color: Color) {
+        if refused && status == .denied {
+            return ("refused", "hand.raised.slash.fill", Spine.Verdict.denied)
+        }
         if recovered && status == .error {
             return ("recovered", "arrow.uturn.right.circle", Spine.Palette.textDim)
         }

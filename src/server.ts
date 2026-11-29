@@ -36,7 +36,7 @@ import {
   transcribeUpload,
 } from "./senses/dictate.ts";
 import { listDevices } from "./senses/listen.ts";
-import { listenForTurn, listenForWake, planSpeech, speak, voiceStatus } from "./senses/voice.ts";
+import { listenForTurn, listenForWake, planSpeech, planSpeechNext, speak, voiceStatus } from "./senses/voice.ts";
 import { converterStatus } from "./projects/extract.ts";
 import { indexProject, indexSource } from "./projects/ingest.ts";
 import * as projects from "./projects/store.ts";
@@ -135,7 +135,7 @@ import { startSequence } from "./headsup/sequence.ts";
 import { crossSiteRefusal } from "./http-guard.ts";
 import { sweepDueCards } from "./study/sweep.ts";
 import { clientView, outreachTask, parsePastedList, rankProspects } from "./clients/prospects.ts";
-import { deleteClient, findClient, fmtMinutes, listClients, listTime, setClientAudit, timeReport, upsertClient } from "./clients/store.ts";
+import { deleteClient, findClient, fmtMinutes, listClients, listTime, setClientAudit, setClientProject, timeReport, upsertClient } from "./clients/store.ts";
 import { runSiteAudit } from "./tools/site-audit.ts";
 import { ensureMorningBrief } from "./briefing.ts";
 import { pruneSources } from "./research/sources.ts";
@@ -1563,7 +1563,9 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
 
       // POST /api/voice/plan {text} — what to say, cleaned and cut into pieces to synthesise in turn.
       if (m === "POST" && seg.length === 3 && seg[2] === "plan") {
-        const body = (await readBody(req)) as { text?: string };
+        const body = (await readBody(req)) as { done?: boolean; spoken?: string; text?: string };
+        // With `spoken`, the next pieces of a reply that may still be being written (V3). Without it, the whole reply.
+        if (typeof body.spoken === "string") return sendJson(res, 200, planSpeechNext(body.text ?? "", body.spoken, body.done === true));
         return sendJson(res, 200, { chunks: planSpeech(body.text ?? "") });
       }
 
@@ -2170,6 +2172,11 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         );
       }
       if (m === "DELETE" && seg.length === 3) return sendJson(res, 200, { ok: deleteClient(Number(seg[2])) });
+      // POST /api/clients/:id/project { projectId }: put the client in a project, or null for none (U6).
+      if (m === "POST" && seg.length === 4 && seg[3] === "project") {
+        const r = setClientProject(Number(seg[2]), (await readBody(req))?.projectId);
+        return r.ok ? sendJson(res, 200, clientView(r.row)) : sendJson(res, r.status, { error: r.error });
+      }
       // GET /api/clients/:id/commitments: the reviewed commitments in the client's project, each with the task
       // made from it (PLAN-open-work section 14, U6). POST .../commitments/:claimId/task makes that task.
       if (seg[3] === "commitments") {

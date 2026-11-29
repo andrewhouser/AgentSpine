@@ -48,6 +48,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import { isBuilderClone, recordCheck, workingTree } from "../build-check.ts";
 import { COMMAND_MAX_TIMEOUT_MS, COMMAND_OUTPUT_CHARS, COMMAND_OUTPUT_PASS_CHARS, COMMAND_TIMEOUT_MS } from "../config.ts";
 import { expand, real } from "../fs-scope.ts";
 import * as store from "../memory/store.ts";
@@ -281,6 +282,12 @@ export const runCommand: Tool = {
     const started = Date.now();
     let r: RawResult;
     let putBack = "";
+    // In the builder's clone, the files this ran on are fixed before and after it, so a pass can be tied to them
+    // (SC8, src/build-check.ts). Every declared command there is recorded under its own name.
+    const gated = isBuilderClone(found.root);
+    const before = gated ? await workingTree(found.root) : null;
+    // Cleared first: a run that dies here must not leave an older pass standing.
+    if (gated) recordCheck(found.root, name, { after: null, before: null, passed: false, runId: ctx?.runId ?? null });
     try {
       // A command runs code, and code can write anywhere: a test file written a minute ago is run by `npm test`.
       // Inside an AgentSpine checkout the gate files and control files are put back if it changed them, and the
@@ -299,6 +306,12 @@ export const runCommand: Tool = {
     // repo. Reporting it as a failed build would send the loop editing code to fix a typo.
     if (r.spawnError) return `ERROR: could not run ${cmd.argv[0]} — ${r.spawnError}`;
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
+    if (gated) {
+      const clean = r.code === 0 && !r.timedOut && !putBack;
+      const after = clean ? await workingTree(found.root) : null;
+      const counted = recordCheck(found.root, name, { after, before, passed: clean, runId: ctx?.runId ?? null });
+      if (clean && !counted) putBack = "\nNOT COUNTED: files changed while this ran, so the pass is not on record. Run it again.";
+    }
 
     const head = [
       `$ ${cmd.argv.join(" ")}`,

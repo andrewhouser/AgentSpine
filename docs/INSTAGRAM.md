@@ -234,7 +234,9 @@ published, without an id, and so without insights).
 
 ## Known gaps
 
-- No dashboard or phone screen for the queue. Approval is the CLI or the confirmation queue.
+- The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, with the hash of the
+  card on screen. They show the image as its URL, file and sha256, not as a picture, as the dashboard does. They
+  have not been seen running or used on a real queue.
 - Nothing pins a post. S01, S02 and C01 are marked "Pin it" in the plan as a reminder.
 - Release conditions such as "only if the show is confirmed" are shown at approval and enforced
   by your approval, not by code. Code enforces the window and the live gate.
