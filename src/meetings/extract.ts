@@ -543,8 +543,10 @@ export const answerWorkItem = (
   const item = store.getWorkItem(itemId);
   if (!meeting || !item || item.meeting_id !== meetingId) return { error: "no such to-do" };
   if (item.verdict !== "review") return { error: "already answered" };
-  const task = edits.task?.trim();
-  if (edits.task !== undefined && !task) return { error: "a to-do needs words" };
+  // Only a task needs words. A dismiss with them cleared keeps the ones the meeting found (blank reads as no edit),
+  // so the row still says what was turned down.
+  const task = edits.task?.trim() || undefined;
+  if (action === "add" && edits.task !== undefined && !task) return { error: "a to-do needs words" };
   const owner = edits.owner === undefined ? undefined : edits.owner?.trim() || null;
   store.editWorkItem(itemId, { owner, task });
   if (action === "dismiss") {

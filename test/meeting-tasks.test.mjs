@@ -67,6 +67,16 @@ answerWorkItem(m2, said, "dismiss", { reason: "  It was a retro note, not a task
 check("a reason is kept on the meeting's own row, trimmed", store.getWorkItem(said).verdict_note === "It was a retro note, not a task.");
 check("and nowhere else: no memory, lesson, tally, approval or run", learned() === before2);
 const bare = todo("Think about it more");
+{
+  // Every client sends the words in the box with the answer, so clearing them must not block a dismiss.
+  for (const words of ["", "   "]) {
+    const x = store.addWorkItem(m2, { owner: null, quote: "q", startMs: 1, task: "Order the lamps", verdict: "review", verdictNote: null });
+    const r = answerWorkItem(m2, x, "dismiss", { reason: "Not ours", task: words });
+    const row = store.getWorkItem(x);
+    check(`a to-do with its words cleared (${JSON.stringify(words)}) can be dismissed`, r.taskId === null && row.verdict === "dismissed" && row.verdict_note === "Not ours");
+    check("and keeps the words the meeting found", row.task === "Order the lamps");
+  }
+}
 check("no reason dismisses just the same", answerWorkItem(m2, bare, "dismiss").taskId === null && store.getWorkItem(bare).verdict === "dismissed" && store.getWorkItem(bare).verdict_note === null);
 const blank = todo("Think again");
 answerWorkItem(m2, blank, "dismiss", { reason: "   " });

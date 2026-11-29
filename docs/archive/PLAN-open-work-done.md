@@ -1926,7 +1926,8 @@ Andrew's review of the menu after R11, proposal approved as written on 2026-11-2
 
 **Added 2026-11-29** (this was "not done" above). "Not a to-do" can take an optional reason on all three clients. It
 is kept on the meeting's row (`verdict_note`, cut to 300 characters) and is never a memory, because an approval's
-reason is embedded, recalled and kept after its meeting is deleted. Suite: `test/meeting-tasks.test.mjs`.
+reason is embedded, recalled and kept after its meeting is deleted. Suite: `test/meeting-tasks.test.mjs`. A to-do
+whose words were cleared can be dismissed too, and keeps the words the meeting found; only "Add to tasks" needs words.
 
 ### What has been seen working (2026-11-26)
 
