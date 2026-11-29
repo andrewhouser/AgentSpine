@@ -20,10 +20,11 @@ Agent, each one chosen by you) is decided, so it is work and not a proposal; its
 the order. Section 15 (the spine, a redesign around one line through the day and the engineering manager's work) is
 decided as the direction and proposed in its order; each task is marked for the model it needs. Section 16
 (autonomy, and where the security posture costs it) is proposed and not placed; two of its items reopen settled
-rules and wait on a recorded decision.
+rules and wait on a recorded decision. Section 17 (Hands-free voice: talk over it, and hear the answer sooner) is
+proposed and not placed; its first item is a measurement that decides whether the second is built.
 
 Section numbers are stable on purpose, because code comments and other docs point at them: 0, 8, 9, 10, 11, 12,
-13, 14, 15 and 16 are new, and 1 to 7 and 4a are as before.
+13, 14, 15, 16 and 17 are new, and 1 to 7 and 4a are as before.
 
 How to read the labels: **You** means it needs the Mini, a device, a real account or your decision. **Code**
 means it can be done in the repo and tested there. **Both** means code first, then a check by you.
@@ -412,7 +413,6 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 - **SC7 Which checkout it works in (decided and enforced 2026-11-26).** You: clone the repository to a second
   folder on the Mini, declare it in `policy.build.repos` with `gitWrite` and a `check` command, and nothing else
   changes. `propose_change` is unavailable until then.
-
 - **SC8 The builder's check is a stop condition in code, not a sentence in its prompt (proposed 2026-11-29; Code,
   after SC4).** Today the builder is told in words to run the declared checks and "commit on that branch when it
   passes" (`src/tools/propose-change.ts`), and `run_command` reports `PASSED (exit 0)`, but nothing in
@@ -425,6 +425,7 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
   The idea is from a video on Claude Code's goal mode (2026-11-28), where the agent dropped one of its author's
   own steps because the score fell. Not measured here: fold it into SC1's three-change measurement by counting
   how many runs claim success without a passing check.
+
 ### SL. Self-learning: reflect on the work and propose what you had not asked for
 
 - **SL1 Switch on what is built (You).** In order: N2 live half, ROLLOUT step 3, then step 5. This settles the
@@ -909,6 +910,63 @@ Yours to decide:
 - A2: N, and which kinds may qualify. Proposed: 10 unchanged approvals; archive, label, all-day events and tasks.
 - A4: whether any send exists. Proposed: yourself only, to start.
 - A5: which sources, if any. Proposed: none until A1 shows the local model is the limit.
+
+---
+
+## 17. Hands-free voice: talk over it, and hear the answer sooner (added 2026-11-29)
+
+Asked 2026-11-29, after a video about Haru 4B, an open full-duplex speech model: would it fit? No. It is a base
+model with no tool calls and no text boundary for `tagUntrusted` or the sensitivity pin, and it is a dense ~5B
+model the model host cannot run. What it showed is the two weak spots `docs/VOICE.md` already records: you cannot
+talk over the assistant, and the answer starts late. Both can be fixed in the pipeline that exists. Labels are
+local to this section: V1 to V3. Hands-free is web only today, so this is web work; if Hands-free reaches the
+Mac or iPhone, V1 and V2 go with it.
+
+**What is already there, so not work.** The microphone already asks for `echoCancellation`
+(`web/src/hooks/useVoiceSession.ts`). A reply is already cut into sentence-sized chunks (`chunkForSpeech`,
+240 characters) and the next chunk is synthesized while the current one plays. What is missing is below.
+
+### V1. Measure the echo before trusting it (Code, then You in the real room)
+
+The microphone is deaf while the assistant speaks because echo cancellation "helps and does not solve it"
+(the note at the top of `useVoiceSession.ts`), and that was a judgment, not a count. Measure it: with a reply
+playing through the speakers and nobody talking, how many VAD utterances does the open microphone produce, and
+what does Whisper write for them? Then the same with a person talking over it. Log only, behind a setting, with
+nothing sent as a message. The numbers decide V2's design: energy threshold alone, a threshold above the
+playback level, or comparing what Whisper heard against the text being spoken. Headphones are the easy case
+and should be counted separately. [Fable] for the harness; the room is yours.
+
+### V2. Barge-in: talking stops it (Code, after V1)
+
+While speaking, keep the microphone open and treat an utterance that passes V1's test as an interruption:
+stop playback at once, drop the queued chunks, and take what was said as the next message, with no wake word.
+The loop that the deaf microphone prevents (it hears itself, answers that, and talks forever) is the thing to
+test for, so the suite replays the assistant's own audio and must see zero interruptions. Code owns the
+thresholds and the minimum length of an interrupting utterance. Two things to settle while building: whether
+the run that was still writing is cancelled or left to finish on screen, and what the thread records as said
+(only the chunks that were played, so the history matches what you heard). Stop stays. If V1 shows speakers
+cannot be told from a person, V2 ships for headphones only and says so in Settings, Voice. [Fable].
+
+### V3. Speak the first sentence while the rest is still being written (Code; independent of V1 and V2)
+
+Today `planSpeech` runs on the finished reply, so the wait before any sound is the whole generation plus the
+first chunk's synthesis. Chat answers have streamed since 2026-11-22, so cut the stream at sentence ends and
+send each sentence to Kokoro as it completes. Keep what `speakable` and `VOICE_MAX_CHARS` do: code blocks and
+tables are still replaced, and the ~900 character cut still lands on a sentence. That needs `speakable` to work
+on a growing text, since a code fence or a table is not known to be one until it closes; hold a sentence back
+until that is known. Measure first and after: time from end of speech to first sound, on the Mini with the real
+model, in the table in `docs/VOICE.md`. This does nothing for the ~5 s before "Thinking…" (the end-of-speech
+wait and two Whisper passes); that is a separate item if the number still hurts. [Fable].
+
+### Sequence and decisions
+
+Order: V3 first, since it needs no measurement in a room and is the larger gain. V1, then V2.
+
+Yours to decide:
+- V2: whether an interruption cancels the run. Proposed: yes, and the partial answer stays on screen, marked.
+- V2: speakers, or headphones only, once V1 has the count.
+- Haru or another full-duplex model: parked. Unpark if one ships with tool calling or a way to be told what to
+  say, and there is a machine with 16 GB free for it.
 
 ---
 
