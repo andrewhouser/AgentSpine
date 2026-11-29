@@ -222,7 +222,7 @@ plus More); whether to cut a Swift package once there is a compiler to check the
 ## 6. Your Claude setup and small leftovers (`docs/archive/PLAN-video-ideas.md`)
 
 All You, on your own machines.
-- **A8 Spoken "I need you" on the dashboard (built 2026-11-25, web; not heard with the real voice yet).** Not done: hearing it on the Mini with Kokoro (Settings, Voice, "Say when I am needed").
+- **A8 Spoken "I need you" on the dashboard (built 2026-11-25, web; the Settings test voices were heard from the Mini's Kokoro service on 2026-11-29).** Not done: hearing a real alert, with an approval waiting and "Say when I am needed" on (Settings, General, under Voice).
 - **B2 Project skills** for repeated chores (`add-tool`, `ship`, `ios-check`), each written from a real session
   after you have done the job by hand twice.
 - **B4 Stale auto-mode environment, on each Mac.** `~/.claude/settings.json` `autoMode.environment` may still

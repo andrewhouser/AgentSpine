@@ -84,6 +84,26 @@
   font-weight: 500;
 }
 
+/* A button on its own; .segment only looks like one inside .segmented. Same as ListPage's. */
+.button {
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 0.7813rem;
+  padding: 4px 11px;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.button:hover:enabled {
+  background: var(--bg-inset);
+  color: var(--text);
+}
+
 .sliderRow {
   align-items: center;
   display: flex;

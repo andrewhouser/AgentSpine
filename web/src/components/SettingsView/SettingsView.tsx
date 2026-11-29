@@ -128,15 +128,25 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
   const [testing, setTesting] = useState(false);
   const [voiceError, setVoiceError] = useState<null | string>(null);
 
+  // Read again on opening General and on coming back to this browser tab, not once on mount: on 2026-11-29
+  // the speech service was started behind an open page, and both test buttons stayed disabled until a reload.
+  // A failed re-read keeps the last answer, so the section does not vanish; a press then says what is wrong.
   useEffect(() => {
-    void api
-      .voiceStatus()
-      .then((s) => {
-        setVoiceStatus(s);
-        setVoice(resolveVoiceSettings(s.defaults));
-      })
-      .catch(() => setVoiceStatus(null));
-  }, []);
+    if (tab !== "general") return;
+    const read = (): void => {
+      if (document.visibilityState !== "visible") return;
+      void api.voiceStatus().then(
+        (s) => {
+          setVoiceStatus(s);
+          setVoice((current) => current ?? resolveVoiceSettings(s.defaults));
+        },
+        () => undefined,
+      );
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [tab]);
 
   const updateVoice = (next: Partial<VoiceSettings>): void => {
     if (!voice) return;
@@ -410,7 +420,7 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
                 off unless you turn it on.
               </span>
               <div className={styles.sliderRow}>
-                <button className={styles.segment} disabled={!voiceStatus.speakReady} onClick={tryAlert} type="button">
+                <button className={styles.button} disabled={!voiceStatus.speakReady} onClick={tryAlert} type="button">
                   Try it
                 </button>
                 {alertNote && <span className={styles.fieldHint}>{alertNote}</span>}
@@ -428,7 +438,7 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
               </span>
               <div className={styles.sliderRow}>
                 <button
-                  className={styles.segment}
+                  className={styles.button}
                   disabled={!voiceStatus.speakReady || testing}
                   onClick={testVoice}
                   type="button"
