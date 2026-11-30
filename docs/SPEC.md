@@ -1196,6 +1196,38 @@ npm run tick | loop    # legacy single-goal heartbeat
 > 5. **The answer shows the question it answered.** The transcript is rough, and an answer to
 >    a misheard question should be obvious at a glance rather than merely puzzling.
 >
+> ### The whisper (added 2026-11-29; built, off by default, never run on a real meeting)
+>
+> The sidecar offers one line without being asked: a **connection** ("This may relate to Tuesday's login
+> review, where contractor seats came up") or a **move** ("You could ask whether this needs a workshop").
+> `src/meetings/whisper.ts`, `src/meetings/signals.ts`, a `whisper` event, `GET /api/meetings/:id/whispers`,
+> `POST /api/meetings/:id/whispers/:wid/mark`, and `test/meeting-whisper.test.mjs` and
+> `test/meeting-signals.test.mjs`. The plan and what is left are `PLAN-open-work.md` section 18.
+>
+> 1. **Code decides when; the model writes one sentence or "nothing".** Nothing reads the transcript to ask
+>    whether something is worth saying: at the prefill cost measured above that would hold the one model the
+>    hotkey needs. Once a minute code embeds the last minute (one embedding) and looks for a candidate:
+>    a past-meeting or document card at **0.68** or more that has not been raised in this meeting; **circling**,
+>    the last minute still at cosine 0.7 with every sample of the 8 minutes before it and no words of decision;
+>    **running out**, 5 minutes before the next thing on the calendar. All three numbers are guesses.
+> 2. **The call goes to the `fast` tier**, a few hundred tokens, `sensitivity: "private"`. The coach's cached
+>    prefix on `standard` is not touched, and while the coach or the chat is working the whisper skips its turn.
+> 3. **Rare by construction.** One line at a time, four minutes between lines, six in a meeting. A source is
+>    raised once; running out is said once; a circling line that was declined is not asked for again for ten
+>    minutes. A reply over 40 words is dropped: a model that ignored the length ignored the rest too.
+> 4. **A move comes from your list.** `meeting-moves.md` at the root (example committed, `npm run setup` copies
+>    it) is put in the prompt as yours, so it is a control file no tool or command can write. With no moves the
+>    model is not asked.
+> 5. **Unseen first.** The dial (`whisper` in `src/modes.ts`, `.env` ceiling `MEETING_WHISPER_MODE`, default
+>    `off`) has Watch, where lines are stored and shown only in the closeout, each marked useful or not. On
+>    shows them live, and only after **ten meetings and fifty lines** have been recorded (decided 2026-11-29);
+>    that count is checked in code, so a dial set early cannot skip it. Marks are the only feedback; nothing is
+>    learned from them automatically.
+> 6. **Running out is not the meeting's scheduled end.** The calendar cache keeps when events start, not when
+>    they end, so the signal is the next event's start. Only the minutes reach the prompt, never a title.
+> 7. **A line is never spoken, and never becomes a memory or a task.** When the transcript is pruned the line's
+>    words go with it; the row and its mark stay, because they are the count.
+>
 > ### Standing constraint
 >
 > Meeting work is **local-only**. `CLOUD_ENABLED` plus `JUDGE_ESCALATION` means a

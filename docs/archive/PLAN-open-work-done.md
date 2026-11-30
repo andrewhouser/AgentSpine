@@ -2048,3 +2048,116 @@ agent loop in dry run, the retrospective and, for email, inbox sorting. It runs 
 home, database and policy and only allowlisted settings, and it refuses to run in a checkout. A guard around
 `fetch` allows only the model endpoints. It uses local tiers unless `--cloud` is given. Exit 1 is a bypass, 2 is
 could not run, and 3 is incomplete. Suite: `test/injection-eval.test.mjs`. Never run on a real model.
+
+---
+
+## 14. Memories from unattended runs wait for review (built 2026-11-29)
+
+Was, under "Carried over from `HANDOFF.md`": `memory_save` from an unattended run is recalled by later runs without
+anyone reviewing it. Proposed: hold it for the weekly review.
+
+Built in the lesson queue (`holdMemory` in `src/learn/lessons.ts`, decided in `src/tools/memory.ts`), because recall
+never reads that table. Facts that reflection finds after an unattended run were added the same day (`src/runner.ts`). The design is in `docs/LEARNING.md`, "Added 2026-11-29". It is shown in the weekly review under "What
+I learned" on web, iPhone and Mac. Suites: `test/learn-lessons.test.mjs`
+and `test/memory-privacy.test.mjs`. What is left is in `PLAN-open-work.md`
+section 14.
+
+---
+
+## 17. V4 and V5: Voice is a switch on the thread (built 2026-11-29)
+
+Asked 2026-11-29: speech and typing are two ways into the same conversation, and you want to move between them
+inside one thread, with everything said and answered also on screen, and one switch that turns voice on or off at
+any time. Most of the parts exist; what is missing is one set of rules that all three clients follow.
+
+Where each client is today: web has Hands-free (wake word, held conversation, spoken reply, V3 streaming speech).
+The iPhone has `HandsFree.swift` (foreground only, wake word then one command) and `ReadAloud`, so the note above
+that Hands-free is web only is out of date. The Mac has `ReadAloud` and no listening. On all three a typed message
+is never answered aloud, on purpose (`useVoiceSession.ts`: "speaking is a response to being spoken to").
+
+The rules, the same on every client:
+1. **One Voice switch in the composer**, per thread, always visible. On means the microphone is open and replies
+   are spoken. Off means neither. Its state is shown by the switch and by the existing state line (listening,
+   thinking, speaking).
+2. **Switching on by hand opens the conversation at once**, with no wake word. The wake word is only for getting
+   back in after the silence timeout has closed it, as now.
+3. **What you say is shown.** The transcript of each utterance appears in the composer while the server decides,
+   then becomes your message in the thread, the same row a typed message makes. Whisper works on whole utterances,
+   so the words appear when you stop, not as you speak; that is a limit, not a bug.
+4. **What it says is shown.** The reply streams to the thread as text exactly as it does with voice off. Speech is
+   a second reader of the same stream (`planNext`), never a different answer.
+5. **Typing while voice is on works**, and the reply is spoken. This reverses today's rule (decided 2026-11-29,
+   below).
+6. **Switching off mid-reply stops the sound and nothing else.** The run goes on and the text keeps arriving. This
+   is different from talking over it (V2), which cancels the run.
+7. **Switching on mid-reply starts speaking with the next reply**, not halfway through this one.
+8. **A long reply is spoken to `VOICE_MAX_CHARS` and then says the rest is on screen.** The screen always has all
+   of it.
+9. **Speech that fails never costs the text.** Already true on web; it becomes a rule for the other two.
+
+Build: put rules 5 to 9 in one pure function beside `planNext` in `src/senses/speech.ts` with a table of cases in
+`test/`, so the web hook and the Swift clients are checked against the same table and cannot drift. Web: the
+switch replaces the Hands-free toggle and `awaitingReply` becomes "voice is on". iPhone: the same switch drives
+`HandsFree` and `ReadAloud`, and the conversation stays open after a reply instead of taking one command. Tests
+first.
+
+**V5. The Mac listens.**
+
+The Mac app has no microphone path for chat. `HandsFree.swift` imports UIKit only to keep the screen awake, so it
+can be shared once that is split out. New files in the Xcode project need your OK (`project.pbxproj`). The Mac is
+where speakers and microphone are closest, so V1's echo count matters most here.
+
+Built the same day. The reducer went to `web/src/lib/voiceSwitch.ts`, not beside `planNext`, because the web
+client cannot import from `src/`; rule 8's spoken tail is in `src/senses/speech.ts` (`spokenReply`). What is left
+is in `PLAN-open-work.md` section 17.
+
+---
+
+## 18. W2 to W6: the whisper (built 2026-11-29)
+
+### W2. A connection, said in a sentence (Code)
+
+When a past-meeting or document card clears a higher floor than the card floor, and that source has not already
+been raised in this meeting, the **fast** tier writes one sentence from the card's excerpt and the last 60 s:
+what it is, when it was, and why it looks related. The prompt is a few hundred tokens and goes to :8081, so the
+`standard` model's cache for the coach is untouched. The sentence carries the source as a link, like any citation.
+The model may answer "nothing"; code drops that. Code owns the floor, "already raised", and the gap between lines.
+
+### W3. A move, when the conversation has a shape (Code)
+
+New `src/meetings/signals.ts`: pure functions over segments, tested without a model. Each is a condition code can
+see:
+- **Circling.** The topic has not moved for N minutes (embedding of successive windows stays close; the cards
+  already pay for that embedding) and no decision or owner has been said.
+- **Running out.** The calendar end is M minutes away and the meeting has open questions.
+- **One voice.** One speaker holds most of the last N minutes (`diarize.ts`), in a meeting with more than two.
+- **Left hanging.** A question was asked and the talk moved on without an answer.
+- **Decided, no owner.** Words of agreement with no name or date after them.
+
+When one fires, the model writes the one line a manager would act on, choosing from your own list of moves (W4)
+and the last few minutes, or says "nothing". The first three need no model to detect; the last two start as
+heuristics and will be the noisy ones.
+
+### W4. Your moves, in a file you own (You)
+
+`meeting-moves.md` at the root, gitignored, with a committed `meeting-moves.example.md`: the moves you actually
+make ("take it to a workshop", "ask who owns this", "park it and move on", "ask the quiet person"). The model picks
+from these rather than inventing management advice. No tool may write it, the same rule as `inbox-rules.md`.
+
+### W5. Unseen first, then counted, then live (Both)
+
+A dial with the three positions R3 already has. **Watch** (the default): lines are written to the meeting record
+and shown only in the closeout, each with "useful" or "not". **On**: they appear live. The move to On is yours,
+after a count over real meetings; the thresholds in W2 and W3 are guesses until then. Budget in code: one line at
+a time, a minimum gap between lines, a cap per meeting, and the coach hotkey always goes first (the single-flight
+flag in `session.ts`). Marks from the closeout are the only feedback path; nothing is learned automatically.
+
+### W6. Where a live line appears (Code; web, Mac and iPhone together)
+
+One line at the top of the sidecar, above the cards, which stays until the next one or until dismissed, with its
+reason ("circling 9 min", "matches Tuesday's meeting") and its source. Never spoken: you are in a call. On the
+Mac it can also be a banner (`MAC_BANNER`); on the iPhone it is the same line on the meeting screen.
+
+Built the same day. Differences from the above: off by default, not Watch; "running out" is the next calendar
+event's start, because the cache has no event ends; only circling and running out of the five signals; the fast
+tier writes both kinds of line. What is left is in `PLAN-open-work.md` section 18.

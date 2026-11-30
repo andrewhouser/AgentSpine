@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 
-import { chunkForSpeech, cutAtSentence, isNoise, matchWake, planNext, settledMarkdown, soundKey, speakable } from "../src/senses/speech.ts";
+import { chunkForSpeech, cutAtSentence, isNoise, matchWake, planNext, REST_ON_SCREEN, settledMarkdown, soundKey, speakable, spokenReply } from "../src/senses/speech.ts";
 
 const wake = (text, aliases = ["Jana", "Joanna"]) => matchWake(text, "Gianna", aliases);
 
@@ -150,7 +150,8 @@ assert.equal(speakable(long, 25), "First sentence here.");
       }
       const last = planNext(reply, spoken, true, cap);
       assert.equal(last.changed, false);
-      assert.equal([...said, ...last.chunks].join(" "), whole, "nothing is repeated, skipped or reordered");
+      // A reply cut at the cap ends by saying so (V4 rule 8), and that is the only thing added to it.
+      assert.equal([...said, ...last.chunks].join(" "), spokenReply(reply, cap), "nothing is repeated, skipped or reordered");
     }
   }
   assert.ok(points > 4000);
@@ -192,9 +193,41 @@ assert.equal(speakable(long, 25), "First sentence here.");
       }
       const last = planNext(reply, spoken, true, 900);
       assert.equal(last.changed, false, JSON.stringify(reply));
-      assert.equal([...said, ...last.chunks].join(" "), whole, JSON.stringify(reply));
+      assert.equal([...said, ...last.chunks].join(" "), spokenReply(reply, 900), JSON.stringify(reply));
     }
   }
+}
+
+// --- a reply longer than the voice reads says where the rest is (V4 rule 8) ---
+{
+  const long = "One is here. Two is here. Three is here. Four is here.";
+  const cap = 30;
+  const cut = speakable(long, cap);
+  assert.equal(cut, "One is here. Two is here.");
+  assert.equal(spokenReply(long, cap), `${cut} ${REST_ON_SCREEN}`);
+  // Nothing was cut, so nothing is added: at the cap exactly, and with room to spare.
+  assert.equal(spokenReply(long, 900), speakable(long));
+  assert.equal(spokenReply(cut, cut.length), cut);
+  assert.equal(spokenReply("", 900), "");
+
+  // While it is being written the reply may yet turn out short, so the line is not said.
+  const writing = planNext(long, "", false, cap);
+  assert.ok(!writing.chunks.join(" ").includes(REST_ON_SCREEN));
+  assert.equal(writing.spoken, cut);
+  // Finished: it is the last thing said, once.
+  const finished = planNext(long, writing.spoken, true, cap);
+  assert.deepEqual(finished, { changed: false, chunks: [REST_ON_SCREEN], spoken: `${cut} ${REST_ON_SCREEN}` });
+  // Asked again with the same ledger (a retry, a late event): not said twice.
+  assert.deepEqual(planNext(long, finished.spoken, true, cap), { changed: false, chunks: [], spoken: finished.spoken });
+  // A finished reply nothing of which was said yet ends with it too.
+  const whole = planNext(long, "", true, cap);
+  assert.equal(whole.chunks.join(" "), `${cut} ${REST_ON_SCREEN}`);
+  // And a finished reply that fits never has it.
+  assert.ok(!planNext(long, "", true, 900).chunks.join(" ").includes(REST_ON_SCREEN));
+  // A different reply from the one being said is still caught, with the line at its end.
+  const other = planNext("Something else entirely. And more of it here. And more again.", "One is here.", true, cap);
+  assert.equal(other.changed, true);
+  assert.ok(other.chunks.join(" ").endsWith(REST_ON_SCREEN));
 }
 
 console.log("speech: ok");

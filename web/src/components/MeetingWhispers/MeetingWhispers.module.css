@@ -1,0 +1,135 @@
+/* The whisper: one line in the sidecar while a meeting runs, and a list to mark when it is over.
+   The live line borrows the coach panel's accent so the two things the model wrote look alike,
+   and the closeout matches MeetingCloseout's panel so the finished meeting reads as one page. */
+.live {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  margin-bottom: 14px;
+  padding: 10px;
+}
+
+.liveText {
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.liveFoot {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.reason {
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  margin: 2px 0 0;
+}
+
+.dismiss {
+  background: none;
+  border: 0;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 0.6875rem;
+  padding: 0;
+}
+
+.dismiss:hover {
+  color: var(--text);
+}
+
+.panel {
+  border-top: 1px solid var(--border);
+  margin: 12px 0;
+  padding-top: 12px;
+}
+
+.heading {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 16px 0 6px;
+  text-transform: uppercase;
+}
+
+.note {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin: 0 0 10px;
+}
+
+.problem {
+  color: var(--danger, var(--text));
+  font-size: 0.8125rem;
+  margin: 8px 0;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  align-items: flex-start;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+
+.body {
+  min-width: 0;
+}
+
+.text,
+.gone {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.gone {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.when {
+  font-family: var(--font-mono);
+  margin-right: 8px;
+}
+
+.shown {
+  margin-left: 8px;
+}
+
+.marks {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.mark {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.75rem;
+  padding: 3px 10px;
+}
+
+.markOn {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}

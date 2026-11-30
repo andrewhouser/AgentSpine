@@ -160,7 +160,7 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
     settings: voiceConfig.settings,
     speakReady: voiceConfig.status?.speakReady ?? false,
   });
-  const { notifyPartial, notifyReply } = voice;
+  const { notifyPartial, notifyReply, typed: voiceTyped } = voice;
 
   const onRunComplete = useCallback(() => {
     // The persisted turn supersedes the streamed one, but only once it is here. Clearing the
@@ -358,7 +358,7 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
               live={false}
               onConfirmationResolved={onDecided}
               onEdit={active ? undefined : () => setDraft({ text: turn.task ?? "" })}
-              onRetry={active ? undefined : () => void send(turn.task ?? "", [])}
+              onRetry={active ? undefined : () => voiceTyped(send(turn.task ?? "", []))}
               plan={turn.plan}
               projectId={thread?.conversation.project_id ?? null}
               runId={turn.id}
@@ -423,19 +423,17 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
 
       <div className={styles.composer}>
         <div className={styles.column}>
-          {/* Offered only where it can work. A disabled toggle with an excuse beside it is noise
-              on every page view — over plain HTTP from another machine the browser withholds
-              the microphone entirely, and that never changes until the URL does. The reason
-              is still in Settings, for whoever wonders where it went. Kept while it is on, so a
-              status change mid-session can't hide the control that turns the mic off. */}
-          {voiceConfig.status && (voice.state !== "off" || (voice.unavailable === null && voiceConfig.status.listenReady)) && (
-            <VoiceBar session={voice} settings={voiceConfig.settings} status={voiceConfig.status} />
-          )}
+          {/* The Voice switch is always in the composer (V4, 2026-11-29). It used to be hidden wherever it could
+              not work, such as over plain HTTP from another machine, where the browser withholds the microphone.
+              A switch that is sometimes missing cannot be the one place voice is turned on, so it now shows
+              disabled with its reason instead. */}
+          {voiceConfig.status && <VoiceBar session={voice} settings={voiceConfig.settings} status={voiceConfig.status} />}
           <Composer
             busy={!!active}
             conversationId={conversationId}
             draft={draft}
-            onSend={(task, attachments) => void send(task, attachments)}
+            // Told to the voice session too: with voice on, a typed message is answered aloud like a spoken one.
+            onSend={(task, attachments) => voiceTyped(send(task, attachments))}
             onStop={active ? () => api.stopRun(active.runId).then(() => undefined) : undefined}
             onTierChange={(t) => {
               void api.setConversationTier(conversationId, t).then(reloadThread);

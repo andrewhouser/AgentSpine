@@ -853,6 +853,7 @@ struct Memory: Codable, Identifiable, Hashable {
         case "rejection": return "from a rejected proposal"
         case "review": return "you said so in the weekly review"
         case "reviewed_lesson": return "lesson you read and kept"
+        case "reviewed_memory": return "memory you read and kept"
         case "reviewed_recipe": return "recipe you read and kept"
         case "tool": return "saved by the assistant"
         default: return origin
@@ -1036,13 +1037,13 @@ struct RetroAnswerResult: Codable {
     let queued: Int?
 }
 
-/// Lessons and learned recipes waiting for a person. `cards` is the newest few and `total` is how many wait in all.
+/// Lessons, learned recipes and memories from unattended runs, waiting for a person. `cards` is the newest few and `total` is how many wait in all.
 struct LessonQueue: Codable {
     var cards: [LessonCard]
     var total: Int
 }
 
-/// A self-critique or learned recipe no run can see until you keep it.
+/// A self-critique, learned recipe or unattended run's memory no run can see until you keep it.
 struct LessonCard: Codable, Identifiable, Hashable {
     let id: Int
     /// Absent from a server older than recipe review, where every card is a lesson.
@@ -1053,9 +1054,11 @@ struct LessonCard: Codable, Identifiable, Hashable {
 
     var origin: String {
         let saved = source == "before_review"
-        let from = kind == "recipe"
-            ? (saved ? "Recipe saved before review existed" : "Recipe from a finished run")
-            : (saved ? "Saved before lessons were reviewed" : "From a self-critique")
+        let from = switch kind {
+        case "memory": source == "reflection" ? "Learned after an unattended run" : "Memory from an unattended run"
+        case "recipe": saved ? "Recipe saved before review existed" : "Recipe from a finished run"
+        default: saved ? "Saved before lessons were reviewed" : "From a self-critique"
+        }
         return runId.map { "\(from), run #\($0)" } ?? from
     }
 }
@@ -3236,7 +3239,7 @@ enum ReviewWords {
         switch key {
         case "sent": return unrated == 0 ? "All rated" : "\(n(unrated, "message", "messages")) to rate"
         case "quiet": return quiet == 0 ? "Nothing to quiet" : "\(n(quiet, "kind", "kinds")) you mostly skip"
-        case "learned": return learned == 0 ? "Nothing waiting" : "\(n(learned, "lesson", "lessons")) to keep or drop"
+        case "learned": return learned == 0 ? "Nothing waiting" : "\(n(learned, "note", "notes")) to keep or drop"
         case "changes": return changes == 0 ? "No changes proposed" : "\(n(changes, "change", "changes")) proposed"
         default: return "Anything you wish you had been told?"
         }
@@ -3416,4 +3419,79 @@ nonisolated enum InstagramWords {
     static func statusLine(_ status: String, approved isApproved: Bool, approvedChanged: Bool) -> String {
         "\(status) · \(isApproved ? approved : approvedChanged ? changed : notApproved)"
     }
+}
+
+// MARK: - Meeting whispers (PLAN-open-work section 18)
+
+/// A line the meeting sidecar offered without being asked: a connection to something in your records, or a
+/// move from your own list. Model text about other people's words: shown here, never sent anywhere.
+struct MeetingWhisper: Codable, Hashable, Identifiable {
+    /// Where in the meeting it was written, ms from the start.
+    let atMs: Int
+    let id: Int
+    /// "connection" or "move".
+    let kind: String
+    /// Shown during the meeting, or only kept (Watch).
+    let live: Bool
+    /// Your verdict: "useful", "not", or none yet.
+    let mark: String?
+    /// Why code raised it, in code's words: "circling 9 min".
+    let reason: String
+    /// What a connection points at, as you would name it.
+    let source: String?
+    /// The sentence. Empty once the transcript was pruned, because it paraphrased it.
+    let text: String
+
+    enum CodingKeys: String, CodingKey {
+        case atMs = "at_ms"
+        case id, kind, live, mark, reason, source, text
+    }
+}
+
+struct WhisperStatus: Codable, Hashable {
+    struct Counts: Codable, Hashable {
+        let lines: Int
+        let meetings: Int
+    }
+
+    let counts: Counts
+    /// Lines are shown during meetings. On is not enough for this: the count comes first, and the server decides.
+    let live: Bool
+    /// "off", "watch" or "on".
+    let mode: String
+    let need: Counts
+}
+
+struct MeetingWhispers: Codable, Hashable {
+    let status: WhisperStatus
+    let whispers: [MeetingWhisper]
+}
+
+/// The words for whispers, in one place so the iPhone and the Mac say the same thing.
+enum WhisperWords {
+    /// The line to show during a meeting: the newest one meant to be seen live, unless you dismissed it.
+    static func current(_ list: MeetingWhispers?, dismissed: Int?) -> MeetingWhisper? {
+        guard let w = list?.whispers.last(where: { $0.live && !$0.text.isEmpty }), w.id != dismissed else { return nil }
+        return w
+    }
+
+    /// Nothing to show: no lines, and the feature is off.
+    static func hidden(_ list: MeetingWhispers?) -> Bool {
+        guard let list else { return true }
+        return list.whispers.isEmpty && list.status.mode == "off"
+    }
+
+    static func statusLine(_ s: WhisperStatus) -> String {
+        let progress = "\(min(s.counts.meetings, s.need.meetings)) of \(s.need.meetings) meetings, \(min(s.counts.lines, s.need.lines)) of \(s.need.lines) lines"
+        if s.live { return "Whispers are shown during meetings. Mark each one so the count stays honest." }
+        switch s.mode {
+        case "off": return "Whispers are off. These were kept while they were on."
+        case "on": return "Set to On, but not shown during meetings until enough have been kept: \(progress)."
+        default: return "Kept here and not shown during meetings. So far: \(progress)."
+        }
+    }
+
+    static func minute(_ atMs: Int) -> String { "\(max(0, atMs) / 60_000) min in" }
+
+    static let pruned = "Its words went with the transcript."
 }

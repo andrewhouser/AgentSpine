@@ -34,7 +34,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { BASE } from "../config.ts";
+import { BASE, MEETING_MOVES_PATH } from "../config.ts";
 import { recordDeliverable } from "../deliverables.ts";
 import { expand, insideWritable, real, realForWrite } from "../fs-scope.ts";
 import { listSources } from "../projects/store.ts";
@@ -226,6 +226,10 @@ export const isManifest = (target: string): boolean => {
  *                      trusted context (PLAN-open-work section 10, SC3). Same reason as
  *                      profile.md: a line a tool could write there would arrive as ours.
  *
+ *   - `meeting-moves.md` — the moves you make in a meeting, which the whisper offers back to you
+ *                      (PLAN-open-work section 18, W4). It goes into a prompt as ours, and a move a
+ *                      tool could add there is advice put in your ear mid-meeting.
+ *
  * `.env` needs no entry: it is hidden, and hidden paths are refused below.
  *
  * Source under `src/` is deliberately NOT here. Changing this project's code is work the
@@ -237,6 +241,7 @@ const controlFiles = (): string[] => [
   path.join(real(BASE), "profile.md"),
   path.join(real(BASE), "goals.md"),
   path.join(real(BASE), "modes.json"),
+  real(MEETING_MOVES_PATH),
   real(AREA_MAP_PATH),
 ];
 

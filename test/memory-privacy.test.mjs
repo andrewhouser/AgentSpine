@@ -168,6 +168,33 @@ console.log("\nROWS FROM BEFORE THIS CHANGE FAIL CLOSED");
   check("kept, an old recipe stays local-only", memory("BIRCH-RECIPE-1")?.cloudSafe, null);
 }
 
+console.log("\nWHAT REFLECTION LEARNS FROM AN UNATTENDED RUN WAITS FOR A PERSON");
+{
+  await run("cedar plan", { kind: "schedule" }, { facts: ["The cedar plan is called CEDAR-FACT-1."] });
+  check("reflection did run", has(localLog, "Extract at most"), 1);
+  check("a scheduled run's fact is not in memories", memory("CEDAR-FACT-1"), undefined);
+  const c = card("CEDAR-FACT-1");
+  check("it waits in the review, with its run", [c?.kind, c?.source, c?.runId > 0], ["memory", "reflection", true]);
+  await run("cedar plan");
+  check("no later prompt holds it", has(localLog, "CEDAR-FACT-1") + has(cloudLog, "CEDAR-FACT-1"), 0);
+  await l.answerLesson(c.id, "accept");
+  check("kept, it records a person, and an ordinary run's stays cloud-safe", memory("CEDAR-FACT-1"), { kind: "note", origin: "reviewed_memory", cloudSafe: 1 });
+  await run("cedar plan");
+  check("now a run can use it", has(localLog, "CEDAR-FACT-1") + has(cloudLog, "CEDAR-FACT-1") >= 1, true);
+
+  const pid = projects.createProject("Private schedule", "");
+  await run("rowan plan", { kind: "schedule", projectId: pid }, { facts: ["The rowan plan is called ROWAN-FACT-1."] });
+  await l.answerLesson(card("ROWAN-FACT-1").id, "accept");
+  check("keeping a private run's fact leaves it local-only", memory("ROWAN-FACT-1")?.cloudSafe, null);
+
+  await run("alder plan", { kind: "heartbeat" }, { facts: ["The alder plan is called ALDER-FACT-1."] });
+  check("the heartbeat's fact waits too", [memory("ALDER-FACT-1"), card("ALDER-FACT-1")?.source], [undefined, "reflection"]);
+  for (const kind of ["chat", "do"]) {
+    await run("aspen plan", { kind }, { facts: [`The aspen ${kind} plan is called ASPEN-${kind}.`] });
+    check(`a ${kind} run's fact is saved at once, as before`, [memory(`ASPEN-${kind}`)?.origin, card(`ASPEN-${kind}`)], ["reflection", undefined]);
+  }
+}
+
 console.log("\nNO OTHER ROUTE GETS AROUND IT");
 {
   await rag.remember("Recipe — when: hazel plan\n1. open HAZEL-1\n2. send it", "recipe", { cloudSafe: true, origin: "tool" });

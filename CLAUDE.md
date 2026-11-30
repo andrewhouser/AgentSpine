@@ -6,11 +6,11 @@ records live in `docs/`; finished plans are in `docs/archive/` (history, not a t
 
 | Area | Read first |
 |---|---|
-| Meetings (capture, transcript, extraction, sidecar, coach) | `docs/SPEC.md` §15 — benchmarks and settled decisions |
+| Meetings (capture, transcript, extraction, sidecar, coach, whisper) | `docs/SPEC.md` §15 — benchmarks and settled decisions. The whisper is off unless `MEETING_WHISPER_MODE` is `log` or `on`; its numbers are in `src/config.ts` |
 | Learners, recipes, lessons, proposals, self-rewrite | `docs/LEARNING.md` (+ `docs/ROLLOUT.md` for how they get switched on) |
 | Study tools | `docs/STUDY.md` |
 | Model host, tiers, vision server | `docs/MODELS.md` |
-| Voice / TTS, image generation, watchers | `docs/VOICE.md`, `docs/IMAGE_GENERATION.md`, `docs/WATCHERS.md` |
+| Voice / TTS, image generation, watchers | `docs/VOICE.md` (the Voice switch's rules are one table, `test/fixtures/voice-switch.json`: change it first, then web and Swift), `docs/IMAGE_GENERATION.md`, `docs/WATCHERS.md` |
 | Build loop (`run_command`, `git_write`, builder) | `docs/archive/PLAN-build-loop.md` (design record; all phases shipped) |
 | MCP client (remote MCP server tools) | `docs/MCP.md` |
 | Instagram publishing (queue, runner, insights, digest) | `docs/INSTAGRAM.md`: the design record and the setup steps. Dry run unless `policy.instagram.publish` is exactly `true` |
@@ -77,7 +77,7 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   content, the tools take a row id and no content, and the token is named only by
   `src/instagram/token.ts`. Don't add a third write (delete, comment, message) to
   `src/instagram/api.ts` without a new recorded decision.
-- **No tool may write** `policy.json`, `profile.md`, `goals.md`, `modes.json` or `agents/*.md`. That's on
+- **No tool may write** `policy.json`, `profile.md`, `goals.md`, `modes.json`, `meeting-moves.md` or `agents/*.md`. That's on
   purpose (LEARNING invariant 1; `modes.json` holds the trust dials, `src/modes.ts`, where `.env` is a
   feature's ceiling and a guard's floor).
 - **Scheduled runs are pre-approved, but they can't write standing work.** A tool that creates
@@ -91,7 +91,7 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   The ordinary loop now does the same (H1, 2026-11-27): only what holds for the whole thread goes
   in the system block; anything recalled per message goes in `turnContext`, after the history.
   Putting a per-turn block back in the system message costs ~30 s on every turn.
-- **Root runtime files** (`policy.json`, `goals.md`, `profile.md`, `inbox-rules.md`) are yours and
+- **Root runtime files** (`policy.json`, `goals.md`, `profile.md`, `inbox-rules.md`, `meeting-moves.md`) are yours and
   gitignored; their committed starting copies are the `*.example.*` files, and `npm run setup` copies
   them into place. Leave them at the root. Personal details (names, addresses, accounts, employers)
   go in those files, never in `src/`, tests or prompts in code: use invented names in tests.

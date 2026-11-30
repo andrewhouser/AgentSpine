@@ -208,14 +208,30 @@ const throughLastStop = (text: string, max: number): string => {
   return end > 0 ? head.slice(0, end + 1) : "";
 };
 
+/** Said after a reply that was cut at the cap. The screen always has all of it; this says so (V4 rule 8). */
+export const REST_ON_SCREEN = "The rest is on the screen.";
+
+/**
+ * A finished reply as it is spoken: cut at `maxChars`, and when that cut anything, ending with where the rest is.
+ * Before this a long answer simply stopped, and across a room that is indistinguishable from an answer that ended.
+ * The line is outside the cap, since it is about the cap. It is one sentence, so the reply is never much longer for it.
+ */
+export const spokenReply = (markdown: string, maxChars: number): string => {
+  const cut = speakable(markdown, maxChars);
+  return cut && cut.length < speakable(markdown).length ? `${cut} ${REST_ON_SCREEN}` : cut;
+};
+
 /**
  * What to say next of a reply that may still be being written, given what has already been said. The cap holds over
  * the whole reply. `cutAtSentence` cuts only after a plain stop followed by a space, so while the reply is being
  * written nothing past the last such stop is said. The finished reply then never
  * turns out to be shorter than what was said.
+ *
+ * Only the finished reply can end with `REST_ON_SCREEN`: until then it is not known that anything will be cut. It
+ * goes through the same `spoken` ledger as every other sentence, so asking again does not say it twice.
  */
 export const planNext = (markdown: string, spoken: string, done: boolean, maxChars: number): SpeechPlan => {
-  const ready = done ? speakable(markdown, maxChars) : throughLastStop(speakable(settledMarkdown(markdown)), maxChars);
+  const ready = done ? spokenReply(markdown, maxChars) : throughLastStop(speakable(settledMarkdown(markdown)), maxChars);
   if (ready.startsWith(spoken)) {
     const rest = ready.slice(spoken.length).trim();
     return { changed: false, chunks: chunkForSpeech(rest), spoken: rest ? ready : spoken };

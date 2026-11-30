@@ -321,6 +321,10 @@ struct MeetingDetailView: View {
     @State private var speakerName = ""
     @State private var extracting = false
     @State private var coach: CoachState?
+    /// Lines offered unasked (section 18). Loaded with everything else; a failure leaves the page as it was.
+    @State private var whispers: MeetingWhispers?
+    /// The live line you closed. A newer line has another id, so it shows.
+    @State private var dismissedWhisper: Int?
     @State private var asking = false
     /// What the server last said this meeting's tags are — set from a load or from the reply
     /// to an edit, never from what was typed. See `setTags`.
@@ -360,11 +364,22 @@ struct MeetingDetailView: View {
                     }
                 }
                 #endif
+                if recording, let w = WhisperWords.current(whispers, dismissed: dismissedWhisper) {
+                    Section { LiveWhisperLine(whisper: w) { dismissedWhisper = w.id } }
+                }
                 if recording { Section { LiveMomentsView(meetingID: meetingID) } }
                 if recording { coachSection }
                 if recording, let cards { contextSection(cards) }
                 if let extraction = detail.extraction { summarySection(extraction) }
                 workItemsSection(detail.workItems)
+                // After the meeting only: during it, a line in Watch is meant to be unseen.
+                if !recording, let whispers, !WhisperWords.hidden(whispers) {
+                    Section("Whispers") {
+                        WhisperCloseoutList(meetingID: meetingID, list: whispers) {
+                            if let fresh = try? await APIClient.shared.meetingWhispers(meetingID) { self.whispers = fresh }
+                        }
+                    }
+                }
                 transcriptSection(detail.segments)
             }
         }
@@ -848,6 +863,8 @@ struct MeetingDetailView: View {
             // Extra: without the marks the meeting still opens.
             marks = (try? await APIClient.shared.meetingMarks(meetingID)) ?? []
             if let meeting = detail?.meeting { tags = meeting.tagList }
+            // Extra, like the marks: an older server has no such route, and the meeting still opens.
+            if let fresh = try? await APIClient.shared.meetingWhispers(meetingID) { whispers = fresh }
             if detail?.meeting.isRecording == true {
                 cards = try? await APIClient.shared.meetingContext(meetingID)
                 coach = try? await APIClient.shared.coachState(meetingID)

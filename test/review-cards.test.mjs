@@ -32,7 +32,7 @@ const webLines = [...cases.flatMap((c) => keys.map((k) => words.reviewCardLine(k
 console.log("\nTHE WEB'S WORDS");
 check("five cards, in order", keys, ["sent", "quiet", "learned", "changes", "missed"]);
 check("lines with nothing waiting", keys.map((k) => words.reviewCardLine(k, cases[0])), ["All rated", "Nothing to quiet", "Nothing waiting", "No changes proposed", "Anything you wish you had been told?"]);
-check("plurals", keys.map((k) => words.reviewCardLine(k, cases[2])), ["All rated", "4 kinds you mostly skip", "2 lessons to keep or drop", "3 changes proposed", "Anything you wish you had been told?"]);
+check("plurals", keys.map((k) => words.reviewCardLine(k, cases[2])), ["All rated", "4 kinds you mostly skip", "2 notes to keep or drop", "3 changes proposed", "Anything you wish you had been told?"]);
 check("opens on the first card with something waiting", cases.map(words.firstOpenCard), ["sent", "sent", "quiet", "changes"]);
 
 const swiftc = (() => {

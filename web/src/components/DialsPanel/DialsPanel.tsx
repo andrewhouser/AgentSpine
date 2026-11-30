@@ -5,6 +5,7 @@ import type { Dial, DialLevel, WouldHave } from "../../lib/dials.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
 import { agreementLine, envLine, levelLabel, lockedHint, lockedLevels } from "../../lib/dials.ts";
+import { dialNote } from "../../lib/whispers.ts";
 import styles from "./DialsPanel.module.css";
 
 const NONE: Dial[] = [];
@@ -68,6 +69,7 @@ export const DialsPanel = () => {
                 <span className={styles.label}>{d.label}</span>
                 {d.guard && <span className={styles.guard}>guard</span>}
                 <div className={styles.hint}>{d.hint}</div>
+                {dialNote(d.feature) && <div className={styles.hint}>{dialNote(d.feature)}</div>}
                 <div className={lockedLevels(d).length > 0 ? styles.envLocked : styles.env}>{envLine(d)}</div>
               </div>
               <div aria-label={`${d.label} mode`} className={styles.dial} role="radiogroup">

@@ -1,0 +1,86 @@
+[
+  {
+    "name": "off, a message is sent: nothing is spoken",
+    "events": ["send"],
+    "effects": [[]],
+    "state": { "on": false, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "switching on opens the microphone at once",
+    "events": ["switch_on"],
+    "effects": [["open_mic"]],
+    "state": { "on": true, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "on, a message is sent, typed or spoken: its reply is spoken",
+    "events": ["switch_on", "send"],
+    "effects": [["open_mic"], []],
+    "state": { "on": true, "speakReply": true },
+    "speaks": true
+  },
+  {
+    "name": "switching off mid-reply stops the sound and closes the microphone, and nothing cancels the run",
+    "events": ["switch_on", "send", "switch_off"],
+    "effects": [["open_mic"], [], ["close_mic", "stop_sound"]],
+    "state": { "on": false, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "switching on mid-reply does not start reading it halfway",
+    "events": ["send", "switch_on"],
+    "effects": [[], ["open_mic"]],
+    "state": { "on": true, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "off then on again inside one reply: that reply stays silent",
+    "events": ["switch_on", "send", "switch_off", "switch_on"],
+    "effects": [["open_mic"], [], ["close_mic", "stop_sound"], ["open_mic"]],
+    "state": { "on": true, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "the reply after switching on mid-reply is spoken",
+    "events": ["send", "switch_on", "send"],
+    "effects": [[], ["open_mic"], []],
+    "state": { "on": true, "speakReply": true },
+    "speaks": true
+  },
+  {
+    "name": "speech fails: this reply goes quiet, the switch stays on",
+    "events": ["switch_on", "send", "speech_failed"],
+    "effects": [["open_mic"], [], ["say_speech_failed"]],
+    "state": { "on": true, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "speech failed once: the next reply is tried again",
+    "events": ["switch_on", "send", "speech_failed", "send"],
+    "effects": [["open_mic"], [], ["say_speech_failed"], []],
+    "state": { "on": true, "speakReply": true },
+    "speaks": true
+  },
+  {
+    "name": "a failure with nothing being spoken is not reported",
+    "events": ["switch_on", "speech_failed"],
+    "effects": [["open_mic"], []],
+    "state": { "on": true, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "switching on twice opens the microphone once",
+    "events": ["switch_on", "switch_on"],
+    "effects": [["open_mic"], []],
+    "state": { "on": true, "speakReply": false },
+    "speaks": false
+  },
+  {
+    "name": "switching off when off does nothing",
+    "events": ["switch_off"],
+    "effects": [[]],
+    "state": { "on": false, "speakReply": false },
+    "speaks": false
+  }
+]

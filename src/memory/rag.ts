@@ -57,9 +57,10 @@ for (const col of ["run_id INTEGER", "origin TEXT", "cloud_safe INTEGER"]) {
  *   profile      facts you approved in chat (profile_remember)  tool          the model chose to remember (memory_save)
  *   date         a date you approved for Heads-up               friction      a tool failure, recorded by the broker's error path
  *   review       something you wished you had been told, typed into the weekly review
+ *   reviewed_memory  a memory_save or reflection from an unattended run that you read and kept (learn/lessons.ts)
  *   reviewed_lesson  a self-critique you read and kept. The old unreviewed `lesson` route is gone on purpose
  */
-export const ORIGINS = ["conversation", "date", "friction", "interrupt", "profile", "reflection", "rejection", "review", "reviewed_lesson", "reviewed_recipe", "tool"] as const;
+export const ORIGINS = ["conversation", "date", "friction", "interrupt", "profile", "reflection", "rejection", "review", "reviewed_lesson", "reviewed_memory", "reviewed_recipe", "tool"] as const;
 export type Origin = (typeof ORIGINS)[number];
 
 /**
@@ -96,7 +97,7 @@ for (const col of ["uses INTEGER NOT NULL DEFAULT 0", "last_used TEXT", "confirm
 }
 
 /** Routes where a person chose the words or kept them: never a guess. */
-export const PERSON_ORIGINS: readonly string[] = ["date", "profile", "rejection", "review", "reviewed_lesson", "reviewed_recipe"];
+export const PERSON_ORIGINS: readonly string[] = ["date", "profile", "rejection", "review", "reviewed_lesson", "reviewed_memory", "reviewed_recipe"];
 
 const noteRecalled = (rows: { cloud_safe?: null | number; id?: number }[], seen?: RecallSeen): void => {
   if (seen && rows.some((r) => r.cloud_safe !== 1)) seen.private = true;
@@ -238,12 +239,28 @@ export const remember = async (text: string, kind = "note", source?: MemorySourc
   const trimmed = text.trim();
   if (!trimmed) return false;
 
-  // Both refusals below return before anything is written, so a duplicate never overwrites or
-  // adds to the original's provenance: the row that exists keeps the run and route that made it.
+  // A duplicate returns before anything is written, so it never overwrites or adds to the
+  // original's provenance: the row that exists keeps the run and route that made it.
+  const { known, vec } = await checkKnown(trimmed);
+  if (known) return false;
+
+  const { origin, runId } = sourceColumns(source);
+  rawDb
+    .prepare("INSERT INTO memories (ts, kind, text, embedding, origin, run_id, cloud_safe) VALUES (?,?,?,?,?,?,?)")
+    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null);
+  return true;
+};
+
+/**
+ * Both checks above, without the write, so the review queue (learn/lessons.ts) does not ask about a memory you already
+ * have. Returns the vector too, so a caller that goes on to store the text does not embed it twice.
+ */
+export const checkKnown = async (text: string): Promise<{ known: boolean; vec: Float32Array | null }> => {
+  const trimmed = text.trim();
   const exact = rawDb
     .prepare("SELECT id FROM memories WHERE lower(trim(text)) = ? LIMIT 1")
     .get(trimmed.toLowerCase());
-  if (exact) return false;
+  if (exact) return { known: true, vec: null };
 
   const embedder = await getEmbedder();
   // An unreachable embeddings endpoint must not lose the fact. It is stored without a vector
@@ -261,14 +278,9 @@ export const remember = async (text: string, kind = "note", source?: MemorySourc
   if (vec) {
     // Reuses the vector we already computed rather than embedding the same text twice.
     const [nearest] = await recallScored(trimmed, 1, vec);
-    if (nearest && nearest.score > MEMORY_DEDUPE_THRESHOLD) return false;
+    if (nearest && nearest.score > MEMORY_DEDUPE_THRESHOLD) return { known: true, vec };
   }
-
-  const { origin, runId } = sourceColumns(source);
-  rawDb
-    .prepare("INSERT INTO memories (ts, kind, text, embedding, origin, run_id, cloud_safe) VALUES (?,?,?,?,?,?,?)")
-    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null);
-  return true;
+  return { known: false, vec };
 };
 
 /** A memory as Settings shows it: what it says, and where it came from. */

@@ -181,6 +181,9 @@ struct MacLiveMeeting: View {
     @State private var detail: MeetingDetail?
     @State private var cards: ContextCards?
     @State private var coach: CoachState?
+    /// Lines offered unasked (section 18), polled with the coach.
+    @State private var whispers: MeetingWhispers?
+    @State private var dismissedWhisper: Int?
     @State private var error: String?
     @State private var asking = false
     @State private var stopping = false
@@ -360,6 +363,11 @@ struct MacLiveMeeting: View {
     private var coachColumn: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spine.Space.lg) {
+                // Above everything in the sidecar: it is the one thing here nobody asked for, so it has to be
+                // where the eye already is. Nothing is drawn when there is none.
+                if recording, let w = WhisperWords.current(whispers, dismissed: dismissedWhisper) {
+                    LiveWhisperLine(whisper: w) { dismissedWhisper = w.id }
+                }
                 HStack {
                     Text("Coach")
                         .font(SpineFont.display(Spine.TypeSize.title3, relativeTo: .title3))
@@ -475,6 +483,7 @@ struct MacLiveMeeting: View {
             if detail?.meeting.isRecording == true {
                 cards = try? await APIClient.shared.meetingContext(meetingID)
                 coach = try? await APIClient.shared.coachState(meetingID)
+                if let fresh = try? await APIClient.shared.meetingWhispers(meetingID) { whispers = fresh }
             }
             error = nil
         } catch {

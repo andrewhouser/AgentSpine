@@ -177,7 +177,7 @@ console.log("\nAgentSpine's own control files are not writable at all\n");
 // the extension allowlist and writableDirs both said yes and the write auto-executed.
 const BASE = path.dirname(import.meta.dirname);
 const ownPolicy = { fs: { readableDirs: [BASE], writableDirs: [BASE] } };
-for (const name of ["policy.json", "profile.md", "goals.md"]) {
+for (const name of ["policy.json", "profile.md", "goals.md", "meeting-moves.md"]) {
   check(`${name} is refused`, writeFile.checkPolicy(ownPolicy, { content: "x", path: path.join(BASE, name) }).allowed, false);
   check(`${name} is refused for edit too`, editFile.checkPolicy(ownPolicy, { find: "a", path: path.join(BASE, name), replace: "b" }).allowed, false);
 }

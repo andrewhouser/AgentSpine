@@ -23,10 +23,10 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { CHECKIN_MODE, HEADSUP_ENABLED, INBOX_SORT_MODE, MODES_PATH, OUTBOX_ENFORCE, OUTGOING_ENFORCE } from "./config.ts";
+import { CHECKIN_MODE, HEADSUP_ENABLED, INBOX_SORT_MODE, MEETING_WHISPER_MODE, MODES_PATH, OUTBOX_ENFORCE, OUTGOING_ENFORCE } from "./config.ts";
 
 export type Level = "off" | "on" | "watch";
-export type Feature = "checkin" | "headsup" | "inbox-sort" | "outbox" | "outgoing";
+export type Feature = "checkin" | "headsup" | "inbox-sort" | "outbox" | "outgoing" | "whisper";
 
 const RANK: Record<Level, number> = { off: 0, on: 2, watch: 1 };
 
@@ -52,6 +52,8 @@ export const SPECS: readonly Spec[] = [
   { env: () => fromMode(INBOX_SORT_MODE), envName: "INBOX_SORT_MODE", envValues: { off: "off", on: "on", watch: "log" }, feature: "inbox-sort", guard: false, hint: "Sorts mail into urgent, reply today and FYI", label: "Inbox sort", levels: ["off", "watch", "on"] },
   // Heads-up has no log-only mode of its own, so its dial is Off or On.
   { env: () => (HEADSUP_ENABLED ? "on" : "off"), envName: "HEADSUP_ENABLED", envValues: { off: "false", on: "true" }, feature: "headsup", guard: false, hint: "Birthdays, bills and trips", label: "Heads-up", levels: ["off", "on"] },
+  // On is not live on its own: whisper.ts also wants ten meetings and fifty lines recorded first (section 18, W5).
+  { env: () => fromMode(MEETING_WHISPER_MODE), envName: "MEETING_WHISPER_MODE", envValues: { off: "off", on: "on", watch: "log" }, feature: "whisper", guard: false, hint: "A line of context or a next move during a meeting", label: "Meeting whisper", levels: ["off", "watch", "on"] },
   // Guards have no Off: with enforcement off they still record, which is Watch.
   { env: () => (OUTBOX_ENFORCE ? "on" : "watch"), envName: "OUTBOX_ENFORCE", envValues: { on: "true", watch: "false" }, feature: "outbox", guard: true, hint: "Quiet hours, repeats and the daily cap on notifications", label: "Notification limits", levels: ["watch", "on"] },
   { env: () => (OUTGOING_ENFORCE ? "on" : "watch"), envName: "OUTGOING_ENFORCE", envValues: { on: "true", watch: "false" }, feature: "outgoing", guard: true, hint: "Stops card numbers and secrets in text a tool sends out", label: "Outgoing text check", levels: ["watch", "on"] },

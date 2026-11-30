@@ -297,10 +297,10 @@ struct WeeklyReviewView: View {
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("Lessons and recipes waiting for you (\(lessons.total))")
+            Text("Lessons, recipes and memories waiting for you (\(lessons.total))")
         } footer: {
-            Text("No run can see these until you keep one. Keep one only if it is true and you want similar "
-                 + "future runs to follow it. It was written by a model that may have read web pages or mail.")
+            Text("No run can see these until you keep one. Keep one only if it is true and you want "
+                 + "future runs to use it. It was written by a model that may have read web pages or mail.")
         }
     }
 

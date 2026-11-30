@@ -37,6 +37,7 @@ const RETRO_LABELS: Record<RetroCard["kind"], string> = {
 /** Where a card waiting for review came from. A server older than recipe review sends no kind, and every card is a lesson. */
 const cardOrigin = (card: LessonCard): string => {
   const saved = card.source === "before_review";
+  if (card.kind === "memory") return card.source === "reflection" ? "Learned after an unattended run" : "Memory from an unattended run";
   if (card.kind === "recipe") return saved ? "Recipe saved before review existed" : "Recipe from a finished run";
   return saved ? "Saved before lessons were reviewed" : "From a self-critique";
 };
@@ -163,12 +164,12 @@ export const WeeklyReviewPanel = () => {
         </>
       )}
 
-      {shown === "learned" && (review.lessons?.cards ?? []).length === 0 && <div className={styles.empty}>No lessons or recipes waiting.</div>}
+      {shown === "learned" && (review.lessons?.cards ?? []).length === 0 && <div className={styles.empty}>No lessons, recipes or memories waiting.</div>}
       {shown === "learned" && (review.lessons?.cards ?? []).length > 0 && (
         <>
           <p className={styles.note}>
-            Lessons and recipes waiting for you ({review.lessons?.total}). No run can see these until you keep one. Keep
-            one only if it is true and you want similar future runs to follow it. It was written by a model that may have
+            Lessons, recipes and memories waiting for you ({review.lessons?.total}). No run can see these until you keep one. Keep
+            one only if it is true and you want future runs to use it. It was written by a model that may have
             read web pages or mail.
           </p>
           {(review.lessons?.cards ?? []).map((card) => (

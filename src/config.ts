@@ -1018,6 +1018,38 @@ export const MEETING_COACH_MAX_SEGMENTS = Number(env.MEETING_COACH_MAX_SEGMENTS 
  */
 export const MEETING_COACH_BLOCK = Number(env.MEETING_COACH_BLOCK ?? "100");
 
+/**
+ * The whisper: a line the meeting sidecar offers without being asked (PLAN-open-work section 18).
+ *
+ * `off` does nothing. `log` is Watch: lines are written to the meeting's record and shown only afterwards, each to
+ * be marked useful or not. `on` shows them live, and only once enough of them have been recorded
+ * (`MEETING_WHISPER_LIVE_*` below). Off by default like every proactive feature here, and this is the ceiling the
+ * dial in `src/modes.ts` works under.
+ *
+ * Every number below is a guess. Meeting work items were mostly false positives when they were first counted
+ * (SPEC §15), and nothing says an unasked-for line from the same model will do better, which is why Watch exists.
+ */
+export const MEETING_WHISPER_MODE: "log" | "off" | "on" =
+  env.MEETING_WHISPER_MODE === "log" || env.MEETING_WHISPER_MODE === "on" ? env.MEETING_WHISPER_MODE : "off";
+/** How often the conversation is looked at. One embedding of the last minute each time (~22 ms, SPEC §15). */
+export const MEETING_WHISPER_INTERVAL_SECONDS = Number(env.MEETING_WHISPER_INTERVAL_SECONDS ?? "60");
+/**
+ * A past meeting or document has to score this to be offered as a connection. Well above the cards' 0.58: a card
+ * is a thing you may glance at, a line claims the two are related.
+ */
+export const MEETING_WHISPER_MIN_SCORE = Number(env.MEETING_WHISPER_MIN_SCORE ?? "0.68");
+/** The least time between two lines, and the most lines in one meeting. One at a time, and rarely. */
+export const MEETING_WHISPER_GAP_SECONDS = Number(env.MEETING_WHISPER_GAP_SECONDS ?? "240");
+export const MEETING_WHISPER_MAX = Number(env.MEETING_WHISPER_MAX ?? "6");
+/** "Circling": the last minute still reads like every minute of this many, at this cosine, with nothing decided. */
+export const MEETING_WHISPER_CIRCLING_MINUTES = Number(env.MEETING_WHISPER_CIRCLING_MINUTES ?? "8");
+export const MEETING_WHISPER_CIRCLING_SIMILARITY = Number(env.MEETING_WHISPER_CIRCLING_SIMILARITY ?? "0.7");
+/** "Running out": this many minutes before the next thing on the calendar. */
+export const MEETING_WHISPER_ENDING_MINUTES = Number(env.MEETING_WHISPER_ENDING_MINUTES ?? "5");
+/** Lines go live only after this many meetings and this many lines in Watch, whichever is later (decided 2026-11-29). */
+export const MEETING_WHISPER_LIVE_MEETINGS = Number(env.MEETING_WHISPER_LIVE_MEETINGS ?? "10");
+export const MEETING_WHISPER_LIVE_LINES = Number(env.MEETING_WHISPER_LIVE_LINES ?? "50");
+
 // --- Ledger retention ---
 /**
  * How long the ledger keeps history, in days. 0 on any of these means keep forever.
@@ -1069,6 +1101,9 @@ export const POLICY_PATH = env.POLICY_PATH ?? path.join(BASE, "policy.json");
 // The trust dials' store (src/modes.ts). Overridable for the same reason as POLICY_PATH.
 export const MODES_PATH = env.MODES_PATH ?? path.join(BASE, "modes.json");
 export const GOALS_PATH = path.join(BASE, "goals.md");
+// The moves you make in a meeting, in your words (section 18, W4). Yours, gitignored, and no tool may write it.
+export const MEETING_MOVES_PATH = env.MEETING_MOVES_PATH ?? path.join(BASE, "meeting-moves.md");
+export const MEETING_MOVES_EXAMPLE_PATH = path.join(BASE, "meeting-moves.example.md");
 export const AGENTS_DIR = env.AGENTS_DIR ?? path.join(BASE, "agents");
 export const PROFILE_PATH = env.PROFILE_PATH ?? path.join(BASE, "profile.md");
 // Where uploaded images are kept. Files rather than BLOBs: the ledger is pruned on a

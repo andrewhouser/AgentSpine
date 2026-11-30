@@ -26,6 +26,14 @@ struct MacComposer: View {
     var queued: String?
     var editQueued: (() -> Void)?
     var cancelQueued: () -> Void = {}
+    /// The Voice switch (PLAN-open-work section 17, V4). Nil where there is no thread to talk in
+    /// yet, which hides the button.
+    var voiceOn: Bool?
+    /// What voice is doing ("Listening", "Speaking"), shown only while the switch is on.
+    var voiceLabel: String?
+    /// Why voice is not doing what the switch says. Never the reply's text: that is in the thread.
+    var voiceProblem: String?
+    var toggleVoice: () -> Void = {}
     let send: () -> Void
 
     @State private var choosing = false
@@ -50,6 +58,16 @@ struct MacComposer: View {
                 Text(error)
                     .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                     .foregroundStyle(Spine.Palette.danger)
+            }
+            if let voiceProblem {
+                Text(voiceProblem)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.warn)
+            } else if let voiceLabel {
+                Label(voiceLabel, systemImage: "waveform")
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .accessibilityLabel("Voice: \(voiceLabel)")
             }
             if let queued {
                 HStack(spacing: Spine.Space.sm) {
@@ -116,6 +134,19 @@ struct MacComposer: View {
                     .padding(.vertical, Spine.Space.sm + 2)
                     .background(Spine.Palette.bgElevated, in: RoundedRectangle(cornerRadius: Spine.Radius.lg))
                     .overlay(RoundedRectangle(cornerRadius: Spine.Radius.lg).strokeBorder(Spine.Palette.borderStrong, lineWidth: 0.5))
+
+                if let voiceOn {
+                    Button(action: toggleVoice) {
+                        Image(systemName: voiceOn ? "waveform.circle.fill" : "waveform.circle").font(.system(size: 26))
+                    }
+                    .frame(height: firstLine)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(voiceOn ? Spine.Palette.accent : Spine.Palette.textDim)
+                    .disabled(isDisabled)
+                    .help(voiceOn ? "Voice is on: it listens and reads replies aloud. Click to turn it off." : "Voice: talk to it and hear the replies")
+                    .accessibilityLabel("Voice")
+                    .accessibilityValue(voiceOn ? "On" : "Off")
+                }
 
                 if let stop {
                     Button(action: stop) {

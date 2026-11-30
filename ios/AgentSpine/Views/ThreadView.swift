@@ -40,7 +40,8 @@ struct ThreadView: View {
     @State private var queued: QueuedMessage?
     @State private var uploading = 0
     @State private var dictation = Dictation()
-    @State private var handsFree = HandsFree()
+    /// The Voice switch for this thread: the microphone and the reader behind one button.
+    @State private var voice = VoiceChat(listener: HandsFree())
     /// Lets "Edit and resend" put the cursor in the box after it fills it.
     @FocusState private var composerFocused: Bool
     @Environment(ReadAloud.self) private var reader
@@ -127,7 +128,6 @@ struct ThreadView: View {
                     .accessibilityHint("Shows models, tokens, tool calls and child runs")
             }
             ToolbarItem(placement: .topBarTrailing) { tierMenu }
-            ToolbarItem(placement: .topBarTrailing) { handsFreeButton }
         }
         .safeAreaInset(edge: .bottom) { composer }
         .sheet(isPresented: $showInspector) {
@@ -155,13 +155,16 @@ struct ThreadView: View {
                     await load()
                     isSettling = false
                     liveTask = nil
+                    // Settled before the queued message goes: sending it settles the *next* reply.
+                    var toRead: String?
+                    if case .finished = phase, voice.speaksReply { toRead = thread?.turns.last?.summary }
                     if let next = queued {
                         queued = nil
                         await deliver(next.text, attachments: next.attachments)
                     }
                     await state.refreshConversations()
                     Task { await state.refreshUntilTitled(conversationID) }
-                    if handsFree.phase == .busy { await speakReplyThenResume() }
+                    await voice.replyFinished(reading: toRead) { stream.isLive || isSettling }
                 }
             default:
                 break
@@ -179,6 +182,9 @@ struct ThreadView: View {
         // being read.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await load() } }
+            // Foreground only (decided 2026-11-29): iOS suspends the recorder in the background,
+            // so a switch left showing "on" there would be a lie.
+            if phase == .background { voice.switchOff() }
         }
         .onChange(of: listedAttention) { _, _ in
             guard !stream.isLive else { return }
@@ -186,13 +192,13 @@ struct ThreadView: View {
         }
         .onDisappear {
             stream.stop()
-            handsFree.stop()
+            voice.switchOff()
             reader.stop()
         }
         .onAppear {
-            handsFree.onCommand = { text in
-                draft = text
-                Task { await send(spoken: true) }
+            voice.reader = reader
+            voice.listener.onCommand = { text in
+                Task { await sendSpoken(text) }
             }
         }
     }
@@ -240,30 +246,51 @@ struct ThreadView: View {
         return turns.filter { $0.id != live }
     }
 
-    private var handsFreeButton: some View {
+    /// The Voice switch (PLAN-open-work section 17, V4). On: the microphone is open and replies
+    /// are read aloud, whether the message was spoken or typed. Off: neither, and the run goes on.
+    private var voiceButton: some View {
         Button {
-            if handsFree.isActive {
-                handsFree.stop()
-            } else {
-                Task {
-                    await handsFree.start()
-                    if let note = handsFree.note { composerError = note }
-                }
-            }
+            voice.toggle { stream.isLive || isSettling }
         } label: {
-            Image(systemName: handsFree.isActive ? "waveform.circle.fill" : "waveform.circle")
-                .foregroundStyle(handsFree.phase == .hearing || handsFree.phase == .awake ? Spine.Palette.danger : Spine.Palette.accent)
+            Image(systemName: voice.isOn ? "waveform.circle.fill" : "waveform.circle")
+                .font(.system(size: 22))
+                .foregroundStyle(voice.isOn ? Spine.Palette.accent : Spine.Palette.textDim)
+                .frame(width: 34, height: 34)
         }
-        .accessibilityLabel(handsFree.isActive ? "Stop hands-free" : "Start hands-free")
+        .accessibilityLabel("Voice")
+        .accessibilityValue(voice.isOn ? "On" : "Off")
+        .accessibilityHint("Talk to it and hear the replies. Everything still appears on screen.")
     }
 
-    /// After a spoken command: read the answer out, then go back to listening.
-    private func speakReplyThenResume() async {
-        defer { handsFree.resume() }
-        guard let summary = thread?.turns.last?.summary, !summary.isEmpty else { return }
-        reader.toggle(summary)
-        // `speaking` flips on synchronously in toggle; wait for it to end.
-        while reader.speaking && handsFree.isActive { try? await Task.sleep(for: .milliseconds(250)) }
+    /// What voice is doing, and why it is not doing what the switch says when it is not.
+    @ViewBuilder
+    private var voiceLine: some View {
+        if let problem = voice.problem {
+            Text(problem)
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.warn)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+        } else if let label = voice.label(thinking: stream.isLive || isSettling) {
+            Label(label, systemImage: "waveform")
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.textDim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .accessibilityLabel("Voice: \(label)")
+        }
+    }
+
+    /// Something said to it. It goes as its own message and leaves the box alone: before V4 it was
+    /// written over whatever was being typed.
+    private func sendSpoken(_ text: String) async {
+        if stream.isLive || isSettling {
+            queued = (queued ?? QueuedMessage(text: "", attachments: [])).adding(text: text, attachments: [])
+            return
+        }
+        // Not sent: nothing is coming back to reopen the microphone, so reopen it here.
+        if !(await deliver(text, attachments: [])) { voice.listener.resume() }
     }
 
     /// An image with no words is a real message — "what is this?" is very often the
@@ -438,6 +465,7 @@ struct ThreadView: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
+            voiceLine
             if let composerError {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -538,7 +566,9 @@ struct ThreadView: View {
                     recordingStrip
                 }
 
-                dictationButton
+                // Dictation and the Voice switch both want the microphone; the switch has it.
+                if !voice.isOn { dictationButton }
+                if dictation.phase == .idle { voiceButton }
                 sendOrStopButton
             }
             .padding(.horizontal, 6)
@@ -692,15 +722,12 @@ struct ThreadView: View {
         }
     }
 
-    private func send(spoken: Bool = false) async {
+    private func send() async {
         let task = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend else {
-            if spoken { handsFree.resume() }
-            return
-        }
+        guard canSend else { return }
         // Typed mid-turn: wait for the turn instead of starting a second one, which used to
         // swap the live view to the new run and drop the answer still streaming.
-        if !spoken, stream.isLive || isSettling {
+        if stream.isLive || isSettling {
             queued = (queued ?? QueuedMessage(text: "", attachments: [])).adding(text: task, attachments: staged)
             draft = ""
             staged = []
@@ -709,8 +736,6 @@ struct ThreadView: View {
         if await deliver(task, attachments: staged) {
             draft = ""
             staged = []
-        } else if spoken {
-            handsFree.resume()
         }
     }
 
@@ -740,6 +765,9 @@ struct ThreadView: View {
             liveTask = task.isEmpty ? "What is this?" : task
             stream.start(runID: started.runID)
             composerError = nil
+            // Typed or spoken: with the switch on, this reply is read aloud and the microphone
+            // is closed until it has been.
+            voice.sent()
             return true
         } catch {
             composerError = error.localizedDescription

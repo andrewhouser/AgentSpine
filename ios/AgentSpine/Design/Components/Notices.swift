@@ -919,6 +919,100 @@ struct TranscriptMarks {
     }
 }
 
+/// The whisper shown while a meeting records (section 18, W6), shared by the iPhone and the Mac: one sentence,
+/// why code raised it, and what it points at. It is only ever drawn, never spoken and never a banner: you are
+/// in a call, and the decision was that a line is not yet worth an interruption.
+struct LiveWhisperLine: View {
+    let whisper: MeetingWhisper
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Spine.Space.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(whisper.text)
+                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                    .foregroundStyle(Spine.Palette.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(whisper.reason)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textFaint)
+            }
+            Spacer(minLength: 0)
+            Button(action: onDismiss) { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Spine.Palette.textFaint)
+                .accessibilityLabel("Dismiss this suggestion")
+        }
+        .padding(Spine.Space.sm)
+        .background(Spine.Palette.accentSoft, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The whispers of a finished meeting (section 18, W5): every line that was written, with Useful and Not.
+/// In Watch this is the only place they are seen, and the marks are the only feedback there is, so the
+/// header says where the count stands. Pressing a mark again takes it back.
+struct WhisperCloseoutList: View {
+    let meetingID: Int
+    let list: MeetingWhispers
+    /// Reload after a mark, so what is drawn is what the server has.
+    let onChange: () async -> Void
+
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.sm) {
+            Text(WhisperWords.statusLine(list.status))
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.textFaint)
+                .fixedSize(horizontal: false, vertical: true)
+            if let error {
+                Text(error).font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption)).foregroundStyle(Spine.Palette.danger)
+            }
+            ForEach(list.whispers) { w in
+                VStack(alignment: .leading, spacing: Spine.Space.xs) {
+                    Text(w.text.isEmpty ? WhisperWords.pruned : w.text)
+                        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                        .foregroundStyle(w.text.isEmpty ? Spine.Palette.textFaint : Spine.Palette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("\(WhisperWords.minute(w.atMs)) · \(w.reason)\(w.live ? "" : " · not shown")")
+                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                        .foregroundStyle(Spine.Palette.textFaint)
+                    HStack(spacing: Spine.Space.sm) {
+                        markButton("Useful", value: "useful", for: w)
+                        markButton("Not", value: "not", for: w)
+                    }
+                }
+                .padding(.vertical, Spine.Space.xs)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func markButton(_ title: String, value: String, for w: MeetingWhisper) -> some View {
+        let chosen = w.mark == value
+        // Two styles cannot share one expression, hence the branch.
+        if chosen {
+            Button(title) { Task { await set(w, nil) } }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("\(title), chosen. Press to take it back")
+        } else {
+            Button(title) { Task { await set(w, value) } }
+                .buttonStyle(.bordered)
+        }
+    }
+
+    private func set(_ w: MeetingWhisper, _ mark: String?) async {
+        do {
+            try await APIClient.shared.markWhisper(meetingID, whisper: w.id, mark: mark)
+            error = nil
+            await onChange()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 /// While a meeting records (section 15, R4), shared by the iPhone and the Mac: "Mark this moment",
 /// which stores the server's own clock reading and nothing else, and what you still owe the people
 /// named in the room, from reviewed claims. Code, not the coach; when nothing is open it says nothing.

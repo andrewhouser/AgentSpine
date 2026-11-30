@@ -21,10 +21,13 @@ the order. Section 15 (the spine, a redesign around one line through the day and
 decided as the direction and proposed in its order; each task is marked for the model it needs. Section 16
 (autonomy, and where the security posture costs it) is proposed and not placed; two of its items reopen settled
 rules and wait on a recorded decision. Section 17 (Hands-free voice: talk over it, and hear the answer sooner) is
-proposed and not placed; its first item is a measurement that decides whether the second is built.
+proposed and not placed; its first item is a measurement that decides whether the second is built, and V4 to V6
+(voice as a switch on the thread, on all three clients) were added to it the same day. Section 18 (the whisper:
+the meeting sidecar offers a connection or a next move unasked) is proposed and not placed; it is new proactive
+behaviour; it was built on 2026-11-29 at your word and is off until switched to Watch.
 
 Section numbers are stable on purpose, because code comments and other docs point at them: 0, 8, 9, 10, 11, 12,
-13, 14, 15, 16 and 17 are new, and 1 to 7 and 4a are as before.
+13, 14, 15, 16, 17 and 18 are new, and 1 to 7 and 4a are as before.
 
 How to read the labels: **You** means it needs the Mini, a device, a real account or your decision. **Code**
 means it can be done in the repo and tested there. **Both** means code first, then a check by you.
@@ -533,7 +536,8 @@ schedule); nothing left in code. Open:
   default). A regex over button text is a heuristic and will miss a bank that labels the button "Continue", so the
   list is the real answer to that.
 - `memory_save` is the one reversible tool worth a later look: a steered run could plant a memory that later runs
-  recall. The provenance work in `test/memory-provenance.test.mjs` is the guard today; it was not re-audited.
+  recall. From an unattended run it is held for review since 2026-11-29 (`docs/LEARNING.md`). Still open: a chat that
+  has read a hostile page saves straight away, and the provenance work was not re-audited.
 
 ### D3. A check on text leaving the machine (Code, log-only first)
 
@@ -556,6 +560,11 @@ to reopen it for local stdio servers only. What Duet adds to that decision:
   `privateOutput`, and Milliman and other workplace material never goes through one.
 
 Proposed: nothing beyond CP1. If you name a service you want, add it as one item, one server at a time.
+
+- **GitHub (named 2026-11-29).** It takes a bearer token, so it needs no OAuth and no new code. A read-only entry
+  is in `policy.example.json`, off, with the steps in `docs/MCP.md`. Not done: running it on the Mini, which
+  settles whether a fine-grained token works, whether the nine tool names match, and whether GitHub sends
+  `readOnlyHint` (without it, every read queues for approval).
 
 ### Sequence and decisions
 
@@ -746,8 +755,11 @@ Open decisions for you, each with the default the build will take:
 Carried over from `HANDOFF.md` when it was deleted on 2026-11-27 (it was the working note for the 2026-11-26
 build; its steps are done and its other decisions are recorded where they belong: the clock under H1, forgetting
 a date under section 3 H8, the bundle ids in section 11, the builder's clone under SC7):
-- `memory_save` from an unattended run is recalled by later runs without anyone reviewing it. Proposed: hold it
-  for the weekly review. Not built.
+- Held memories from unattended runs (built 2026-11-29; the record is in the archive). You: see a real card in the
+  weekly review on web, iPhone and Mac. This covers `memory_save` and the facts reflection finds. Decide: what
+  unattended runs saved before this is still recalled. Move it to the review too? You: after two weeks, see whether
+  reflection fills the queue of 50, because a full queue drops new memories. The Sunday push counts messages
+  and not held cards, so in a quiet week nothing tells you they are waiting.
 - U9: an accepted booking has no cancel button, and a booking moved midday can still fire its old reminder until
   the next morning read. Say whether either is worth building.
 - U7: replies are drafted from the 300-character preview, never the body. Say if that is too thin once it has
@@ -913,8 +925,8 @@ Asked 2026-11-29, after a video about Haru 4B, an open full-duplex speech model:
 model with no tool calls and no text boundary for `tagUntrusted` or the sensitivity pin, and it is a dense ~5B
 model the model host cannot run. What it showed is the two weak spots `docs/VOICE.md` already records: you cannot
 talk over the assistant, and the answer starts late. Both can be fixed in the pipeline that exists. Labels are
-local to this section: V1 to V3. Hands-free is web only today, so this is web work; if Hands-free reaches the
-Mac or iPhone, V1 and V2 go with it.
+local to this section: V1 to V6. V1 to V3 are web work; V4 takes the same rules to the iPhone and the Mac, and
+V1 and V2 go with it.
 
 **What is already there, so not work.** The microphone already asks for `echoCancellation`
 (`web/src/hooks/useVoiceSession.ts`). A reply is already cut into sentence-sized chunks (`chunkForSpeech`,
@@ -988,17 +1000,140 @@ replaced by a refusal is heard as one. The playback still has no automated test 
 Yours now: measure the time to the first sound on the Mini with the real model. The "before" number was
 not taken first, as the text above asks, so it needs `39b2851`, which does not print the number: time it by hand.
 
+### V4. Voice is a switch on the thread (built 2026-11-29 on web, iPhone and Mac; never used in a real room)
+
+The rules and the design are in `docs/VOICE.md`, "The Voice switch", and the design paragraph is in
+`docs/archive/PLAN-open-work-done.md`. Suites: `test/voice-switch.test.mjs` (the table every client follows) and
+`test/speech.test.mjs` (the spoken tail). What was checked: the tests, lint, the web build, both Xcode builds, and
+the switch rendering off in a browser. What was not: the switch on, in any state, on any client, because none of
+this has had a microphone or the voice service.
+
+Left, yours, once V6 is done, on each of web, iPhone and Mac:
+- Switch on: it listens at once, with no wake word. What you say appears as your message.
+- Type with it on: the reply is spoken.
+- Switch off mid-reply: the sound stops, the text keeps coming.
+- Switch on mid-reply: silent until the next reply.
+- Stay quiet past the timeout: it drops to the wake word, and the wake word brings it back.
+- A long reply ends with "The rest is on the screen."
+- Web only: V1's echo test and V3's early speech still work after the change.
+
+Left, code:
+- The iPhone and the Mac speak when the reply is finished, not while it is written. V3 is web only.
+- The Swift reducer is checked against the table by reading. There is no Swift test target to run it.
+- `useVoiceSession.ts` itself has no test; only the reducer and the planner do.
+- Pressing "Read aloud" while Voice is on is heard by the microphone on the iPhone and the Mac.
+- The microphone level thresholds on the Mac are the phone's numbers, unmeasured.
+
+### V5. The Mac listens (built 2026-11-29 as a copy; two things wait on your OK)
+
+`ios/AgentSpine Mac/MacHandsFree.swift` is a copy of the phone's listening loop, because sharing the phone's file
+needs a line in `project.pbxproj`. It refuses to start while a meeting is being recorded on that Mac. Yours to OK:
+- Share one file: add `Core/HandsFree.swift,` to the Mac target's `membershipExceptions` (after
+  `Core/AppState.swift,`), wrap its four iOS-only lines in `#if os(iOS)`, and delete the copy.
+- The Mac's microphone permission text says only that it records meetings. Changing it is a `pbxproj` edit too.
+
+### V6. What has to be true on the Mini first (You)
+
+Spoken replies need the Kokoro service (`com.local.tts`, port 8083), which has never been installed on the Mini;
+until it is, the switch can only listen. V3's first-sound timing and V1's echo counts are still unmeasured. None of
+V4 can be called working until it has been used in a real room on each client.
+
 ### Sequence and decisions
 
-Order: V3's timing and V1's counts (yours), then V2, which waits on V1's counts.
+Order: V6 (yours), then the V4 checks on each client, V3's timing and V1's counts, then V2, which waits on V1's
+counts. V4 keeps the microphone deaf while a reply plays until V2 exists.
 
 Yours to decide:
+- V4 rule 5: with voice on, is the reply to a **typed** message spoken? **Decided 2026-11-29: yes.** The switch is
+  the only thing that decides whether you hear it. The cost is that it talks when you typed because you could not
+  speak; the answer to that is the switch.
+- V4: one switch, or two (microphone and speaker apart)? **Decided 2026-11-29: one.** Two is the honest model of
+  the hardware and twice the states to get wrong on three clients. "Read aloud" on a single reply already covers
+  hearing without talking.
+- V4 on the iPhone: stay foreground only, or take the background audio mode so it survives the lock screen?
+  **Decided 2026-11-29: foreground only for now.** `HandsFree.swift` records why the background mode is a larger
+  commitment.
 - V2: whether an interruption cancels the run. **Decided 2026-11-29: yes.** The run is cancelled, the partial answer
   stays on screen, marked, and the thread records only what was spoken. V2 is not started: asked the same day whether
   to build it without V1's counts, you chose to wait for them.
 - V2: speakers, or headphones only, once V1 has the count.
 - Haru or another full-duplex model: parked. Unpark if one ships with tool calling or a way to be told what to
   say, and there is a machine with 16 GB free for it.
+
+---
+
+## 18. The whisper: the meeting sidecar speaks first (added 2026-11-29)
+
+Asked 2026-11-29: while a meeting is being heard, you want the agent to offer context and a next move without
+being asked. Two kinds, in your words: "this is probably related to the Okta discussion you had earlier in the
+week", and "you should probably ask if the team needs to take this conversation into a workshop". Labels are local
+to this section: W1 to W6. This is new proactive behaviour, which the priority order holds back until section 8
+has a foundation; you chose to build it now (2026-11-29).
+
+**What is already there.** Context cards (`src/meetings/context.ts`): every 15 s the last 60 s of transcript is
+embedded once and matched against past meetings, project documents and memories, with a floor of 0.58. They are
+retrieval only, each refresh replaces the last, and nothing says why a card is there. The coach
+(`src/meetings/coach.ts`): one hotkey, a model answer in 2 to 4 bullets, prompt in the order SPEC §15 measured.
+"From your history" (`src/meetings/moments.ts`): open promises to the people in the room, by code.
+
+**What is missing.** A card is a document; the first example is a sentence that names the connection. And nothing
+watches the shape of the conversation, which is what the second example needs.
+
+**What the measurements say this must respect.** A model call over the transcript costs seconds of prefill
+(SPEC §15: about 3.6 s at 2,631 tokens with context last), and there is one `standard` model, which the coach
+hotkey also needs. Extracted work items were mostly false positives, so an unasked-for line from the same model
+should be assumed wrong more often than right until counted. Recall across past meetings has never been measured
+(section 4a), and with few meetings filed there is little to connect to. So: code decides *when*, the model only
+writes the line, silence is the normal result, and it runs unseen before it runs live.
+
+### W1. Something to connect to (You, then Code)
+
+The Okta line needs the Okta meeting to be in the store, filed to a project, and found. That is section 8's K2
+(retrieval across past meetings, with citations) and K1 (the question set that measures it). W2 is only as good as
+this, so K1's count comes first, on real meetings.
+
+### W2 to W6. Built 2026-11-29, off by default, never run on a real meeting
+
+What was built and why is in `docs/SPEC.md` §15, "The whisper"; the design paragraphs are in
+`docs/archive/PLAN-open-work-done.md`. In short: once a minute code looks for a strong connection, for circling, or
+for the next calendar event being five minutes away, and only then asks the fast model for one sentence or
+"nothing". Lines are kept on the meeting and shown in its closeout under **Whispers**, to be marked useful or not.
+Suites: `test/meeting-signals.test.mjs`, `test/meeting-whisper.test.mjs`, `test/whisper-screen.test.mjs`.
+What was checked: those suites, lint, the web build, both Xcode builds, and on web the closeout in a browser on a
+seeded scratch database (the rows, the Watch header, marks sticking, the dial). What was not: any of it against a
+real meeting, a real model or a real embedder; the live line in the sidecar on any client; the "On but the count is
+short" and "live" headers outside a test; and the iPhone and Mac screens, which have not been seen running at all.
+
+Left, yours:
+- **Switch on Watch.** `MEETING_WHISPER_MODE=log` in the Mini's `.env`, restart, and leave the "Meeting whisper"
+  dial on Watch. It is off by default, like every proactive feature here; the plan first said Watch.
+- **W4: write your moves.** `npm run setup` copies `meeting-moves.example.md` to `meeting-moves.md`. Until you edit
+  it the example's moves are used. A move comes only from this list.
+- **W5: mark the lines.** After each meeting, Useful or Not on each line under Whispers. Ten meetings and fifty
+  lines are needed before On shows anything live; the closeout's header says how far along it is.
+- **Then look at the numbers.** The 0.68 floor, 0.7 and eight minutes for circling, five minutes for running out,
+  four minutes between lines and six a meeting are all guesses (`src/config.ts`, `MEETING_WHISPER_*`).
+
+Left, code:
+- **Running out is the next calendar event's start**, not this meeting's scheduled end: the calendar cache keeps
+  starts only. Storing an end means a change to both readers that fill the cache.
+- **The other three signals** (one voice, left hanging, decided with no owner) wait, as decided. One voice needs
+  speaker labels during the meeting, which only the final pass has.
+- **The iPhone and Mac do not link a connection to its source**, and a dismissed live line comes back if the
+  meeting screen is reopened before a newer one arrives.
+- **The dial's note saying where Watch lines are read is web only.** The iPhone and Mac dial screens mirror
+  `web/src/lib/dials.ts` (`DialWords`), and the note lives in `web/src/lib/whispers.ts`.
+- **W2 is only as good as retrieval**, which W1 has still not measured.
+
+### Sequence and decisions
+
+Order: Watch on (yours), your moves, marks over ten real meetings, then the numbers, then On. W1 alongside.
+
+Decided 2026-11-29:
+- This jumps the priority order: you asked for all of it to be built now.
+- Sidecar only, no Mac banner, until the count says the lines are worth an interruption.
+- Circling and running out first; the other three signals wait.
+- Ten meetings or fifty lines in Watch, whichever is later, before On shows a line live. Code checks it.
 
 ---
 

@@ -8,7 +8,7 @@ export type ReviewCardKey = "changes" | "learned" | "missed" | "quiet" | "sent";
 export interface ReviewCounts {
   /** Proposed changes: retro cards plus finished after-checks. */
   changes: number;
-  /** Lessons and recipes waiting to be kept or dropped. */
+  /** Lessons, recipes and unattended memories waiting to be kept or dropped. */
   learned: number;
   /** Kinds you mostly skip. */
   quiet: number;
@@ -34,7 +34,7 @@ export const reviewCardLine = (key: ReviewCardKey, c: ReviewCounts): string => {
     case "quiet":
       return c.quiet === 0 ? "Nothing to quiet" : `${n(c.quiet, "kind", "kinds")} you mostly skip`;
     case "learned":
-      return c.learned === 0 ? "Nothing waiting" : `${n(c.learned, "lesson", "lessons")} to keep or drop`;
+      return c.learned === 0 ? "Nothing waiting" : `${n(c.learned, "note", "notes")} to keep or drop`;
     case "changes":
       return c.changes === 0 ? "No changes proposed" : `${n(c.changes, "change", "changes")} proposed`;
     default:

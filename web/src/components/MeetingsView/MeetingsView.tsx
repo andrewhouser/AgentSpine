@@ -42,6 +42,7 @@ import type {
   MeetingWorkItem,
   Project,
 } from "../../lib/types.ts";
+import type { Whisper } from "../../lib/whispers.ts";
 
 import { useMeetingStream } from "../../hooks/useMeetingStream.ts";
 import { useResource } from "../../hooks/useResource.ts";
@@ -52,6 +53,7 @@ import { ImportRecording } from "../ImportRecording/ImportRecording.tsx";
 import { ChatThread, MeetingChat } from "../MeetingChat/MeetingChat.tsx";
 import { MeetingCloseout, MeetingRunbook } from "../MeetingCloseout/MeetingCloseout.tsx";
 import { MeetingQuestions } from "../MeetingQuestions/MeetingQuestions.tsx";
+import { WhisperCloseout, WhisperLine } from "../MeetingWhispers/MeetingWhispers.tsx";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
 import { PromptDialog } from "../PromptDialog/PromptDialog.tsx";
 import { MomentLink } from "../Sources/Sources.tsx";
@@ -295,13 +297,19 @@ interface SidecarProps {
   onAsk: (question: string) => Promise<void>;
   onCoach: () => void;
   projectId: null | number;
+  /** The newest line offered unasked, if any (section 18, W6). */
+  whisper: null | Whisper;
 }
 
-const Sidecar = ({ answer, cards, chat, chatBusy, coaching, onAsk, onCoach, projectId }: SidecarProps) => {
+const Sidecar = ({ answer, cards, chat, chatBusy, coaching, onAsk, onCoach, projectId, whisper }: SidecarProps) => {
   const total = cards ? cards.documents.length + cards.meetings.length + cards.memories.length : 0;
+  // By id, so the next line shows even though this one was waved away, and a reconnect that
+  // replays the same line does not bring it back.
+  const [dismissed, setDismissed] = useState<null | number>(null);
 
   return (
     <aside className={styles.sidecar}>
+      <WhisperLine onDismiss={() => setDismissed(whisper?.id ?? null)} whisper={whisper && whisper.id !== dismissed ? whisper : null} />
       <div className={styles.sidecarTop}>
         <h3 className={styles.sidecarHead}>Context</h3>
         <button className={styles.coachButton} disabled={coaching} onClick={onCoach} type="button">
@@ -928,6 +936,7 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
                 onAsk={askNow}
                 onCoach={coachNow}
                 projectId={projectId}
+                whisper={live.whisper}
               />
             )}
           </div>
@@ -1104,6 +1113,7 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
                 }}
                 projects={projects}
               />
+              <WhisperCloseout key={`whispers-${m.id}`} meetingId={m.id} />
               <MeetingRunbook key={`runbook-${m.id}`} meeting={m} />
               <MeetingQuestions
                 meetingId={m.id}

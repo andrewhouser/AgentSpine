@@ -1,11 +1,14 @@
 /**
- * Hands-free conversation: say the wake word, talk, hear the answer, keep talking until
- * you stop.
+ * Voice on a thread: turn it on, talk, hear the answer, keep talking until you stop. Typing
+ * still works throughout, and everything said and answered is on screen as well.
  *
  *     off ──enable──▶ idle ──wake word──▶ listening ──you speak──▶ thinking ──reply──▶ speaking
  *                      ▲                     ▲  │                                        │
  *                      │                     │  └─ you said nothing for the timeout ─────┤
  *                      └─────────────────────┴────────────────────────────────────────────┘
+ *
+ * Since V4 `enable` lands in **listening**, not idle: the diagram's first arrow is now the way back in after the
+ * timeout, not the way in.
  *
  * **idle** hears the room and asks the server one question of each stretch of speech: was that
  * my name? **listening** is a conversation held open — everything you say is for the assistant,
@@ -32,11 +35,18 @@
  * finished reply from the ledger and the rest of it follows. A stream that turns out not to be the answer is taken
  * back, so speech stops and the wait goes on.
  *
- * ## Why a reply is only spoken when voice asked for it
+ * ## Voice is a switch on the thread (V4, 2026-11-29)
  *
- * `awaitingReply` is set by this hook's own send. A message you typed while hands-free mode
- * was on gets its answer on screen, not read aloud over you — speaking is a response to being
- * spoken to, not a mode the whole page switches into.
+ * Turning it on by hand opens the conversation at once: it goes straight to **listening**, with no wake word. The
+ * wake word is only the way back in after the silence timeout has dropped it to **idle**.
+ *
+ * Whether a reply is read aloud is decided by the switch and by nothing else (`web/src/lib/voiceSwitch.ts`, one
+ * table of cases shared with the iPhone and the Mac). Until V4 a reply was spoken only when the message had been
+ * spoken ("speaking is a response to being spoken to"), so a message typed with voice on was answered in silence
+ * and looked broken. Speech and typing are two ways into one conversation, so a typed message is now reported here
+ * through `typed` and its reply is spoken like any other. Turning the switch off stops the sound and closes the
+ * microphone and does not touch the run, which goes on writing to the screen; turned on again while that reply is
+ * still being written, it starts with the next one rather than halfway through this.
  *
  * ## Why this needs a secure context
  *
@@ -51,6 +61,7 @@ import { api } from "../lib/api.ts";
 import { browserMicReason } from "../lib/mic.ts";
 import { Downsampler, encodeWav, RATE, Segmenter } from "../lib/vad.ts";
 import { splitAliases } from "../lib/voiceSettings.ts";
+import { speaksReply, stepSwitch, SWITCH_OFF, type SwitchEvent, type SwitchState } from "../lib/voiceSwitch.ts";
 
 export type VoiceState = "idle" | "listening" | "off" | "speaking" | "thinking";
 
@@ -66,8 +77,14 @@ export interface VoiceSession {
   notifyReply: (summary: null | string) => void;
   /** Seconds left before the conversation closes, while listening and not mid-sentence. */
   remaining: null | number;
+  /** What you said, from when it is transcribed until the thread has it as a message. "" otherwise. */
+  sending: string;
   state: VoiceState;
   stopSpeaking: () => void;
+  /** True while an utterance in an open conversation is with the server, before its words are known. */
+  transcribing: boolean;
+  /** Called by the chat with the send of a message that was typed, so its reply is spoken while voice is on. */
+  typed: (sending: Promise<void>) => void;
   /** Why hands-free cannot start in this browser, or null. */
   unavailable: null | string;
   /** True while you are mid-sentence. */
@@ -126,6 +143,8 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
   const [heard, setHeard] = useState("");
   const [userSpeaking, setUserSpeaking] = useState(false);
   const [remaining, setRemaining] = useState<null | number>(null);
+  const [sending, setSending] = useState("");
+  const [transcribing, setTranscribing] = useState(false);
 
   // The audio graph and the machine's bookkeeping live in refs: none of it is rendered, and the
   // audio callbacks must always read the current value, not the one from the render they were
@@ -142,7 +161,11 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
   const deadline = useRef<null | number>(null);
   const timer = useRef<number | undefined>(undefined);
   const ticker = useRef<number | undefined>(undefined);
+  // A reply is on its way and the loop is waiting on it. Whether it is read aloud is the switch's decision.
   const awaitingReply = useRef(false);
+  const voiceSwitch = useRef<SwitchState>(SWITCH_OFF);
+  /** Counts sends, so the outcome of an earlier one cannot be taken for the latest. */
+  const sendRun = useRef(0);
   // The reply being spoken, or null. `sent` is false until the message is accepted, so an earlier turn still on screen
   // cannot be read out as the answer to it, as it streams or when it ends.
   const reply = useRef<null | SpokenReply>(null);
@@ -162,6 +185,11 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
   const setState = useCallback((next: VoiceState): void => {
     stateRef.current = next;
     setStateRaw(next);
+  }, []);
+
+  /** Move the switch. The effects are carried out by the callers, which are the only places they can happen. */
+  const flip = useCallback((event: SwitchEvent): void => {
+    voiceSwitch.current = stepSwitch(voiceSwitch.current, event).state;
   }, []);
 
   const chime = useCallback((kind: "end" | "wake"): void => {
@@ -281,25 +309,59 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
     startTimeout();
   }, [setState, startTimeout]);
 
-  const send = useCallback(
-    async (text: string): Promise<void> => {
+  /**
+   * A message is going out, spoken or typed: wait for its reply, deaf, and read it aloud if the switch says so.
+   * `sending` settles when the thread has accepted it.
+   */
+  const awaitReply = useCallback(
+    async (sending: Promise<void>): Promise<void> => {
+      const run = ++sendRun.current;
       clearTimers();
-      setHeard(text);
       setState("thinking");
       cancelSpeech();
+      flip("send");
       awaitingReply.current = true;
       sent.current = false;
       segmenter.current?.reset();
       try {
-        await latest.current.onSend(text);
-        sent.current = true;
+        await sending;
+        if (run === sendRun.current) sent.current = true;
       } catch (err) {
+        if (run !== sendRun.current || stateRef.current === "off") return;
         awaitingReply.current = false;
         setError((err as Error).message);
         resumeListening();
       }
     },
-    [cancelSpeech, clearTimers, resumeListening, setState],
+    [cancelSpeech, clearTimers, flip, resumeListening, setState],
+  );
+
+  const send = useCallback(
+    async (text: string): Promise<void> => {
+      setHeard(text);
+      // On screen from here until the thread shows it as a message, so what was heard is never out of sight.
+      setSending(text);
+      try {
+        await awaitReply(latest.current.onSend(text));
+      } finally {
+        setSending("");
+      }
+    },
+    [awaitReply],
+  );
+
+  const typed = useCallback(
+    (sending: Promise<void>): void => {
+      if (stateRef.current === "off") {
+        // Off: nothing is spoken. The switch still hears of the send, so that turning voice on while this reply
+        // is being written starts with the next one.
+        flip("send");
+        void sending;
+        return;
+      }
+      void awaitReply(sending);
+    },
+    [awaitReply, flip],
   );
 
   const handleUtterance = useCallback(
@@ -325,7 +387,8 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
           return;
         }
 
-        const { text } = await api.listenForTurn(wav, wakeWord, spellings, soundsAlike);
+        setTranscribing(true);
+        const { text } = await api.listenForTurn(wav, wakeWord, spellings, soundsAlike).finally(() => setTranscribing(false));
         if (stateRef.current !== "listening") return;
         if (text) {
           setHeard(text);
@@ -362,6 +425,9 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
 
   const disable = useCallback((): void => {
     clearTimers();
+    // The sound stops and the microphone closes. The run is not this hook's to cancel: it goes on writing to the
+    // screen, and that reply stays silent even if voice is turned on again before it ends.
+    flip("switch_off");
     awaitingReply.current = false;
     cancelSpeech();
     for (const track of stream.current?.getTracks() ?? []) track.stop();
@@ -371,8 +437,9 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
     segmenter.current = null;
     downsampler.current = null;
     setUserSpeaking(false);
+    setSending("");
     setState("off");
-  }, [cancelSpeech, clearTimers, setState]);
+  }, [cancelSpeech, clearTimers, flip, setState]);
 
   const enable = useCallback(async (): Promise<void> => {
     if (stateRef.current !== "off") return;
@@ -425,12 +492,14 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
       context.current = ctx;
       segmenter.current = seg;
       downsampler.current = down;
-      setState("idle");
+      flip("switch_on");
+      // Turned on by hand, so the conversation is open: no wake word to say first (V4).
+      resumeListening();
     } catch (err) {
       setError((err as Error).message || "microphone refused");
       disable();
     }
-  }, [clearTimers, disable, onUtterance, setState, startTimeout]);
+  }, [clearTimers, disable, flip, onUtterance, resumeListening, startTimeout]);
 
   const stopSpeaking = useCallback((): void => {
     // Stop is only on screen while speaking. A press that lands as a draft is withdrawn finds "thinking", and
@@ -542,19 +611,20 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
           }
         } catch (err) {
           if (stale()) return;
-          // The rest stays on screen: text still arriving must not start this again.
+          // The rest stays on screen: text still arriving must not start this again. The switch stays on.
+          flip("speech_failed");
           awaitingReply.current = false;
           setError((err as Error).message);
           finishReply();
         }
       })();
     },
-    [finishReply, playClip, setState, startEcho],
+    [finishReply, flip, playClip, setState, startEcho],
   );
 
   const notifyPartial = useCallback(
     (text: string): void => {
-      if (!awaitingReply.current || !sent.current || !latest.current.speakReady) return;
+      if (!awaitingReply.current || !sent.current || !latest.current.speakReady || !speaksReply(voiceSwitch.current)) return;
       const current = reply.current;
       if (current) {
         if (current.done) return;
@@ -579,7 +649,7 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
       if (!awaitingReply.current || !sent.current || (stateRef.current !== "thinking" && stateRef.current !== "speaking")) return;
       awaitingReply.current = false;
 
-      if (!summary || !latest.current.speakReady) {
+      if (!summary || !latest.current.speakReady || !speaksReply(voiceSwitch.current)) {
         // A failed run, or no voice to answer with: the answer is on screen, and the
         // conversation stays open so a follow-up still works.
         cancelSpeech();
@@ -610,8 +680,11 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
     notifyPartial,
     notifyReply,
     remaining,
+    sending,
     state,
     stopSpeaking,
+    transcribing,
+    typed,
     unavailable: browserMicReason(),
     userSpeaking,
   };

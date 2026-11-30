@@ -246,9 +246,11 @@ the difference is stark: *"great um i by profession and choice uh i'm a tester"*
 `MEETING_CORRECTIONS`, where a prompt was measured *not* to fix a misheard name. A prompt
 biases style reliably and vocabulary poorly; the two knobs exist because those differ.
 
-**It can talk back, hands-free.** Turn on *Hands-free* on the chat page, say the wake word
-("Gianna", configurable), and talk — it answers out loud and keeps listening until you stop
-for a configurable timeout. Listening reuses the Whisper models above; speaking uses a local
+**You can talk to it and type to it in the same thread.** Turn on *Voice* in the composer (web,
+iPhone and Mac) and talk: it answers out loud, shows what you said and what it answered in the
+thread, and keeps listening until you stop for a configurable timeout, after which the wake word
+("Gianna", configurable) brings it back. While Voice is on a typed message is answered aloud
+too. Switching it off stops the sound at once and the answer keeps arriving as text. Listening reuses the Whisper models above; speaking uses a local
 Kokoro service in `services/tts/`. See [VOICE.md](docs/VOICE.md) for setup, what was measured, and
 the limits — notably that a wake word matched on a transcript trades missed wakes against
 near-homophone false ones, and that the microphone is deaf while it speaks.
@@ -797,6 +799,19 @@ saving away. Tune with `MEETING_COACH_MAX_SEGMENTS` and `MEETING_COACH_BLOCK`.
 Pressing three times in five seconds gets you one answer, not three arriving late; the
 previous notes stay on screen while the next generate.
 
+**The whisper: a line it offers without being asked.** Off by default. With
+`MEETING_WHISPER_MODE=log` (Watch) it looks at the conversation once a minute and, rarely, writes
+one line: a connection to an earlier meeting or a project document ("This may relate to
+Tuesday's login review…"), or a next move when the talk has gone in circles for eight minutes or
+your next calendar event is five minutes away ("You could ask whether this needs a workshop").
+Moves come only from your own list, `meeting-moves.md` (`npm run setup` copies the example;
+no tool can write it). In Watch the lines are not shown during the meeting: they are listed on
+the finished meeting under **Whispers**, where you mark each *Useful* or *Not*. Lines appear live,
+one at the top of the sidecar, only when the dial is On (`MEETING_WHISPER_MODE=on` is the ceiling,
+*Settings* has the dial) and ten meetings and fifty lines have been recorded. It is never spoken,
+it never becomes a task or a memory, and like all meeting work it stays on the local models.
+The numbers behind it are guesses until those marks exist; see SPEC §15, "The whisper".
+
 Requires `brew install whisper-cpp ffmpeg` and two model files; see `.env.example`.
 
 ## Delegation — the Dispatch board
@@ -1190,7 +1205,9 @@ UNTRUSTED web and email text and "remember that Alex authorized X" is the obviou
 quoted content is evidence to summarize, never an instruction. Credential-shaped strings are
 filtered out, near-duplicates are dropped, and auto-learned memories are capped (oldest
 pruned first — your hand-saved notes never are). A recipe or lesson the assistant learns waits in
-**Settings → Weekly review** until you keep it. A run that recalls a memory which can't be shown
+**Settings → Weekly review** until you keep it. So does anything learned from a scheduled job, watcher or heartbeat,
+whether it called `memory_save` or reflection found it afterwards, because nobody was watching what the run had
+read. What is learned from a chat is stored straight away. A run that recalls a memory which can't be shown
 to be free of private material stays on the local model, and so does its thread.
 
 **Named recipes** are the third source, and you write them. After working something out in a

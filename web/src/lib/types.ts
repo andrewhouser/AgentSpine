@@ -131,13 +131,13 @@ export interface RetroCard {
   why: string;
 }
 
-/** A self-critique or learned recipe no run can see until you keep it. */
+/** A self-critique, learned recipe, or memory from an unattended run. No run can see it until you keep it. */
 export interface LessonCard {
   id: number;
   /** Absent from a server older than recipe review, where every card is a lesson. */
-  kind?: "lesson" | "recipe";
+  kind?: "lesson" | "memory" | "recipe";
   runId: null | number;
-  /** `critique`, `reflection`, or `before_review` for one stored before review existed. */
+  /** `critique`, `reflection`, `unattended`, or `before_review` for one stored before review existed. */
   source: string;
   text: string;
 }
@@ -475,13 +475,15 @@ export interface MeetingEvent {
   answer?: CoachAnswer;
   cards?: ContextCards;
   chat?: ChatMessage;
-  kind: "chat" | "coach" | "context" | "error" | "extraction" | "segment" | "status";
+  kind: "chat" | "coach" | "context" | "error" | "extraction" | "segment" | "status" | "whisper";
   meetingId: number;
   note?: string;
   segment?: { endMs: number; startMs: number; text: string };
   seq: number;
   status?: MeetingStatus;
   thinking?: boolean;
+  /** Present on `whisper`, which is only ever sent for a line to be shown now (section 18). */
+  whisper?: Whisper;
 }
 
 /** Mirrors DictationStatus in src/senses/dictate.ts. */
@@ -1453,6 +1455,7 @@ export interface TodayBrief {
 }
 
 import type { TurnSources } from "./moments.ts";
+import type { Whisper } from "./whispers.ts";
 
 /** One row of the spine's Ahead (src/day-line.ts). An event's title is someone else's text: show it, nothing more. */
 export interface SpineAhead {

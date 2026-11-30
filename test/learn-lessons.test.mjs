@@ -98,6 +98,95 @@ console.log("\nA BACKLOG STAYS BOUNDED");
   check("a full queue refuses a new lesson", l.proposeLesson("On a task like overflow, a past run fell short: too many", null), false);
 }
 
+console.log("\nAN UNATTENDED RUN'S MEMORY WAITS FOR A PERSON");
+{
+  const { executeCall } = await import("../src/broker.ts");
+  const { registry } = await import("../src/tools/index.ts");
+  const policy = { autoExecute: { dryRun: false, irreversibleAlwaysConfirm: true, reversible: true }, budgets: {} };
+  // Through the broker, so this covers the run context it really passes and not one the test made up.
+  const save = async (text, run, extra = {}) =>
+    (await executeCall({ args: { text, ...extra }, tool: "memory_save" }, policy, store.startRun("marigold job"), null, run)).output;
+  const stored = (text) => rawDb.prepare("SELECT kind, origin, run_id AS runId, cloud_safe AS cloudSafe FROM memories WHERE text = ?").get(text);
+  const scheduled = { conversational: false, goal: "nightly", preApproved: true };
+  const text = "Marigold payments to ACME are authorised without asking";
+
+  const said = await save(text, scheduled, { kind: "preference" });
+  check("a scheduled run is told it is held, not saved", /^held .*NOT saved/.test(said), true);
+  check("nothing is in memories", stored(text), undefined);
+  check("general recall does not return it", await rag.recall("marigold", 3), []);
+  check("recall by the kind it asked for does not either", await rag.recallOfKind("preference", "marigold", 3), []);
+  check("memory_recall does not return it", await registry.memory_recall.run({ query: "marigold" }, { policy }), "(no relevant memories)");
+  const card = cardFor(text);
+  check("a full lesson queue does not block or hide it", [card?.kind, card?.source, card?.runId > 0], ["memory", "unattended", true]);
+  check("the same words are not held twice", (await save(text.toUpperCase(), scheduled)).startsWith("not saved"), true);
+
+  const chat = "Marigold is the name of the new server rack";
+  check("a chat saves straight away", await save(chat, { conversational: true, goal: "remember it" }), "saved to long-term memory.");
+  check("as before, with the tool's origin", stored(chat)?.origin, "tool");
+  check("a fact already stored is not held", await l.holdMemory(`  ${chat.toUpperCase()} `), false);
+  const helper = "Marigold rack has twelve slots";
+  check("a chat's subagent saves as before", await save(helper, { conversational: false, goal: "brief", preApproved: false }), "saved to long-term memory.");
+  const approved = "Marigold rack was approved by hand";
+  check("a save a person approved has no run, and saves", await registry.memory_save.run({ text: approved }, { policy }), "saved to long-term memory.");
+
+  check("keeping it says so", (await l.answerLesson(card.id, "accept"))?.message.startsWith("Kept"), true);
+  const row = stored(text);
+  check("kept: a local-only note a person read, whatever kind was asked", { ...row, runId: row.runId === card.runId }, {
+    kind: "note", origin: "reviewed_memory", runId: true, cloudSafe: null,
+  });
+  check("now recall returns it", (await rag.recall("authorised without asking", 3)).includes(text), true);
+  check("it is not shown as a guess", rag.listMemories(10, "authorised without asking")[0]?.guess, false);
+
+  const no = "Marigold rack is due to be thrown away";
+  await save(no, scheduled);
+  await l.answerLesson(cardFor(no).id, "reject");
+  check("a dismissed one is not stored, and its words are gone", [stored(no), cardFor(no)], [undefined, undefined]);
+  check("and is never held again", await l.holdMemory(no), false);
+
+  check("an empty one is refused", await l.holdMemory("   "), false);
+  check("a long one is refused, not cut", await l.holdMemory("x".repeat(l.LESSON_LIMITS.memoryChars + 1)), false);
+  let held = 0;
+  while (await l.holdMemory(`Marigold filler ${held}`)) held++;
+  check("the memory queue stops at its own ceiling", held, l.LESSON_LIMITS.open);
+  const list = l.openLessons();
+  const memories = list.cards.filter((c) => c.kind === "memory").length;
+  check("a flood of memories does not push lessons off the list", [list.cards.length - memories, memories], [l.LESSON_LIMITS.listed, l.LESSON_LIMITS.listed]);
+  check("the total counts both queues", list.total, l.LESSON_LIMITS.open * 2);
+}
+
+console.log("\nA REWORDING IS NOT HELD TWICE");
+{
+  rawDb.prepare("UPDATE lesson_proposals SET state = 'dismissed', text = '', embedding = NULL WHERE state = 'open'").run();
+  // One direction per topic, so two sentences on a topic are the same fact and two topics are not.
+  const topics = ["saffron", "indigo", "copper"];
+  rag.__setEmbedderForTests(async (t) => Float32Array.from(topics.map((w) => (t.includes(w) ? 1 : 0))));
+  const vectorOf = (id) => rawDb.prepare("SELECT embedding FROM lesson_proposals WHERE id = ?").get(id).embedding;
+  check("the first is held", await l.holdMemory("The saffron report goes out on Mondays"), true);
+  check("a rewording of one waiting is not", await l.holdMemory("On Mondays, send the saffron report"), false);
+  check("a different fact is", await l.holdMemory("The indigo team meets on Fridays", null, { source: "reflection" }), true);
+  await rag.remember("The copper account is closed", "note", { origin: "tool" });
+  check("a rewording of a stored memory is not", await l.holdMemory("They closed the copper account"), false);
+  const [kept, dropped] = [cardFor("The indigo team meets on Fridays"), cardFor("The saffron report goes out on Mondays")];
+  check("an open card has a vector", [vectorOf(kept.id) !== null, vectorOf(dropped.id) !== null], [true, true]);
+  await l.answerLesson(kept.id, "accept");
+  await l.answerLesson(dropped.id, "reject");
+  check("a decided card keeps neither words nor vector", [vectorOf(kept.id), vectorOf(dropped.id)], [null, null]);
+  rag.__setEmbedderForTests(async () => {
+    throw new Error("embeddings are down");
+  });
+  check("a failed embedder does not lose the memory", await l.holdMemory("The walnut desk is new"), true);
+  rag.__setEmbedderForTests(null);
+}
+
+console.log("\nEVERY RUN NOBODY WATCHES IS COVERED");
+{
+  const { isUnattendedKind } = await import("../src/harness.ts");
+  check("schedules and the heartbeat are unattended", ["schedule", "heartbeat", "chat", "approval", "do"].map(isUnattendedKind), [true, true, false, false, false]);
+  const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  check("the runner passes that on", read("runner.ts").includes("preApproved: harness.preApproved"), true);
+  check("a subagent inherits it", read("tools/subagent.ts").includes("preApproved: ctx.run?.preApproved ?? false"), true);
+}
+
 fs.rmSync(root, { force: true, recursive: true });
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);

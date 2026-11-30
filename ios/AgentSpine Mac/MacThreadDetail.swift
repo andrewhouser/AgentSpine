@@ -38,6 +38,8 @@ struct MacThreadDetail: View {
     @State private var queued: QueuedMessage?
     @State private var uploading = 0
     @State private var reader = ReadAloud()
+    /// The Voice switch for this thread. It is given `reader` when the view appears.
+    @State private var voice = VoiceChat(listener: MacHandsFree())
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Kept across threads and launches: you either want the panel or you do not.
     @AppStorage("mac.threadInspector") private var showInspector = false
@@ -125,6 +127,10 @@ struct MacThreadDetail: View {
                 queued: queued?.preview,
                 editQueued: queued?.attachments.isEmpty == true ? { editQueued() } : nil,
                 cancelQueued: { queued = nil },
+                voiceOn: voice.isOn,
+                voiceLabel: voice.label(thinking: stream.isLive || isSettling),
+                voiceProblem: voice.problem,
+                toggleVoice: { voice.toggle { stream.isLive || isSettling } },
                 send: { Task { await send() } }
             )
         }
@@ -143,8 +149,15 @@ struct MacThreadDetail: View {
             .inspectorColumnWidth(min: 240, ideal: 280, max: 360)
         }
         .task { await load() }
+        .onAppear {
+            voice.reader = reader
+            voice.listener.onCommand = { text in
+                Task { await sendSpoken(text) }
+            }
+        }
         .onDisappear {
             stream.stop()
+            voice.switchOff()
             reader.stop()
         }
         .onChange(of: stream.phase) { _, phase in
@@ -158,6 +171,9 @@ struct MacThreadDetail: View {
                     await load()
                     isSettling = false
                     liveTask = nil
+                    // Settled before the queued message goes: sending it settles the *next* reply.
+                    var toRead: String?
+                    if case .finished = phase, voice.speaksReply { toRead = thread?.turns.last?.summary }
                     if let next = queued {
                         queued = nil
                         await deliver(next.text, attachments: next.attachments)
@@ -165,6 +181,7 @@ struct MacThreadDetail: View {
                     hub.nudge(conversationID, from: viewID)
                     await state.refreshConversations()
                     Task { await state.refreshUntilTitled(conversationID) }
+                    await voice.replyFinished(reading: toRead) { stream.isLive || isSettling }
                 }
             default:
                 break
@@ -446,6 +463,17 @@ struct MacThreadDetail: View {
         }
     }
 
+    /// Something said to it with the Voice switch on. It goes as its own message and leaves the
+    /// box alone, so talking never costs what was being typed.
+    private func sendSpoken(_ text: String) async {
+        if stream.isLive || isSettling {
+            queued = (queued ?? QueuedMessage(text: "", attachments: [])).adding(text: text, attachments: [])
+            return
+        }
+        // Not sent: nothing is coming back to reopen the microphone, so reopen it here.
+        if !(await deliver(text, attachments: [])) { voice.listener.resume() }
+    }
+
     private func send() async {
         let task = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty || !staged.isEmpty, !isSending, uploading == 0 else { return }
@@ -488,6 +516,9 @@ struct MacThreadDetail: View {
             liveSentAt = Date()
             stream.start(runID: started.runID)
             composerError = nil
+            // Typed or spoken: with the switch on, this reply is read aloud and the microphone
+            // is closed until it has been.
+            voice.sent()
             hub.nudge(conversationID, from: viewID)
             return true
         } catch {

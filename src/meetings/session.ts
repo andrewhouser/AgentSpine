@@ -39,6 +39,7 @@ import path from "node:path";
 import {
   MEETING_CARDS_ENABLED,
   MEETING_CARDS_INTERVAL_SECONDS,
+  MEETING_WHISPER_INTERVAL_SECONDS,
   MEETING_CORRECTIONS,
   MEETING_EXTRACT_ENABLED,
   MEETING_MIN_WORDS,
@@ -56,6 +57,7 @@ import { chat, coach } from "./coach.ts";
 import type { CoachAnswer } from "./coach.ts";
 import { decodeRecording, deleteAudio, keepAudio, loadAudio, recordedAt } from "./audio.ts";
 import { cardsFor } from "./context.ts";
+import { endWhispers, tick as whisperTick } from "./whisper.ts";
 import type { ContextCards } from "./context.ts";
 import { findMeetingQuestions } from "../study/meeting-questions.ts";
 import { extractMeeting } from "./extract.ts";
@@ -63,7 +65,7 @@ import * as store from "./store.ts";
 import { finalTranscript } from "./transcript.ts";
 
 export interface MeetingEvent {
-  kind: "segment" | "status" | "error" | "extraction" | "context" | "coach" | "chat";
+  kind: "segment" | "status" | "error" | "extraction" | "context" | "coach" | "chat" | "whisper";
   meetingId: number;
   seq: number;
   /** Present on `segment`. */
@@ -80,6 +82,8 @@ export interface MeetingEvent {
   thinking?: boolean;
   /** Present on `chat`: the message just stored (the question, then the answer). */
   chat?: store.ChatRow;
+  /** Present on `whisper`: a line offered unasked, and only ever one that is shown live (section 18). */
+  whisper?: store.WhisperRow;
 }
 
 interface Active {
@@ -87,6 +91,8 @@ interface Active {
   cards: NodeJS.Timeout | null;
   listener: Listener;
   meetingId: number;
+  /** Timer for the whisper's look at the conversation, cleared with the cards'. */
+  whisper: NodeJS.Timeout | null;
   /** Present for a client-sourced meeting (see `startRemoteMeeting`). */
   remote?: { idle: NodeJS.Timeout | null; nextSeq: number; source: string };
 }
@@ -204,13 +210,38 @@ const begin = async (
     throw err;
   }
 
-  active = { cards: startCards(meetingId), listener, meetingId };
+  active = { cards: startCards(meetingId), whisper: startWhisper(meetingId), listener, meetingId };
   // Off unless `audio.announce` is explicitly true. The spoken line is for rooms where the
   // people being recorded would not otherwise know; it is not wanted on a machine capturing
   // its own operator, so enabling it is a deliberate act rather than something to turn off.
   if (policy.audio?.announce === true) announce("This meeting is being transcribed.");
   emit({ kind: "status", meetingId, note, status: "recording" });
   return { meetingId };
+};
+
+/**
+ * Look at the conversation once a minute for something worth a line (src/meetings/whisper.ts, section 18).
+ *
+ * The timer always runs and the dial is read on each look, so switching Watch on from a screen takes effect in
+ * the meeting already under way. A line is emitted only when it is to be shown live; in Watch it is stored and the
+ * stream never carries it, which is what "unseen" means. `coaching` is read through a function because it is
+ * declared further down and changes.
+ */
+const startWhisper = (meetingId: number): NodeJS.Timeout => {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    void whisperTick(meetingId, () => coaching)
+      .then((made) => {
+        if (made?.live && active?.meetingId === meetingId) emit({ kind: "whisper", meetingId, whisper: made.whisper });
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, MEETING_WHISPER_INTERVAL_SECONDS * 1000);
+  timer.unref();
+  return timer;
 };
 
 /**
@@ -334,6 +365,8 @@ const finish = async (meetingId: number, reason: string): Promise<void> => {
   finishing = true;
   const { listener } = active;
   if (active.cards) clearInterval(active.cards);
+  if (active.whisper) clearInterval(active.whisper);
+  endWhispers(meetingId);
   if (active.remote?.idle) clearTimeout(active.remote.idle);
 
   try {

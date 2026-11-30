@@ -12,6 +12,7 @@ policy.json
 modes.json
 goals.md
 inbox-rules.md
+meeting-moves.md
 watch-list.md
 # Audio you captured. A meeting recording is other people's voices, recorded in a room they
 # were in; it does not belong in a repo whatever it was useful for.

@@ -44,6 +44,8 @@ import { scoreChunks } from "../projects/recall.ts";
 import * as store from "./store.ts";
 
 export interface Card {
+  /** `meeting:12` or a document path: what a whisper cites, and how it knows a source was already raised. */
+  ref?: string;
   /** Where this came from, for the label under the card. */
   source: string;
   score: number;
@@ -161,6 +163,7 @@ export const cardsFor = async (
           .slice(0, MEETING_CARDS_K)
           .map((c) => ({
             score: c.score,
+            ref: c.path,
             source: c.kind === "meeting" ? meetingLabel(c.path) : c.path,
             text: trim(c.text),
           })),

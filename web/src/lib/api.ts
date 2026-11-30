@@ -92,6 +92,7 @@ import type {
   WakeResult,
   WritingStyle,
 } from "./types.ts";
+import type { WhisperList, WhisperMark } from "./whispers.ts";
 
 const TOKEN_KEY = "as_token";
 
@@ -445,6 +446,9 @@ export const api = {
 
   /** You are looking at this thread: its finished replies are read (clears the unread dot). */
   markConversationRead: (id: number) => post<{ ok: boolean }>(`/api/conversations/${id}/read`),
+  /** Your verdict on one whisper; null takes it back. */
+  markWhisper: (meetingId: number, whisperId: number, mark: null | WhisperMark) =>
+    post<{ ok: boolean }>(`/api/meetings/${meetingId}/whispers/${whisperId}/mark`, { mark }),
 
   meeting: (id: number, pass: "final" | "live" = "final") =>
     request<{
@@ -469,7 +473,6 @@ export const api = {
 
   meetingLive: () => request<LiveStatus>("/api/meetings/live"),
   meetingMarks: (id: number) => request<MeetingMark[]>(`/api/meetings/${id}/marks`),
-
   /**
    * Look (again) for questions put to you in a meeting. A 409 carries the reason it can't
    * (no project, nobody named "me"), worth showing as is.
@@ -482,6 +485,9 @@ export const api = {
 
   /** Every meeting tag in use, with counts. */
   meetingTags: () => request<{ count: number; tag: string }[]>("/api/meetings/tags"),
+
+  /** The lines offered unasked in this meeting, and whether they are shown live yet (section 18). */
+  meetingWhispers: (id: number) => request<WhisperList>(`/api/meetings/${id}/whispers`),
 
   /** The last 7 days of messages you can vote on. Opening it marks what it lists as seen. */
   outboxReview: () => request<OutboxReview>("/api/outbox/review"),

@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ChatMessage, CoachAnswer, ContextCards, MeetingEvent, MeetingStatus } from "../lib/types.ts";
+import type { Whisper } from "../lib/whispers.ts";
 
 import { api, meetingStreamUrl } from "../lib/api.ts";
 
@@ -39,6 +40,8 @@ export interface LiveMeeting {
   meetingId: null | number;
   note: null | string;
   status: MeetingStatus | null;
+  /** The newest line offered unasked, or null. Only ever one: a new one replaces it (section 18, W6). */
+  whisper: null | Whisper;
 }
 
 const EMPTY: LiveMeeting = {
@@ -52,6 +55,7 @@ const EMPTY: LiveMeeting = {
   meetingId: null,
   note: null,
   status: null,
+  whisper: null,
 };
 
 /** Union by id, oldest first: the same message can arrive from the stream and from a history fetch. */
@@ -148,6 +152,9 @@ export const useMeetingStream = (onStatus?: (event: MeetingEvent) => void): Live
           // delivered to the subscriber below instead, and changes nothing on the deck.
           if (event.kind === "extraction") return prev;
           if (event.kind === "context") return { ...prev, cards: event.cards ?? null };
+          // One line at a time: the server already spaces them minutes apart, and a stack of
+          // suggestions is a thing to read, which is the opposite of what a line is for.
+          if (event.kind === "whisper") return event.whisper ? { ...prev, whisper: event.whisper } : prev;
           if (event.kind === "chat" && event.chat) {
             return {
               ...prev,
@@ -191,6 +198,7 @@ export const useMeetingStream = (onStatus?: (event: MeetingEvent) => void): Live
             meetingId: event.meetingId,
             note: event.note ?? null,
             status: event.status ?? prev.status,
+            whisper: prev.meetingId === event.meetingId ? prev.whisper : null,
           };
         });
 

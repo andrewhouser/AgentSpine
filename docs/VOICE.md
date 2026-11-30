@@ -1,7 +1,45 @@
 # Voice: a wake word in, a spoken reply out
 
-Turn on **Hands-free** on the chat page, say the wake word ("Gianna" by default), and talk. It
-answers out loud and keeps listening until you stop talking for a while.
+Turn on **Voice** in the composer and talk. It answers out loud, shows everything said and answered in the
+thread, and keeps listening until you stop talking for a while. After that, the wake word ("Gianna" by
+default) brings it back.
+
+## The Voice switch (V4, built 2026-11-29; not yet used in a real room)
+
+Speech and typing are two ways into the same conversation, so one switch on the thread decides both whether
+the microphone is open and whether replies are read aloud. It replaced the Hands-free toggle on web and the
+toolbar button on the iPhone, and it is new on the Mac. The rules are the same on all three:
+
+- **Switching on opens the conversation at once.** No wake word. The wake word is only for getting back in
+  after the silence timeout has closed it.
+- **A message sent while it is on is answered aloud, typed or spoken.** Before V4 a typed message was answered
+  on screen only ("speaking is a response to being spoken to"). You decided otherwise on 2026-11-29: the switch
+  is the only thing that decides whether you hear it.
+- **What you say and what it says are both in the thread**, the same rows typing makes. Whisper works on whole
+  utterances, so your words appear when you stop, not as you speak.
+- **Switching off mid-reply stops the sound and closes the microphone, and nothing else.** The run goes on and
+  the text keeps arriving. Talking over it (V2, not built) is what will cancel a run.
+- **Switching on mid-reply does not start reading it halfway.** The next reply is the first one spoken.
+- **A reply cut at `VOICE_MAX_CHARS` ends with "The rest is on the screen."**
+- **Speech that fails costs the sound for that reply only.** The text is there and listening goes on.
+
+The rules are one small reducer, `web/src/lib/voiceSwitch.ts`, tested against a table of cases in
+`test/fixtures/voice-switch.json`. The Swift port is `VoiceSwitch` in `ios/AgentSpine/Core/ReadAloud.swift`.
+There is no Swift test target, so the port matches the table by reading, not by a test: change the table
+first, then both.
+
+Where the clients still differ:
+
+| | Web | iPhone | Mac |
+|---|---|---|---|
+| Starts speaking | while the reply is written (V3) | when the reply is finished | when the reply is finished |
+| Microphone during a turn | deaf while thinking and speaking | the same | the same |
+| Lives as long as | the chat page is open | the app is in front (foreground only, decided 2026-11-29) | the thread is open |
+| Listener | `useVoiceSession.ts` | `HandsFree.swift` | `MacHandsFree.swift`, a copy of the phone's loop |
+
+The Mac listener is a copy because sharing the phone's file means a line in `project.pbxproj`, which waits
+for your OK (PLAN-open-work section 17, V5). It will not start while a meeting is being recorded on that Mac.
+On the Mac the microphone permission text still says only that it records meetings.
 
 ```
 off ──▶ idle ──wake word──▶ listening ──you speak──▶ thinking ──reply──▶ speaking
@@ -69,7 +107,7 @@ TTS_URL=http://127.0.0.1:8083/v1
 To keep it running, copy `services/tts/com.local.tts.plist` to `~/Library/LaunchAgents/` with its
 `__REPO__` and `__HOME__` placeholders filled in (the `sed` line in its header comment does it), and `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.local.tts.plist`.
 
-If `TTS_URL` is unset or the service is down, **the chat page says so** next to the Hands-free
+If `TTS_URL` is unset or the service is down, **the chat page says so** next to the Voice
 button and in Settings → Voice. Listening still works; replies just appear on screen.
 
 If Read aloud fails and `launchctl print gui/$UID/com.local.tts` shows `last exit code = 78: EX_CONFIG`
@@ -94,7 +132,7 @@ writes a name the way you meant — "Gianna" came back as *Jaina*, *Jayana*, *Ja
 once as "Gianna" — so an alias list can only chase what it wrote last time. The sounds-alike match
 compares consonant skeletons (J‑N), which catches all of those and also, unavoidably, "Jane". A more
 distinctive wake word needs it less. These are synthetic voices in a quiet room; a real room will
-differ, and the `heard "…"` text beside the Hands-free button is how you see what Whisper wrote.
+differ, and the `heard "…"` text beside the Voice switch is how you see what Whisper wrote.
 
 ### Time to the first sound (V3, built 2026-11-29; not measured yet)
 
@@ -140,16 +178,18 @@ cannot survive.
 ## Limits
 
 - **Needs a secure context.** The browser only grants microphone access on `localhost` or HTTPS —
-  not on a plain-http LAN address. The Hands-free button says so rather than failing on press.
+  not on a plain-http LAN address. The Voice switch is shown disabled with that reason rather than failing on press.
 - **The tab has to be open**, and the session belongs to the chat page: leaving the conversation
   turns it off (and the browser's recording indicator with it).
 - **You cannot talk over it.** The microphone is deaf while it speaks, because the speakers are in
   the same room and it would otherwise transcribe itself, answer that, and loop. The **Stop**
   button interrupts instead, and skips whatever is still being written. The echo test above is the first step
   towards changing this.
-- **Only voice-initiated messages are spoken.** Type a message while Hands-free is on and the
-  answer stays on screen.
-- **Replies are cut at ~900 characters** (`VOICE_MAX_CHARS`), on a sentence boundary. Code blocks
+- **Typing while Voice is on closes the microphone until the reply ends**, the same as speaking does.
+- **A "Read aloud" press while Voice is on is heard by the microphone** on the iPhone and the Mac. Use one or
+  the other.
+- **Replies are cut at ~900 characters** (`VOICE_MAX_CHARS`), on a sentence boundary, and then it says the
+  rest is on the screen (those words are outside the cap). Code blocks
   and tables are replaced by "the code is on screen"; links are read as "link".
 - **Idle listening transcribes everything the room says**, with the fast model, to look for the
   wake word. Nothing is kept — audio is decoded to a temp file and deleted — but it does cost CPU,

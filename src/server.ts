@@ -37,6 +37,7 @@ import {
 } from "./senses/dictate.ts";
 import { listDevices } from "./senses/listen.ts";
 import { listenForTurn, listenForWake, planSpeech, planSpeechNext, speak, voiceStatus } from "./senses/voice.ts";
+import { whisperStatus } from "./meetings/whisper.ts";
 import { converterStatus } from "./projects/extract.ts";
 import { indexProject, indexSource } from "./projects/ingest.ts";
 import * as projects from "./projects/store.ts";
@@ -1849,6 +1850,22 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         const id = Number(seg[2]);
         if (!meetingStore.getMeeting(id)) return sendJson(res, 404, { error: "no such meeting" });
         return sendJson(res, 200, meetings.coachState(id));
+      }
+
+      // GET /api/meetings/:id/whispers — the lines offered unasked in this meeting, and whether they are shown
+      // live yet (section 18). In Watch this is the only way they are seen, afterwards.
+      if (m === "GET" && seg.length === 4 && seg[3] === "whispers") {
+        const id = Number(seg[2]);
+        if (!meetingStore.getMeeting(id)) return sendJson(res, 404, { error: "no such meeting" });
+        return sendJson(res, 200, { status: whisperStatus(), whispers: meetingStore.listWhispers(id) });
+      }
+      // POST /api/meetings/:id/whispers/:wid/mark {mark: "useful" | "not" | null} — your verdict on one line.
+      if (m === "POST" && seg.length === 6 && seg[3] === "whispers" && seg[5] === "mark") {
+        const body = (await readBody(req)) as { mark?: unknown };
+        const mark = body.mark === "useful" || body.mark === "not" ? body.mark : body.mark === null ? null : undefined;
+        if (mark === undefined) return sendJson(res, 400, { error: 'mark must be "useful", "not" or null' });
+        if (!meetingStore.markWhisper(Number(seg[2]), Number(seg[4]), mark)) return sendJson(res, 404, { error: "no such line in this meeting" });
+        return sendJson(res, 200, { ok: true });
       }
 
       // GET /api/meetings/:id/chat — the saved thread, oldest first

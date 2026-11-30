@@ -55,7 +55,7 @@ local-first system. Suite: `test/memory-privacy.test.mjs`.
 **Provenance (Nod N1, 2026-11-21).** Every memory records the route that wrote it (`origin`) and, when there
 is one, the run (`run_id`). Both are set by code at the `remember()` call, never by the model, so a poisoned
 fact cannot claim to have come from you. `origin` is a closed set (`ORIGINS` in `src/memory/rag.ts`:
-`reflection`, `reviewed_recipe`, `reviewed_lesson`, `rejection`, `interrupt`, `conversation`, `profile`, `tool`, `date`,
+`reflection`, `reviewed_recipe`, `reviewed_lesson`, `reviewed_memory`, `rejection`, `interrupt`, `conversation`, `profile`, `tool`, `date`,
 `friction`); anything else is stored as NULL. A refused duplicate returns before it writes, so the row that
 exists keeps its original provenance. Rows from before this show "before provenance", not a guess. Memories
 outlive runs (runs are pruned at 90 days by default), so the list reports `runPruned` and Settings says "run
@@ -396,6 +396,24 @@ A `no` with its reason becomes a **proposed** lesson. Sampling is the cost contr
 > earlier move to the same queue on the first start, unused until kept. A dismissed lesson keeps
 > only a hash, so it is never proposed again. The queue stops at 50 open. Suite:
 > `test/learn-lessons.test.mjs`.
+
+> **Added 2026-11-29: so does a memory saved by an unattended run.** `memory_save` was the same hole by
+> another route: a scheduled run could be steered by a page or an email into saving a "fact" that later
+> runs recalled. From a schedule, watcher or heartbeat, and any subagent under one (`run.preApproved`), it now
+> goes to this queue as kind `memory`, with its own ceiling of 50 and its own 10 places in the review, so a
+> flood of them cannot hide a lesson. The run is told it was held and not saved. Keeping one writes a
+> local-only `note` with the origin `reviewed_memory`; the `kind` the model asked for is dropped, because you
+> approve the words and not a label. A chat, its subagents, `npm run do` and a save you approved from the queue
+> are stored at once, as before. Over 2,000 characters is refused, not cut. Not covered: memories
+> unattended runs saved before this.
+>
+> **Reflection too, the same day.** The facts reflection finds after a schedule, watcher or heartbeat run
+> (`hold` in `src/reflect.ts`, set by `src/runner.ts`) join the same queue and share its 50. They are labelled
+> "Learned after an unattended run". A kept fact is cloud-safe only if its run stayed off private material.
+> Reflection rewords a fact from one run to the next, so a candidate is also compared by meaning
+> (`MEMORY_DEDUPE_THRESHOLD`) with stored memories and cards still waiting. That needs an embedder; without one
+> only exact words match. An answered card keeps no vector, so a rewording of a dismissed fact can come back.
+> Reflection on a chat or `npm run do` saves at once, as before. Suite: `test/memory-privacy.test.mjs`.
 
 Keep `sensitivity:"private"` if the trace touched mail, files, or calendar — which means
 the sampling decision has to look at the run's audit rows first. When in doubt, local.

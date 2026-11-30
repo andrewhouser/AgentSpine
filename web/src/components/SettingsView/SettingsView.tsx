@@ -48,6 +48,7 @@ const ORIGIN_LABELS: Record<string, string> = {
   rejection: "from a rejected proposal",
   review: "you said so in the weekly review",
   reviewed_lesson: "lesson you read and kept",
+  reviewed_memory: "memory you read and kept",
   reviewed_recipe: "recipe you read and kept",
   tool: "saved by the assistant",
 };
@@ -288,7 +289,8 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
       <section>
         <h2 className={styles.subhead}>Voice</h2>
         <p className={styles.note}>
-          Hands-free mode on the chat page: say the wake word, talk, and hear the answer. Kept in this
+          The Voice switch on the chat page: turn it on, talk, and hear the answer; the wake word brings it back
+          after a silence. Kept in this
           browser, like appearance — the wake word is a property of the room. The wake word is matched on
           what Whisper hears, so it can be any word, and the spellings below are how Whisper tends to
           write it.
@@ -331,7 +333,7 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
                 value={voice.aliases}
               />
               <span className={styles.fieldHint}>
-                If it ignores you, look at the “heard …” text beside the Hands-free button on the chat page
+                If it ignores you, look at the “heard …” text beside the Voice switch on the chat page
                 and add whatever it wrote here.
               </span>
             </div>
@@ -430,8 +432,8 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
             <div className={styles.field}>
               <span className={styles.fieldLabel}>Status</span>
               <span className={styles.fieldHint}>
-                {/* The browser's reason too: the chat hides hands-free when it can't work here,
-                    and this is where that absence is explained. */}
+                {/* The browser's reason too: the chat shows the Voice switch disabled when it can't work here,
+                    and this is where the reason is spelled out. */}
                 Listening: {voiceStatus.listenReady ? (browserMicReason() ?? "ready") : voiceStatus.listenReason}.
                 <br />
                 Speaking ({voiceStatus.voice}): {voiceStatus.speakReady ? "ready" : voiceStatus.speakReason}.

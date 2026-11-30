@@ -82,7 +82,26 @@
   "mcp": {
     "//": "MCP servers whose tools the agent may call; see docs/MCP.md. Off until enabled. A server is remote (url, Streamable HTTP) or a local program (command, an argument list run without a shell; env for plain values, envFrom for names of .env variables to pass through, nothing else is inherited). A local server's tools keep the run on the local model unless its entry sets privateOutput false. A tool the server marks readOnlyHint runs freely; every other tool queues for your approval. tokenEnv names an env var in .env holding a bearer token. tools (optional) limits which server tools are exposed, which also keeps the prompt short. Example: { \"notes\": { \"url\": \"https://example.com/mcp\", \"tokenEnv\": \"MCP_NOTES_TOKEN\", \"tools\": [\"search\"] } }",
     "enabled": false,
-    "servers": {}
+    "servers": {
+      "github": {
+        "//": "GitHub's hosted server, read-only. Needs MCP_GITHUB_TOKEN in .env, and both this enabled and mcp.enabled set to true. See docs/MCP.md, GitHub, before switching it on.",
+        "enabled": false,
+        "url": "https://api.githubcopilot.com/mcp/x/all/readonly",
+        "tokenEnv": "MCP_GITHUB_TOKEN",
+        "privateOutput": true,
+        "tools": [
+          "get_file_contents",
+          "list_commits",
+          "search_repositories",
+          "issue_read",
+          "list_issues",
+          "pull_request_read",
+          "list_pull_requests",
+          "actions_list",
+          "get_job_logs"
+        ]
+      }
+    }
   },
   "weather": {
     "//": "The weather tool (Open-Meteo, no API key). Gated not because the data is risky but because asking about your home town, on a schedule, tells a third party where you live. Set DEFAULT_LOCATION in .env so the location isn't restated in every run.",

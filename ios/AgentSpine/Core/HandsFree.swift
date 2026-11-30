@@ -2,7 +2,12 @@ import AVFoundation
 import Observation
 import UIKit
 
-/// Hands-free voice: say the wake word, speak a command, hear the reply.
+/// The listening half of the Voice switch: talk, and what you said becomes a message.
+///
+/// Switched on by hand, the conversation is open at once and stays open across replies: no wake
+/// word. It closes after the server's timeout with nobody speaking, and from then the wake word
+/// opens it again (PLAN-open-work section 17, V4). Before V4 every command needed the wake word,
+/// which is a walkie-talkie and not a conversation.
 ///
 /// **Foreground only.** The phone detects speech by level, cuts an utterance at about a second
 /// of silence, and uploads it to `/api/voice/listen`, where the server decides whether it was
@@ -11,17 +16,8 @@ import UIKit
 /// locks unless it holds a background audio mode, and that is a larger commitment than this.
 @MainActor
 @Observable
-final class HandsFree {
-    enum Phase: Equatable {
-        case off
-        /// Waiting for the wake word.
-        case idle
-        /// The wake word was heard on its own; the next utterance is the command.
-        case awake
-        case hearing
-        /// A command has been handed over; paused until `resume()`.
-        case busy
-    }
+final class HandsFree: VoiceListener {
+    typealias Phase = VoicePhase
 
     private(set) var phase: Phase = .off
     private(set) var heard = ""
@@ -31,6 +27,13 @@ final class HandsFree {
 
     private var loop: Task<Void, Never>?
     private var status: APIClient.VoiceStatus?
+    /// A start is waiting on the server or the permission prompt. Off and on again in that
+    /// moment must not start a second loop.
+    private var starting = false
+    /// The last take had sound in it but too little to be speech: a click, not a silence.
+    private var tooShort = false
+
+    var wakeWord: String { status?.defaults.wakeWord ?? "" }
 
     private static let speechThreshold: Float = -38   // dB; above this is "someone talking"
     private static let silenceToEnd = 1.0              // seconds
@@ -39,8 +42,10 @@ final class HandsFree {
 
     var isActive: Bool { phase != .off }
 
-    func start() async {
-        guard !isActive else { return }
+    func start(open: Bool = false) async {
+        guard !isActive, !starting else { return }
+        starting = true
+        defer { starting = false }
         do {
             let status = try await APIClient.shared.voiceStatus()
             guard status.listenReady else {
@@ -58,7 +63,7 @@ final class HandsFree {
         }
         note = nil
         heard = ""
-        phase = .idle
+        phase = open ? .awake : .idle
         UIApplication.shared.isIdleTimerDisabled = true
         loop = Task { await run() }
     }
@@ -71,9 +76,15 @@ final class HandsFree {
         AudioSessionGate.deactivate()
     }
 
-    /// Back to waiting for the wake word, after a command has been dealt with.
+    /// A message is being answered, typed or spoken: close the microphone until `resume()`. The
+    /// reply is read into the same room, and a microphone left open would hear it as a command.
+    func hold() {
+        if isActive { phase = .busy }
+    }
+
+    /// The answer is over. The conversation is open again, with no wake word, until the timeout.
     func resume() {
-        if phase == .busy { phase = .idle }
+        if phase == .busy { phase = .awake }
     }
 
     // MARK: - The loop
@@ -86,11 +97,12 @@ final class HandsFree {
                 continue
             }
             let awake = phase == .awake
-            // Idle waits as long as it takes; after a bare wake word the command has to follow
-            // within the server's configured window.
+            // Idle waits as long as it takes; an open conversation closes when nobody has spoken
+            // for the server's configured window.
             let patience = awake ? Double(defaults.timeoutSeconds) : 600
             guard let audio = await capture(noSpeechTimeout: patience) else {
-                if phase != .busy { phase = .idle }
+                // A click is not the silence that closes a conversation.
+                if phase != .busy { phase = awake && tooShort ? .awake : .idle }
                 continue
             }
             if phase == .busy || Task.isCancelled { continue }
@@ -121,10 +133,9 @@ final class HandsFree {
 
     private func deliver(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            phase = .idle
-            return
-        }
+        // Nothing the server would call speech. The conversation stays as it was; the timeout
+        // closes it, not a cough.
+        guard !trimmed.isEmpty else { return }
         phase = .busy
         onCommand?(trimmed)
     }
@@ -155,6 +166,7 @@ final class HandsFree {
             return nil
         }
 
+        tooShort = false
         var spokeAt: Double?
         var lastLoud: Double = 0
         var elapsed: Double = 0
@@ -180,7 +192,11 @@ final class HandsFree {
             }
         }
         recorder.stop()
-        guard let start = spokeAt, lastLoud - start >= Self.minSpeech else { return nil }
+        guard let start = spokeAt else { return nil }
+        guard lastLoud - start >= Self.minSpeech else {
+            tooShort = true
+            return nil
+        }
         return try? Data(contentsOf: url)
     }
 }

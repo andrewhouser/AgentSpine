@@ -742,7 +742,9 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
       // calls (Phase 3.1) — read from the run's own audit rows, never assumed.
       if (REFLECT_ENABLED && !opts.noMemory) {
         const allowRecipe = RECIPE_ENABLED && store.runIsClean(runId);
-        const result = await reflect(task, trace, { allowRecipe, cloudSafe: !runWasPrivate, runId });
+        // Nobody watched a scheduled run or the heartbeat read what it read, so its facts wait for review, as its
+        // own `memory_save` calls do. Its subagents' work reaches reflection only through this trace.
+        const result = await reflect(task, trace, { allowRecipe, cloudSafe: !runWasPrivate, hold: isUnattended(kind), runId });
         // Standing intent caught in conversation (Phase 4.2) becomes a PROPOSED recurring
         // job — queued for approval, never installed. Chat only: a scheduled run restating
         // its own standing task would propose itself forever.

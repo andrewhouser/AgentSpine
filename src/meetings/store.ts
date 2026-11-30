@@ -114,6 +114,21 @@ rawDb.exec(`
     failed INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_meeting_chat_meeting ON meeting_chat (meeting_id);
+  CREATE TABLE IF NOT EXISTS meeting_whispers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    meeting_id INTEGER NOT NULL,
+    created TEXT NOT NULL,
+    at_ms INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    signal TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    text TEXT NOT NULL,
+    source TEXT,
+    ref TEXT,
+    live INTEGER NOT NULL DEFAULT 0,
+    mark TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_meeting_whispers_meeting ON meeting_whispers (meeting_id);
 `);
 
 // Databases created before speaker detection have no `speaker` column.
@@ -294,6 +309,65 @@ export const addChat = (
     text,
   };
 };
+/**
+ * A line the sidecar offered without being asked (src/meetings/whisper.ts; PLAN-open-work section 18).
+ *
+ * `live` records whether it was shown during the meeting or only kept (Watch). `mark` is your verdict from the
+ * closeout and the only feedback there is: nothing here is learned from automatically.
+ */
+export type WhisperKind = "connection" | "move";
+export type WhisperMark = "not" | "useful";
+export interface WhisperRow {
+  /** Where in the meeting it was written, ms from the start. */
+  at_ms: number;
+  created: string;
+  id: number;
+  kind: WhisperKind;
+  live: boolean;
+  mark: null | WhisperMark;
+  meeting_id: number;
+  /** Why code raised it, in code's words: "circling 9 min", "matches Tuesday's meeting". */
+  reason: string;
+  /** `meeting:12` or a document path, for a connection. */
+  ref: null | string;
+  /** "circling", "running-out" or "connection". */
+  signal: string;
+  /** What the connection points at, as a person would name it. */
+  source: null | string;
+  /** The model's one sentence. Emptied when the transcript is pruned, because it paraphrases it. */
+  text: string;
+}
+
+const whisperRow = (r: Omit<WhisperRow, "live"> & { live: number }): WhisperRow => ({ ...r, live: r.live === 1 });
+
+export const addWhisper = (
+  meetingId: number,
+  w: Pick<WhisperRow, "at_ms" | "kind" | "live" | "reason" | "ref" | "signal" | "source" | "text">,
+): WhisperRow => {
+  const created = now();
+  const res = rawDb
+    .prepare("INSERT INTO meeting_whispers (meeting_id, created, at_ms, kind, signal, reason, text, source, ref, live) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    .run(meetingId, created, w.at_ms, w.kind, w.signal, w.reason, w.text, w.source, w.ref, w.live ? 1 : 0);
+  return { ...w, created, id: Number(res.lastInsertRowid), mark: null, meeting_id: meetingId };
+};
+
+export const listWhispers = (meetingId: number): WhisperRow[] =>
+  (rawDb.prepare("SELECT * FROM meeting_whispers WHERE meeting_id = ? ORDER BY id").all(meetingId) as unknown as (Omit<WhisperRow, "live"> & { live: number })[]).map(whisperRow);
+
+/** False when the line is not this meeting's. A mark can be taken back with null. */
+export const markWhisper = (meetingId: number, id: number, mark: null | WhisperMark): boolean =>
+  rawDb.prepare("UPDATE meeting_whispers SET mark = ? WHERE id = ? AND meeting_id = ?").run(mark, id, meetingId).changes > 0;
+
+/** How much has been recorded so far, which is what decides whether lines may be shown live. */
+export const whisperCounts = (): { lines: number; marked: number; meetings: number; useful: number } => {
+  const r = rawDb
+    .prepare(
+      "SELECT COUNT(*) AS lines, COUNT(DISTINCT meeting_id) AS meetings, COUNT(mark) AS marked, COALESCE(SUM(mark = 'useful'), 0) AS useful FROM meeting_whispers",
+    )
+    .get() as { lines: number; marked: number; meetings: number; useful: number };
+  return { lines: Number(r.lines), marked: Number(r.marked), meetings: Number(r.meetings), useful: Number(r.useful) };
+};
+
 export const listChat = (meetingId: number): ChatRow[] =>
   (
     rawDb.prepare("SELECT * FROM meeting_chat WHERE meeting_id = ? ORDER BY id").all(meetingId) as unknown as (Omit<
@@ -895,6 +969,11 @@ export const pruneTranscripts = (days: number, dryRun = false): number => {
   rawDb
     .prepare(`DELETE FROM meeting_chat WHERE meeting_id IN (${inList})`)
     .run();
+  // A whisper paraphrases the transcript, so its words go too. The row stays: it is one of the lines counted
+  // before whispers may be shown live, and its mark is the only record of whether it was any use.
+  rawDb
+    .prepare(`UPDATE meeting_whispers SET text = '' WHERE meeting_id IN (${inList})`)
+    .run();
   rawDb
     .prepare(`UPDATE meeting_work_items SET quote = NULL WHERE meeting_id IN (${inList})`)
     .run();
@@ -931,6 +1010,7 @@ export const deleteMeeting = (id: number): boolean => {
       "meeting_work_items",
       "meeting_tags",
       "meeting_chat",
+      "meeting_whispers",
     ]) {
       rawDb.prepare(`DELETE FROM ${table} WHERE meeting_id = ?`).run(id);
     }

@@ -1563,6 +1563,16 @@ final class APIClient {
         try await send(request("/api/meetings/\(id)/around", query: ["atMs": String(max(0, atMs))]), as: [AroundLine].self)
     }
 
+    /// The lines offered unasked in this meeting, and whether they are shown live yet (section 18).
+    func meetingWhispers(_ id: Int) async throws -> MeetingWhispers {
+        try await send(request("/api/meetings/\(id)/whispers"), as: MeetingWhispers.self)
+    }
+
+    /// Your verdict on one line: "useful", "not", or nil to take it back.
+    func markWhisper(_ meetingID: Int, whisper: Int, mark: String?) async throws {
+        try await sendRaw(jsonRequest("/api/meetings/\(meetingID)/whispers/\(whisper)/mark", method: "POST", body: ["mark": mark.map { $0 as Any } ?? NSNull()]))
+    }
+
     /// What you still owe the people in this meeting, from reviewed claims.
     func meetingHistory(_ id: Int) async throws -> [HistoryLine] {
         try await send(request("/api/meetings/\(id)/history"), as: [HistoryLine].self)
