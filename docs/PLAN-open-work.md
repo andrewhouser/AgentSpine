@@ -1028,9 +1028,6 @@ Left, code:
 - The microphone level thresholds on the Mac are the phone's numbers, unmeasured.
 - The Ask box on Today has no Voice switch; only the Ask screen and a conversation's composer do.
 - Started from Ask on web, a first reply that finishes before the conversation's microphone opens is not spoken.
-- On the iPhone and the Mac the hand-off from the new-conversation screen is a flag that does not name the
-  conversation (`VoiceChat.openNextWithVoice`), so a different thread opened first takes the switch. Web's note
-  names the conversation (`web/src/lib/voiceHandoff.ts`); the Swift one should too.
 - The Mac menu bar's quick ask has no Voice switch.
 
 ### V5. The Mac listens (built 2026-11-29 as a copy; two things wait on your OK)

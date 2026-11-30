@@ -224,19 +224,30 @@ final class VoiceChat {
         if state.on { listener.hold() }
     }
 
-    /// Set by the screen that starts a conversation while its Voice switch is on, and taken by
-    /// the thread that opens next. The thread is opened by id from several places and none of
-    /// them can be handed the starting screen's listener, so what is carried is the fact, and
-    /// each screen owns its own microphone: the starting screen closes its one before it sends.
-    static var openNextWithVoice = false
+    /// The one conversation that may open with Voice on: set by the screen that started it while
+    /// its own switch was on, and taken once by that conversation's thread. The thread is opened
+    /// by id from several places and none of them can be handed the starting screen's listener,
+    /// so what is carried is this note, and each screen owns its own microphone: the starting
+    /// screen closes its one before it sends.
+    ///
+    /// It names the conversation (2026-11-29). It was first a plain flag, and then whichever
+    /// thread was opened next took the switch: a microphone opening in a conversation nobody
+    /// asked to talk to. The web client's note has always named it (web/src/lib/voiceHandoff.ts);
+    /// this is the same rule.
+    private(set) static var voiceStartsIn: Int?
 
-    /// Take `openNextWithVoice` if it is set. For a thread whose first message was sent from
-    /// the new-conversation screen with Voice on: the same two events the table has for that,
-    /// switch on and then send, so its reply is read aloud. The microphone opens held, because
-    /// that reply is already being written.
-    func adoptStartedWithVoice() -> Bool {
-        guard VoiceChat.openNextWithVoice else { return false }
-        VoiceChat.openNextWithVoice = false
+    /// Leave the note for the conversation just started. A newer one replaces an older one.
+    static func handOffVoice(to conversationID: Int) {
+        voiceStartsIn = conversationID
+    }
+
+    /// Take the note if it names this conversation; any other conversation leaves it alone.
+    /// Then the same two events the table has for a thread started with Voice on, switch on and
+    /// send, so its reply is read aloud. The microphone opens held, because that reply is
+    /// already being written.
+    func adoptStartedWithVoice(conversationID: Int) -> Bool {
+        guard VoiceChat.voiceStartsIn == conversationID else { return false }
+        VoiceChat.voiceStartsIn = nil
         guard !state.on else { return true }
         apply(.switchOn, busy: { true })
         sent()

@@ -151,7 +151,7 @@ struct MacThreadDetail: View {
         .task {
             // Before the load, so a reply that ends during it is still read by the handler below.
             voice.reader = reader
-            let startedWithVoice = voice.adoptStartedWithVoice()
+            let startedWithVoice = voice.adoptStartedWithVoice(conversationID: conversationID)
             await load()
             // Started with Voice on and already answered before this screen had it: no stream
             // will end to read the reply and reopen the microphone, so do both here.

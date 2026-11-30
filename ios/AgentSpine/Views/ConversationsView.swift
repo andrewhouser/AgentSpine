@@ -324,8 +324,10 @@ struct ConversationsView: View {
             }
         }
         .sheet(isPresented: $isComposing) {
-            NewTaskSheet(draft: $draft, isSending: $isSending, initialProjectID: composeProjectID) { task, projectID in
+            NewTaskSheet(draft: $draft, isSending: $isSending, initialProjectID: composeProjectID) { task, projectID, withVoice in
                 guard let id = await state.startThread(task: task, projectID: projectID) else { return false }
+                // Named before the thread is opened, so only this conversation takes the switch.
+                if withVoice { VoiceChat.handOffVoice(to: id) }
                 isComposing = false
                 openThread = id
                 return true
@@ -383,7 +385,9 @@ struct NewTaskSheet: View {
     /// Preselects the picker when the sheet was opened from a project's own "+".
     var initialProjectID: Int?
     /// True when the thread was started, which is when the Voice switch moves to it.
-    let send: (String, Int?) async -> Bool
+    /// The last argument says the Voice switch was on, so the caller names the new conversation
+    /// as the one that opens with it.
+    let send: (String, Int?, Bool) async -> Bool
 
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
@@ -481,14 +485,11 @@ struct NewTaskSheet: View {
         }
         let withVoice = voice.isOn
         if withVoice { voice.switchOff() }
-        VoiceChat.openNextWithVoice = withVoice
         isSending = true
-        let started = await send(trimmed, projectID)
+        let started = await send(trimmed, projectID, withVoice)
         isSending = false
-        if !started {
-            VoiceChat.openNextWithVoice = false
-            if withVoice, !voice.isOn { voice.toggle { false } }
-        }
+        // Nothing was started, so there is no conversation to name and no note was left.
+        if !started, withVoice, !voice.isOn { voice.toggle { false } }
     }
 
     /// The same switch and the same line as a thread's composer.

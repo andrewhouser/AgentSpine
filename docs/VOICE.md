@@ -28,7 +28,8 @@ shipped in the composer only, and the first question was where it was). What you
 conversation exactly as typing and Enter would, and a question typed with the switch on does the same. The
 conversation opens with the switch already on, so the first reply is read aloud. The microphone has one owner
 at a time: the Ask screen closes its own when it is left, and leaves a note naming the one conversation that
-may open with voice on (`web/src/lib/voiceHandoff.ts`, taken once). If the first reply finishes before the
+may open with voice on (`web/src/lib/voiceHandoff.ts` on web, `VoiceChat.voiceStartsIn` in Swift; taken once,
+and only by the conversation it names). If the first reply finishes before the
 conversation's microphone has opened, that reply is on screen only.
 
 The rules are one small reducer, `web/src/lib/voiceSwitch.ts`, tested against a table of cases in

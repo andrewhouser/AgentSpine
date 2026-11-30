@@ -85,11 +85,11 @@ struct MacNewThread: View {
         let task = typed.isEmpty ? "What is this?" : typed
         isSending = true
         defer { isSending = false }
-        // One owner of the microphone: this screen's is closed before the thread exists, and the
-        // thread is told to open with Voice on. Put back below if nothing was started.
+        // One owner of the microphone: this screen's is closed before the thread exists. Once the
+        // thread has an id it is named as the one that opens with Voice on. Put back below if
+        // nothing was started.
         let withVoice = voice.isOn
         if withVoice { voice.switchOff() }
-        VoiceChat.openNextWithVoice = withVoice
         if let existing = conversationID {
             // Made for the first attachment; the message goes into it.
             do {
@@ -99,6 +99,7 @@ struct MacNewThread: View {
                 staged = []
                 conversationID = nil
                 error = nil
+                if withVoice { VoiceChat.handOffVoice(to: existing) }
                 started(existing)
             } catch {
                 self.error = error.localizedDescription
@@ -107,6 +108,7 @@ struct MacNewThread: View {
         } else if let id = await state.startThread(task: task) {
             draft = ""
             error = nil
+            if withVoice { VoiceChat.handOffVoice(to: id) }
             started(id)
         } else {
             error = state.loadError ?? "Could not start the thread."
@@ -114,9 +116,8 @@ struct MacNewThread: View {
         }
     }
 
-    /// Nothing was started, so no thread will take the switch: it stays here, on if it was on.
+    /// Nothing was started, so no thread was named to take the switch: it stays here, on if it was on.
     private func keepVoice(_ wasOn: Bool) {
-        VoiceChat.openNextWithVoice = false
         if wasOn, !voice.isOn { voice.toggle { false } }
     }
 }
