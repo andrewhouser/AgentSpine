@@ -1009,6 +1009,9 @@ the switch rendering off in a browser. What was not: the switch on, in any state
 this has had a microphone or the voice service.
 
 Left, yours, once V6 is done, on each of web, iPhone and Mac:
+- Switch on under the Ask box and speak: a conversation starts, opens with Voice on, and the reply is spoken.
+  (The switch was added to Ask and the new-conversation screens the same day; on web it was seen rendering there,
+  off, and no further.)
 - Switch on: it listens at once, with no wake word. What you say appears as your message.
 - Type with it on: the reply is spoken.
 - Switch off mid-reply: the sound stops, the text keeps coming.
@@ -1023,6 +1026,12 @@ Left, code:
 - `useVoiceSession.ts` itself has no test; only the reducer and the planner do.
 - Pressing "Read aloud" while Voice is on is heard by the microphone on the iPhone and the Mac.
 - The microphone level thresholds on the Mac are the phone's numbers, unmeasured.
+- The Ask box on Today has no Voice switch; only the Ask screen and a conversation's composer do.
+- Started from Ask on web, a first reply that finishes before the conversation's microphone opens is not spoken.
+- On the iPhone and the Mac the hand-off from the new-conversation screen is a flag that does not name the
+  conversation (`VoiceChat.openNextWithVoice`), so a different thread opened first takes the switch. Web's note
+  names the conversation (`web/src/lib/voiceHandoff.ts`); the Swift one should too.
+- The Mac menu bar's quick ask has no Voice switch.
 
 ### V5. The Mac listens (built 2026-11-29 as a copy; two things wait on your OK)
 

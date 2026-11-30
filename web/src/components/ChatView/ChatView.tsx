@@ -10,6 +10,7 @@ import { useVoiceConfig } from "../../hooks/useVoiceConfig.ts";
 import { useVoiceSession } from "../../hooks/useVoiceSession.ts";
 import { api } from "../../lib/api.ts";
 import { keepsFollowing } from "../../lib/scroll-follow.ts";
+import { takeVoice } from "../../lib/voiceHandoff.ts";
 import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
 import { Composer } from "../Composer/Composer.tsx";
 import { ThreadInspector } from "../ThreadInspector/ThreadInspector.tsx";
@@ -160,7 +161,14 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
     settings: voiceConfig.settings,
     speakReady: voiceConfig.status?.speakReady ?? false,
   });
-  const { notifyPartial, notifyReply, typed: voiceTyped } = voice;
+  const { enable: enableVoice, notifyPartial, notifyReply, typed: voiceTyped } = voice;
+
+  // Asked from the Ask box with Voice on: open with the switch on, and treat the question as sent with it on so
+  // its reply is read aloud. The note is taken once, so a later visit to this conversation opens no microphone.
+  useEffect(() => {
+    if (!takeVoice(conversationId)) return;
+    void enableVoice().then(() => voiceTyped(Promise.resolve()));
+  }, [conversationId, enableVoice, voiceTyped]);
 
   const onRunComplete = useCallback(() => {
     // The persisted turn supersedes the streamed one, but only once it is here. Clearing the

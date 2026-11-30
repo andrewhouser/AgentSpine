@@ -246,8 +246,8 @@ the difference is stark: *"great um i by profession and choice uh i'm a tester"*
 `MEETING_CORRECTIONS`, where a prompt was measured *not* to fix a misheard name. A prompt
 biases style reliably and vocabulary poorly; the two knobs exist because those differ.
 
-**You can talk to it and type to it in the same thread.** Turn on *Voice* in the composer (web,
-iPhone and Mac) and talk: it answers out loud, shows what you said and what it answered in the
+**You can talk to it and type to it in the same thread.** Turn on *Voice* in the composer or
+under the Ask box (web, iPhone and Mac) and talk: it answers out loud, shows what you said and what it answered in the
 thread, and keeps listening until you stop for a configurable timeout, after which the wake word
 ("Gianna", configurable) brings it back. While Voice is on a typed message is answered aloud
 too. Switching it off stops the sound at once and the answer keeps arriving as text. Listening reuses the Whisper models above; speaking uses a local

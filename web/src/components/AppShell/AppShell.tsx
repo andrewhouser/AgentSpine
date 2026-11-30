@@ -11,6 +11,7 @@ import { useStatus } from "../../hooks/useStatus.ts";
 import { api } from "../../lib/api.ts";
 import { isWaiting, needsYou } from "../../lib/attention.ts";
 import { readRoute, writeRoute } from "../../lib/route.ts";
+import { handOffVoice } from "../../lib/voiceHandoff.ts";
 import { ActivityView } from "../ActivityView/ActivityView.tsx";
 import { AskView } from "../AskView/AskView.tsx";
 import { BuildsView } from "../BuildsView/BuildsView.tsx";
@@ -183,9 +184,11 @@ export const AppShell = () => {
    * The ask bar (section 15, R1): a new conversation, in the project when there is one, and the
    * typed text as its first message. The scope is the conversation's project and nothing else.
    */
-  const ask = async (text: string, projectId?: number): Promise<void> => {
+  const ask = async (text: string, projectId?: number, withVoice = false): Promise<void> => {
     const created = await create(projectId);
     await api.sendMessage(created.id, text);
+    // Asked with the Voice switch on: the conversation opens with it on (web/src/lib/voiceHandoff.ts).
+    if (withVoice) handOffVoice(created.id);
     go({ conversationId: created.id, view: "chat" });
   };
 
@@ -316,7 +319,7 @@ export const AppShell = () => {
             title="Knowledge"
           />
         )}
-        {route.view === "ask" && <AskView onAsk={(text) => ask(text)} onOpenConversation={(id) => go({ conversationId: id, view: "chat" })} />}
+        {route.view === "ask" && <AskView onAsk={(text, withVoice) => ask(text, undefined, withVoice)} onOpenConversation={(id) => go({ conversationId: id, view: "chat" })} />}
         {route.view === "people" && <PeopleView initialId={personToOpen} key={personToOpen ?? "list"} />}
         {route.view === "project" && route.projectId !== null && (
           <ProjectView

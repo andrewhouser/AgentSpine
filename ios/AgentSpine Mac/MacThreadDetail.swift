@@ -148,7 +148,17 @@ struct MacThreadDetail: View {
             }
             .inspectorColumnWidth(min: 240, ideal: 280, max: 360)
         }
-        .task { await load() }
+        .task {
+            // Before the load, so a reply that ends during it is still read by the handler below.
+            voice.reader = reader
+            let startedWithVoice = voice.adoptStartedWithVoice()
+            await load()
+            // Started with Voice on and already answered before this screen had it: no stream
+            // will end to read the reply and reopen the microphone, so do both here.
+            if startedWithVoice, !stream.isLive, !isSettling {
+                await voice.replyFinished(reading: thread?.turns.last?.summary) { stream.isLive || isSettling }
+            }
+        }
         .onAppear {
             voice.reader = reader
             voice.listener.onCommand = { text in

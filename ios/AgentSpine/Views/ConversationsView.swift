@@ -325,10 +325,10 @@ struct ConversationsView: View {
         }
         .sheet(isPresented: $isComposing) {
             NewTaskSheet(draft: $draft, isSending: $isSending, initialProjectID: composeProjectID) { task, projectID in
-                if let id = await state.startThread(task: task, projectID: projectID) {
-                    isComposing = false
-                    openThread = id
-                }
+                guard let id = await state.startThread(task: task, projectID: projectID) else { return false }
+                isComposing = false
+                openThread = id
+                return true
             }
         }
         .navigationDestination(item: $openThread) { id in
@@ -382,12 +382,18 @@ struct NewTaskSheet: View {
     @Binding var isSending: Bool
     /// Preselects the picker when the sheet was opened from a project's own "+".
     var initialProjectID: Int?
-    let send: (String, Int?) async -> Void
+    /// True when the thread was started, which is when the Voice switch moves to it.
+    let send: (String, Int?) async -> Bool
 
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focused: Bool
     @State private var projectID: Int?
+    /// The Voice switch before there is a thread (PLAN-open-work section 17, V4). It owns the
+    /// microphone only while this sheet is up: it is closed before the task goes, and the thread
+    /// that opens takes the switch over with a microphone of its own.
+    @State private var voice = VoiceChat(listener: HandsFree())
 
     private var projects: [Project] { state.projects }
 
@@ -424,6 +430,8 @@ struct NewTaskSheet: View {
                 .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                 .foregroundStyle(Spine.Palette.textDim)
 
+                voiceRow
+
                 Spacer()
             }
             .padding()
@@ -438,11 +446,7 @@ struct NewTaskSheet: View {
                         ProgressView()
                     } else {
                         Button("Send") {
-                            Task {
-                                isSending = true
-                                await send(trimmed, projectID)
-                                isSending = false
-                            }
+                            Task { await submit() }
                         }
                         .disabled(trimmed.isEmpty)
                         .fontWeight(.semibold)
@@ -452,6 +456,70 @@ struct NewTaskSheet: View {
             .onAppear {
                 focused = true
                 projectID = initialProjectID
+                voice.listener.onCommand = { text in
+                    // Shown in the field while it goes, then sent as typing it would be.
+                    draft = text
+                    Task { await submit() }
+                }
+            }
+            .onDisappear { voice.switchOff() }
+            // Foreground only (decided 2026-11-29), the same as in a thread.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { voice.switchOff() }
+            }
+        }
+    }
+
+    /// Typed or spoken, the task goes the same way. With Voice on, this sheet's microphone is
+    /// closed first, so there is one owner at a time, and the thread is told to open with Voice
+    /// on. If nothing was started the switch stays here, as it was.
+    private func submit() async {
+        guard !trimmed.isEmpty, !isSending else {
+            // Nothing usable was heard: reopen rather than leave the microphone held.
+            if voice.isOn, !isSending { voice.listener.resume() }
+            return
+        }
+        let withVoice = voice.isOn
+        if withVoice { voice.switchOff() }
+        VoiceChat.openNextWithVoice = withVoice
+        isSending = true
+        let started = await send(trimmed, projectID)
+        isSending = false
+        if !started {
+            VoiceChat.openNextWithVoice = false
+            if withVoice, !voice.isOn { voice.toggle { false } }
+        }
+    }
+
+    /// The same switch and the same line as a thread's composer.
+    private var voiceRow: some View {
+        HStack(spacing: 8) {
+            Button {
+                voice.toggle { isSending }
+            } label: {
+                Image(systemName: voice.isOn ? "waveform.circle.fill" : "waveform.circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(voice.isOn ? Spine.Palette.accent : Spine.Palette.textDim)
+                    .frame(width: 34, height: 34)
+            }
+            .accessibilityLabel("Voice")
+            .accessibilityValue(voice.isOn ? "On" : "Off")
+            .accessibilityHint("Say the task instead of typing it, and hear the reply. Everything still appears on screen.")
+
+            if let problem = voice.problem {
+                Text(problem)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let label = voice.label(thinking: isSending) {
+                Label(label, systemImage: "waveform")
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .accessibilityLabel("Voice: \(label)")
+            } else {
+                Text("Voice")
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
             }
         }
     }

@@ -23,6 +23,14 @@ toolbar button on the iPhone, and it is new on the Mac. The rules are the same o
 - **A reply cut at `VOICE_MAX_CHARS` ends with "The rest is on the screen."**
 - **Speech that fails costs the sound for that reply only.** The text is there and listening goes on.
 
+**It is also on the Ask box and the new-conversation screens** (added 2026-11-29, the same day: the switch
+shipped in the composer only, and the first question was where it was). What you say there starts a
+conversation exactly as typing and Enter would, and a question typed with the switch on does the same. The
+conversation opens with the switch already on, so the first reply is read aloud. The microphone has one owner
+at a time: the Ask screen closes its own when it is left, and leaves a note naming the one conversation that
+may open with voice on (`web/src/lib/voiceHandoff.ts`, taken once). If the first reply finishes before the
+conversation's microphone has opened, that reply is on screen only.
+
 The rules are one small reducer, `web/src/lib/voiceSwitch.ts`, tested against a table of cases in
 `test/fixtures/voice-switch.json`. The Swift port is `VoiceSwitch` in `ios/AgentSpine/Core/ReadAloud.swift`.
 There is no Swift test target, so the port matches the table by reading, not by a test: change the table

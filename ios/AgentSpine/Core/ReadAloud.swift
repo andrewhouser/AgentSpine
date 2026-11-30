@@ -224,6 +224,25 @@ final class VoiceChat {
         if state.on { listener.hold() }
     }
 
+    /// Set by the screen that starts a conversation while its Voice switch is on, and taken by
+    /// the thread that opens next. The thread is opened by id from several places and none of
+    /// them can be handed the starting screen's listener, so what is carried is the fact, and
+    /// each screen owns its own microphone: the starting screen closes its one before it sends.
+    static var openNextWithVoice = false
+
+    /// Take `openNextWithVoice` if it is set. For a thread whose first message was sent from
+    /// the new-conversation screen with Voice on: the same two events the table has for that,
+    /// switch on and then send, so its reply is read aloud. The microphone opens held, because
+    /// that reply is already being written.
+    func adoptStartedWithVoice() -> Bool {
+        guard VoiceChat.openNextWithVoice else { return false }
+        VoiceChat.openNextWithVoice = false
+        guard !state.on else { return true }
+        apply(.switchOn, busy: { true })
+        sent()
+        return true
+    }
+
     /// A reply is in. `reading` is its text when it is one to read aloud, decided by the caller
     /// before it sends anything else, since the next send settles the next reply's answer.
     func replyFinished(reading: String?, busy: () -> Bool) async {

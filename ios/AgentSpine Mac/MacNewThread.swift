@@ -14,6 +14,10 @@ struct MacNewThread: View {
     /// Created when the first image is attached. The server only binds an upload to a turn in
     /// the same conversation, so the thread has to exist before the picture can go up.
     @State private var conversationID: Int?
+    /// The Voice switch before there is a thread (PLAN-open-work section 17, V4). It owns the
+    /// microphone only while this screen is up: it is closed before the first message goes, and
+    /// the thread that opens takes the switch over with a microphone of its own.
+    @State private var voice = VoiceChat(listener: MacHandsFree())
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,11 +37,23 @@ struct MacNewThread: View {
                 uploading: uploading,
                 attach: { urls in Task { await upload(urls) } },
                 removeStaged: { gone in staged.removeAll { $0.id == gone.id } },
+                voiceOn: voice.isOn,
+                voiceLabel: voice.label(thinking: isSending),
+                voiceProblem: voice.problem,
+                toggleVoice: { voice.toggle { isSending } },
                 send: { Task { await send() } }
             )
         }
         .background(Spine.Palette.bg)
         .navigationTitle("New thread")
+        .onAppear {
+            voice.listener.onCommand = { text in
+                // Shown in the box while it goes, then sent as typing it would be.
+                draft = text
+                Task { await send() }
+            }
+        }
+        .onDisappear { voice.switchOff() }
     }
 
     /// Uploaded with no conversation yet; the first message adopts them.
@@ -69,6 +85,11 @@ struct MacNewThread: View {
         let task = typed.isEmpty ? "What is this?" : typed
         isSending = true
         defer { isSending = false }
+        // One owner of the microphone: this screen's is closed before the thread exists, and the
+        // thread is told to open with Voice on. Put back below if nothing was started.
+        let withVoice = voice.isOn
+        if withVoice { voice.switchOff() }
+        VoiceChat.openNextWithVoice = withVoice
         if let existing = conversationID {
             // Made for the first attachment; the message goes into it.
             do {
@@ -81,6 +102,7 @@ struct MacNewThread: View {
                 started(existing)
             } catch {
                 self.error = error.localizedDescription
+                keepVoice(withVoice)
             }
         } else if let id = await state.startThread(task: task) {
             draft = ""
@@ -88,6 +110,13 @@ struct MacNewThread: View {
             started(id)
         } else {
             error = state.loadError ?? "Could not start the thread."
+            keepVoice(withVoice)
         }
+    }
+
+    /// Nothing was started, so no thread will take the switch: it stays here, on if it was on.
+    private func keepVoice(_ wasOn: Bool) {
+        VoiceChat.openNextWithVoice = false
+        if wasOn, !voice.isOn { voice.toggle { false } }
     }
 }

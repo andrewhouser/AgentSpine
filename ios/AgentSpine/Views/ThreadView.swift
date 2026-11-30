@@ -142,7 +142,17 @@ struct ThreadView: View {
             .presentationDetents([.medium, .large])
         }
         .refreshable { await load() }
-        .task { await load() }
+        .task {
+            // Before the load, so a reply that ends during it is still read by the handler below.
+            voice.reader = reader
+            let startedWithVoice = voice.adoptStartedWithVoice()
+            await load()
+            // Started with Voice on and already answered before this screen had it: no stream
+            // will end to read the reply and reopen the microphone, so do both here.
+            if startedWithVoice, !stream.isLive, !isSettling {
+                await voice.replyFinished(reading: thread?.turns.last?.summary) { stream.isLive || isSettling }
+            }
+        }
         .onChange(of: stream.phase) { _, phase in
             // The turn is over: reload so it is rendered from the ledger rather than from a
             // stream that is about to be discarded. The reload is also what picks up anything
