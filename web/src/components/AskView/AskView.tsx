@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { SearchHit } from "../../lib/types.ts";
 
-import { useVoiceConfig } from "../../hooks/useVoiceConfig.ts";
-import { useVoiceSession } from "../../hooks/useVoiceSession.ts";
 import { api } from "../../lib/api.ts";
 import { matchedLine } from "../../lib/search.ts";
-import { AskBar } from "../AskBar/AskBar.tsx";
+import { VoiceAskBar } from "../AskBar/VoiceAskBar.tsx";
 import styles from "../ListPage/ListPage.module.css";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
-import { VoiceBar } from "../VoiceBar/VoiceBar.tsx";
 
 interface AskViewProps {
   /** `withVoice`: the Voice switch was on, so the conversation opens with it on and reads the reply aloud. */
@@ -24,19 +21,11 @@ interface AskViewProps {
  * before it is asked again. With the box empty, the starred replies show instead.
  *
  * The Voice switch is here as well as in a conversation's composer (2026-11-29): it shipped in the composer only,
- * and this is where a conversation starts. What you say starts one exactly as Enter does. The microphone is this
- * screen's until the conversation opens; leaving closes it, and the conversation opens its own with the switch on.
+ * and this is where a conversation starts (`VoiceAskBar`, which Today uses too).
  */
 export const AskView = ({ onAsk, onOpenConversation }: AskViewProps) => {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
-  const voiceConfig = useVoiceConfig();
-  const voice = useVoiceSession({
-    onSend: useCallback((text: string) => onAsk(text, true), [onAsk]),
-    settings: voiceConfig.settings,
-    // Nothing is answered on this screen, so nothing is spoken on it.
-    speakReady: false,
-  });
   const [starred, setStarred] = useState<{ conversationId: number; conversationTitle: null | string; id: number; note: null | string; task: null | string }[]>([]);
 
   // Debounced, and a superseded response must not overwrite a newer one.
@@ -66,8 +55,7 @@ export const AskView = ({ onAsk, onOpenConversation }: AskViewProps) => {
   return (
     <div className={styles.page}>
       <PageHeader subtitle="Press Enter to start a conversation. As you type, what was said before shows below." title="Ask" />
-      <AskBar onAsk={(text) => onAsk(text, voice.state !== "off")} onTextChange={setQ} placeholder="Ask anything…" />
-      {voiceConfig.status && <VoiceBar session={voice} settings={voiceConfig.settings} status={voiceConfig.status} />}
+      <VoiceAskBar onAsk={onAsk} onTextChange={setQ} placeholder="Ask anything…" />
 
       {q.trim().length >= 2 && (
         <div className={styles.toolbar}>Said before{hits.length > 0 ? ` (${hits.length})` : ""}</div>

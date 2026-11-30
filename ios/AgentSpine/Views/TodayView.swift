@@ -18,6 +18,8 @@ struct TodayView: View {
     @Environment(ReadAloud.self) private var reader
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [TodayTarget] = []
+    /// The ask bar's Voice switch: say the question, and the thread it starts opens with Voice on.
+    @State private var askVoice = VoiceChat(listener: HandsFree())
     @State private var reviewing: TodayApproval?
 
     private var store: TodayStore { TodayStore.shared }
@@ -53,7 +55,7 @@ struct TodayView: View {
             .navigationBarTitleDisplayMode(.inline)
             // The ask bar (section 15, R1): what you type, and nothing from the rows above, starts a thread.
             .safeAreaInset(edge: .bottom) {
-                AskBar(placeholder: "Ask about your day…") { id in path.append(.thread(id)) }
+                AskBar(placeholder: "Ask about your day…", voice: askVoice) { id in path.append(.thread(id)) }
                     .background(Spine.Palette.bg)
             }
             .navigationDestination(for: TodayTarget.self) { target in

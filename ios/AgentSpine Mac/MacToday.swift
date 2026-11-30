@@ -14,6 +14,9 @@ struct MacTodayView: View {
 
     @Environment(AppState.self) private var state
     @State private var reviewing: TodayApproval?
+    /// The ask bar's Voice switch: say the question, and the thread it starts opens with Voice on.
+    /// `MacHandsFree` refuses while a meeting is being recorded on this Mac.
+    @State private var askVoice = VoiceChat(listener: MacHandsFree())
     /// The approval the panel shows; nil means the first one waiting.
     @State private var chosen: Int?
     @State private var wide = false
@@ -60,7 +63,7 @@ struct MacTodayView: View {
         .background(Spine.Palette.bg)
         // The ask bar (section 15, R1): what you type, and nothing from the rows above, starts a thread.
         .safeAreaInset(edge: .bottom) {
-            AskBar(placeholder: "Ask about your day…") { id in open(.thread(id)) }
+            AskBar(placeholder: "Ask about your day…", voice: askVoice) { id in open(.thread(id)) }
                 .background(Spine.Palette.bg)
         }
         .navigationTitle("Today")

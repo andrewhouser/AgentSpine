@@ -357,7 +357,7 @@ export const AppShell = () => {
             </>
           ) : (
             <TodayView
-              onAsk={(text) => ask(text)}
+              onAsk={(text, withVoice) => ask(text, undefined, withVoice)}
               onChanged={onTurnComplete}
               onNewChat={() => void newChat()}
               onOpenConversation={(id) => go({ conversationId: id, view: "chat" })}

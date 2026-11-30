@@ -509,9 +509,16 @@ struct AskBar: View {
     let placeholder: String
     var projectID: Int?
     var scopeLabel: String?
+    /// The Voice switch (PLAN-open-work section 17, V4), for the screens that ask for it: Today, since
+    /// 2026-11-29. Nil shows no switch, which is every other ask bar. The screen makes it, because the
+    /// listener is the phone's or the Mac's and this file is compiled for both. It owns the microphone
+    /// only while this bar is on screen: it is closed before the question goes, and the thread that
+    /// opens takes the switch with a microphone of its own.
+    var voice: VoiceChat?
     /// Open the conversation the question started.
     let opened: (Int) -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var text = ""
     @State private var busy = false
     @State private var error: String?
@@ -550,23 +557,81 @@ struct AskBar: View {
                     .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                     .foregroundStyle(Spine.Palette.danger)
             }
+            if let voice { voiceRow(voice) }
         }
         .padding(.horizontal, Spine.Space.md)
         .padding(.vertical, Spine.Space.sm)
+        .onAppear {
+            voice?.listener.onCommand = { said in
+                // Shown in the box while it goes, then sent as typing it would be.
+                text = said
+                Task { await send() }
+            }
+        }
+        .onDisappear { voice?.switchOff() }
+        // Foreground only (decided 2026-11-29), the same as in a thread.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { voice?.switchOff() }
+        }
+    }
+
+    /// The same switch and the same line as the new-conversation screens.
+    private func voiceRow(_ voice: VoiceChat) -> some View {
+        HStack(spacing: Spine.Space.sm) {
+            Button {
+                voice.toggle { busy }
+            } label: {
+                Image(systemName: voice.isOn ? "waveform.circle.fill" : "waveform.circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(voice.isOn ? Spine.Palette.accent : Spine.Palette.textDim)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Voice")
+            .accessibilityValue(voice.isOn ? "On" : "Off")
+            .accessibilityHint("Say the question instead of typing it, and hear the reply. Everything still appears on screen.")
+
+            if let problem = voice.problem {
+                Text(problem)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let label = voice.label(thinking: busy) {
+                Label(label, systemImage: "waveform")
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .accessibilityLabel("Voice: \(label)")
+            } else {
+                Text("Voice")
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+            }
+        }
+        .padding(.leading, Spine.Space.xs)
     }
 
     private func send() async {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !busy else { return }
+        guard !t.isEmpty, !busy else {
+            // Nothing usable was heard: reopen rather than leave the microphone held.
+            if let voice, voice.isOn, !busy { voice.listener.resume() }
+            return
+        }
+        // One owner of the microphone: this bar's is closed before the thread exists.
+        let withVoice = voice?.isOn ?? false
+        if withVoice { voice?.switchOff() }
         busy = true
         error = nil
         defer { busy = false }
         do {
             let id = try await TodayStore.shared.ask(t, projectID: projectID)
             text = ""
+            // Named before the thread is opened, so only this conversation takes the switch.
+            if withVoice { VoiceChat.handOffVoice(to: id) }
             opened(id)
         } catch {
             self.error = error.localizedDescription
+            // Nothing was started, so no conversation was named: the switch stays here, on if it was on.
+            if withVoice, let voice, !voice.isOn { voice.toggle { false } }
         }
     }
 }

@@ -47,7 +47,8 @@ final class Dictation {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("dictation-\(UUID().uuidString).m4a")
         do {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+            // A2DP for the same reason as ReadAloud: whatever plays next must not fall back to the speaker.
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
             AudioSessionGate.settle()
             try session.setActive(true)
             let recorder = try AVAudioRecorder(url: url, settings: [

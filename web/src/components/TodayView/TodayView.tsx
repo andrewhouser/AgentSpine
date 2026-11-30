@@ -21,7 +21,7 @@ import {
   todayTodosLine,
 } from "../../lib/today.ts";
 import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
-import { AskBar } from "../AskBar/AskBar.tsx";
+import { VoiceAskBar } from "../AskBar/VoiceAskBar.tsx";
 import { DecisionPanel } from "../DecisionPanel/DecisionPanel.tsx";
 import { Icon } from "../Icon/Icon.tsx";
 import own from "./TodayView.module.css";
@@ -42,7 +42,7 @@ const GREETING = "A little clarity for your day.";
 
 interface TodayViewProps {
   /** The ask bar: start an ordinary chat turn with this text, scoped to nothing (section 15, R1). */
-  onAsk: (text: string) => Promise<void>;
+  onAsk: (text: string, withVoice?: boolean) => Promise<void>;
   /** Something here was answered, so the sidebar's dots and the tab title should be read again. */
   onChanged: () => void;
   onNewChat: () => void;
@@ -347,7 +347,7 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenMeeting,
           {today.calendarAsOf && <div className={own.asOf}>Calendar as of {dayTime(today.calendarAsOf)}</div>}
         </section>
 
-        <AskBar onAsk={onAsk} placeholder="What would you like to move forward?" />
+        <VoiceAskBar onAsk={onAsk} placeholder="What would you like to move forward?" />
       </div>
 
       {panelId !== null && <DecisionPanel confirmationId={panelId} key={panelId} onResolved={reload} />}

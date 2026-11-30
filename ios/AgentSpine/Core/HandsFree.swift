@@ -149,7 +149,9 @@ final class HandsFree: VoiceListener {
         defer { try? FileManager.default.removeItem(at: url) }
         let recorder: AVAudioRecorder
         do {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+            // A2DP so a reply read between takes still goes to connected headphones (see ReadAloud). Not
+            // HFP: that would move the microphone to the headset and drop playback to call quality.
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
             AudioSessionGate.settle()
             try session.setActive(true)
             recorder = try AVAudioRecorder(url: url, settings: [

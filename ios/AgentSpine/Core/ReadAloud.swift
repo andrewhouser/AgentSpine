@@ -54,7 +54,11 @@ final class ReadAloud: NSObject, AVAudioPlayerDelegate {
             do {
                 // macOS has no audio session to configure: AVAudioPlayer just plays.
                 #if os(iOS)
-                try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker])
+                // `.allowBluetoothA2DP` is what sends this to AirPods. A play-and-record session does not
+                // use Bluetooth output unless told to, and without it Read aloud came out of the phone's
+                // speaker with AirPods connected and in use (found 2026-11-29). `.defaultToSpeaker` only
+                // chooses between the phone's own speaker and earpiece when nothing else is connected.
+                try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
                 AudioSessionGate.settle()
                 try AVAudioSession.sharedInstance().setActive(true)
                 #endif
