@@ -913,6 +913,7 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
 
         {(recording || live.lines.length > 0) && (
           <div className={styles.liveArea}>
+            {recording && live.meetingId !== null && <LiveMoments meetingId={live.meetingId} />}
             <div className={styles.transcript}>
               {live.lines.map((line) => (
                 <p className={styles.line} key={line.key}>
@@ -925,7 +926,6 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
               )}
               <div ref={tail} />
             </div>
-            {recording && live.meetingId !== null && <LiveMoments meetingId={live.meetingId} />}
             {recording && (
               <Sidecar
                 answer={live.answer}

@@ -651,9 +651,14 @@ button.tag {
 
 /* Marks and the line from your history, while recording (section 15, R4). */
 .moments {
-  display: grid;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 0 0 10px;
+
+  /* Its own row of .liveArea. As an ordinary cell it took the sidecar's column, stretched the button
+     to the transcript's height and pushed the sidecar onto the next row. */
+  grid-column: 1 / -1;
 }
 
 .markButton {
@@ -662,7 +667,6 @@ button.tag {
   border-radius: var(--radius-sm);
   color: var(--attention);
   font-weight: 600;
-  justify-self: start;
   padding: 6px 14px;
 }
 
@@ -687,6 +691,7 @@ button.tag {
   background: var(--accent-soft);
   border: 1px solid var(--accent-line);
   border-radius: var(--radius-sm);
+  flex-basis: 100%;
   font-size: 0.8125rem;
   padding: 8px 10px;
 }
