@@ -87,6 +87,66 @@ DEFAULT_LANG = os.environ.get("TTS_LANG", "en-us")
 # and should not trust its caller to have done so.
 MAX_CHARS = int(os.environ.get("TTS_MAX_CHARS", "4000"))
 
+# --- Words spelled alike and said differently -----------------------------------------
+#
+# espeak-ng picks one pronunciation for "wind", "read", "lead", "close" mostly by rule, with
+# little sense of the sentence, and Kokoro then says the wrong word perfectly. misaki, the
+# phonemizer Kokoro was trained with, tags each word's part of speech first ("wind the clock"
+# against "the wind is strong") and falls back to espeak-ng for words it does not know.
+#
+# Measured 2026-11-29 on 26 sentences, two each for 13 such words: espeak-ng 16 right (18 by
+# ear: two of its verbs were only stressed differently), misaki 22. What misaki still misses
+# are two nouns spelled alike ("made of lead", "a large bass", "took a bow") and "a minute
+# difference": part of speech does not tell those apart.
+#
+# It is optional because it is heavy. `misaki[en]` brings spaCy and PyTorch: ~890 MB on disk
+# and ~430 MB resident against a service that is otherwise small, and ~4 s more to start. The
+# words themselves cost ~1 ms a sentence. So `auto` uses it when it is installed and says
+# nothing when it is not, `espeak` never uses it, and `misaki` is for finding out why it did
+# not load. Install: `VIRTUAL_ENV=~/.venvs/tts uv pip install "misaki[en]"`, then run the
+# service once with VIRTUAL_ENV set so misaki can fetch spaCy's small English model.
+G2P_MODE = os.environ.get("TTS_G2P", "auto")
+_g2p = None
+_g2p_note = "not loaded yet"
+
+
+def _load_g2p():
+    """misaki's English G2P, or None. Never raises: speech with espeak-ng beats no speech."""
+    global _g2p, _g2p_note
+    if _g2p is not None or G2P_MODE == "espeak":
+        if G2P_MODE == "espeak":
+            _g2p_note = "espeak-ng (TTS_G2P=espeak)"
+        return _g2p
+    if not DEFAULT_LANG.lower().startswith("en"):
+        _g2p_note = f"espeak-ng (misaki is used for English only, not {DEFAULT_LANG})"
+        return None
+    try:
+        from misaki import en, espeak
+
+        british = DEFAULT_LANG.lower() == "en-gb"
+        g2p = en.G2P(trf=False, british=british, fallback=espeak.EspeakFallback(british=british))
+        g2p("Warm up.")
+        _g2p = g2p
+        _g2p_note = "misaki"
+    except Exception as err:  # not installed, or its model could not be fetched
+        _g2p_note = f"espeak-ng (misaki unavailable: {type(err).__name__}: {err})"
+        if G2P_MODE == "misaki":
+            print(f"[tts] TTS_G2P=misaki but it did not load: {err}", file=sys.stderr)
+    return _g2p
+
+
+def _phonemes(text: str) -> str | None:
+    """The sentence as Kokoro's own phonemes, or None to let kokoro-onnx use espeak-ng."""
+    g2p = _load_g2p()
+    if g2p is None:
+        return None
+    try:
+        phonemes, _ = g2p(text)
+        return phonemes or None
+    except Exception:
+        return None
+
+
 # --- Model lifecycle ---------------------------------------------------------------
 #
 # One engine, one lock. onnxruntime sessions are safe to share, but Kokoro's phonemizer is not
@@ -117,6 +177,7 @@ def _load():
 
         model, voices = _paths()
         _engine = Kokoro(str(model), str(voices))
+        _load_g2p()
     return _engine
 
 
@@ -125,13 +186,18 @@ def _synthesise(text: str, voice: str, speed: float, lang: str) -> tuple[np.ndar
     with _lock:
         engine = _load()
         started = time.perf_counter()
-        samples, rate = engine.create(text, voice=voice, speed=speed, lang=lang)
+        phonemes = _phonemes(text)
+        if phonemes:
+            samples, rate = engine.create(phonemes, voice=voice, speed=speed, lang=lang, is_phonemes=True)
+        else:
+            samples, rate = engine.create(text, voice=voice, speed=speed, lang=lang)
         took = time.perf_counter() - started
     seconds = len(samples) / rate
     _last = {
         "chars": len(text),
         "audio_s": round(seconds, 2),
         "took_s": round(took, 2),
+        "g2p": "misaki" if phonemes else "espeak-ng",
         # Above 1 the service synthesises faster than it plays, which is the whole requirement
         # for streaming a reply sentence by sentence.
         "realtime_factor": round(seconds / took, 1) if took else None,
@@ -213,5 +279,7 @@ def health():
         "loaded": _engine is not None,
         "missing": missing,
         "voice": DEFAULT_VOICE,
+        # Which phonemizer is in use, and why not misaki when it is not.
+        "g2p": _g2p_note,
         "last": _last,
     }

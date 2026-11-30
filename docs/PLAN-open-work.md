@@ -1044,6 +1044,14 @@ Spoken replies need the Kokoro service (`com.local.tts`, port 8083), which has n
 until it is, the switch can only listen. V3's first-sound timing and V1's echo counts are still unmeasured. None of
 V4 can be called working until it has been used in a real room on each client.
 
+### V7. Words spelled alike are said right more often (Code built 2026-11-29; install is yours)
+
+The voice service uses misaki for phonemes when it is installed, and espeak-ng otherwise (`services/tts/server.py`;
+the measurement and the install lines are in `docs/VOICE.md`). On 26 test sentences misaki got 22 right against
+16. It costs ~890 MB on disk and ~430 MB of memory on the Mini, which is why it is optional. Yours: install it on
+the Mini when the voice service goes in (V6), and say whether the memory is worth it there. Still wrong with it:
+two nouns spelled alike ("made of lead", "a large bass"). A short override list for those is not built.
+
 ### Sequence and decisions
 
 Order: V6 (yours), then the V4 checks on each client, V3's timing and V1's counts, then V2, which waits on V1's

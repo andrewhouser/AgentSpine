@@ -168,6 +168,36 @@ no echo is logged as 0, so the counts can be turned into a rate. The test has it
 the room level the listening one has learned, as an open microphone would, and never sends a message. The app does not save what it heard. The numbers decide whether talking over it (V2) can work on speakers
 or only on headphones.
 
+### Words spelled alike and said differently (measured 2026-11-29)
+
+"Wind the clock" was read as the weather and "she read it yesterday" as the present tense. The voice model
+was not at fault: kokoro-onnx turns text into phonemes with espeak-ng, which picks one pronunciation mostly by
+rule, and Kokoro then says the wrong word perfectly. misaki, the phonemizer Kokoro was trained with, tags
+each word's part of speech first and falls back to espeak-ng for words it does not know.
+
+On 26 sentences, two each for 13 such words (live, wind, read, lead, tear, bow, wound, close, record,
+present, object, bass, minute):
+
+| | Right | Still wrong |
+|---|---|---|
+| espeak-ng | 16 (18 by ear) | wind the clock, she read, made of lead, took a bow, wound the rope, close the door, a large bass, a minute difference |
+| misaki | 22 | made of lead, took a bow, the bass was loud, a minute difference |
+
+What misaki still misses are two nouns spelled alike, which part of speech cannot tell apart. Speed is the
+same either way (about 6 times real time on the MacBook, full-precision model; the words cost ~1 ms a
+sentence). The cost is the install: `misaki[en]` brings spaCy and PyTorch, ~890 MB on disk, ~430 MB resident
+and ~4 s more to start. So it is optional: the service uses it when it is installed (`TTS_G2P=auto`, the
+default), and `/health` says which is in use and why. To add it:
+
+```bash
+VIRTUAL_ENV=~/.venvs/tts uv pip install "misaki[en]"
+# once by hand, so misaki can fetch spaCy's small English model into the venv:
+cd services/tts && VIRTUAL_ENV=~/.venvs/tts ~/.venvs/tts/bin/uvicorn server:app --host 127.0.0.1 --port 8083
+curl localhost:8083/health          # "g2p": "misaki"
+```
+
+`TTS_G2P=espeak` in the service's environment turns it off. Not yet installed or heard on the Mini.
+
 ### Why not just tell Whisper the word?
 
 It looks like the obvious fix and it is a trap. Putting the wake word in the decoder prompt fixed
