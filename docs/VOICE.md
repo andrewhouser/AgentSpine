@@ -196,7 +196,8 @@ cd services/tts && VIRTUAL_ENV=~/.venvs/tts ~/.venvs/tts/bin/uvicorn server:app 
 curl localhost:8083/health          # "g2p": "misaki"
 ```
 
-`TTS_G2P=espeak` in the service's environment turns it off. Not yet installed or heard on the Mini.
+`TTS_G2P=espeak` in the service's environment turns it off. Installed on the Mini 2026-11-30; not yet
+judged by ear there.
 
 ### Why not just tell Whisper the word?
 

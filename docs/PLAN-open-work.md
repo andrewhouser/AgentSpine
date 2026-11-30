@@ -1040,16 +1040,17 @@ needs a line in `project.pbxproj`. It refuses to start while a meeting is being 
 
 ### V6. What has to be true on the Mini first (You)
 
-Spoken replies need the Kokoro service (`com.local.tts`, port 8083), which has never been installed on the Mini;
-until it is, the switch can only listen. V3's first-sound timing and V1's echo counts are still unmeasured. None of
+Spoken replies need the Kokoro service (`com.local.tts`, port 8083). Installed on the Mini 2026-11-30, by your
+report; nothing here has checked its `/health`. V3's first-sound timing and V1's echo counts are still unmeasured. None of
 V4 can be called working until it has been used in a real room on each client.
 
-### V7. Words spelled alike are said right more often (Code built 2026-11-29; install is yours)
+### V7. Words spelled alike are said right more often (Code built 2026-11-29; installed on the Mini 2026-11-30)
 
 The voice service uses misaki for phonemes when it is installed, and espeak-ng otherwise (`services/tts/server.py`;
 the measurement and the install lines are in `docs/VOICE.md`). On 26 test sentences misaki got 22 right against
-16. It costs ~890 MB on disk and ~430 MB of memory on the Mini, which is why it is optional. Yours: install it on
-the Mini when the voice service goes in (V6), and say whether the memory is worth it there. Still wrong with it:
+16. It costs ~890 MB on disk and ~430 MB of memory on the Mini, which is why it is optional. Installed on
+the Mini 2026-11-30, by your report. Yours: listen for "wind" and "read" in a real reply, and say whether the
+memory is worth it there. Still wrong with it:
 two nouns spelled alike ("made of lead", "a large bass"). A short override list for those is not built.
 
 ### Sequence and decisions
