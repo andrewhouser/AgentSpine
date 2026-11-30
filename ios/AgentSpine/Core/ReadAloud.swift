@@ -81,7 +81,20 @@ final class ReadAloud: NSObject, AVAudioPlayerDelegate {
                 self.error = error.localizedDescription
                 failedText = text
             }
-            if !Task.isCancelled { speaking = false; current = nil }
+            if !Task.isCancelled {
+                speaking = false
+                current = nil
+                // Give the audio back. Only `stop()` used to do this, so a reading that ran to its end, or
+                // failed, left the session active and whatever had been playing (a video in another app)
+                // stayed silenced until this app was closed (found 2026-11-29, the same day speech first
+                // reached AirPods). The player goes first: a session with a live player will not deactivate.
+                // With Voice on, the listener activates the session again for its next take, and
+                // `settle()` there keeps this from landing after it.
+                player = nil
+                #if os(iOS)
+                AudioSessionGate.deactivate()
+                #endif
+            }
         }
     }
 

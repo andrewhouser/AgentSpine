@@ -23,7 +23,7 @@ toolbar button on the iPhone, and it is new on the Mac. The rules are the same o
 - **A reply cut at `VOICE_MAX_CHARS` ends with "The rest is on the screen."**
 - **Speech that fails costs the sound for that reply only.** The text is there and listening goes on.
 
-**It is also on the Ask box, Today's Ask box and the new-conversation screens** (added 2026-11-29, the same day: the switch
+**It is also on the Ask box, Today's Ask box, the new-conversation screens and the Mac menu bar's quick ask** (added 2026-11-29, the same day: the switch
 shipped in the composer only, and the first question was where it was). What you say there starts a
 conversation exactly as typing and Enter would, and a question typed with the switch on does the same. The
 conversation opens with the switch already on, so the first reply is read aloud. The microphone has one owner
@@ -197,8 +197,11 @@ cannot survive.
 - **On the iPhone, speech goes to connected Bluetooth headphones** (fixed 2026-11-29: with AirPods in use,
   Read aloud came out of the phone's speaker, because a play-and-record audio session does not use Bluetooth
   output unless `.allowBluetoothA2DP` is set). The microphone stays the phone's own; the headset's is not
-  used, since that would drop playback to call quality. Not yet confirmed on the phone. Whatever else was
-  playing is stopped while it speaks.
+  used, since that would drop playback to call quality. You confirmed the AirPods routing on the phone the
+  same day. Whatever else was playing is stopped while it speaks, and the audio is handed back when the
+  reading ends (a second fix that day: only the Stop button used to hand it back, so a reading that ran to
+  its end left the other app silent). Handing it back is not yet confirmed on the phone, and whether the
+  other app starts playing again by itself is that app's choice.
 - **Typing while Voice is on closes the microphone until the reply ends**, the same as speaking does.
 - **A "Read aloud" press while Voice is on is heard by the microphone** on the iPhone and the Mac. Use one or
   the other.

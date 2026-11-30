@@ -1027,7 +1027,8 @@ Left, code:
 - Pressing "Read aloud" while Voice is on is heard by the microphone on the iPhone and the Mac.
 - The microphone level thresholds on the Mac are the phone's numbers, unmeasured.
 - Started from Ask on web, a first reply that finishes before the conversation's microphone opens is not spoken.
-- The Mac menu bar's quick ask has no Voice switch.
+- The Mac menu bar's quick ask has the switch (added 2026-11-29, never seen running). Not known: whether the
+  microphone closes when the menu is dismissed, which depends on the menu window telling the view it has gone.
 
 ### V5. The Mac listens (built 2026-11-29 as a copy; two things wait on your OK)
 
