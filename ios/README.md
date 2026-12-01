@@ -146,9 +146,11 @@ repo root. It builds Release, quits the running app, swaps the new one in and op
 is only removed after the new build succeeds. `--no-open` leaves it closed, and
 `INSTALL_DIR=~/Applications ./install-mac.sh` installs somewhere else.
 
-It is for the Mac you work at: a sidebar of sections and threads with an inspector, Heads-up,
+It is for the Mac you work at, laid out as the web client is (2026-12-01): a sidebar with Today, Ask and
+the pinned sections at the top, recent threads under them, and More, Settings and the connection status at
+the foot; each section opens as a page with its title and a line about it. It has an inspector, Heads-up,
 meetings, approvals from the menu bar (with a notification when one arrives), and read-aloud. Like
-the phone, it keeps the server address and token in the Keychain, set in Settings (⌘,). The window has two panes. **Server**: **Test connection** only checks what you typed; **Connect** saves it and closes the window. **Assistant**: recipes, auto-approval proposals, agents, Heads-up, memory and policy, the same screens as the phone's Settings, plus **Sidebar menu**, which sets the order of the menu at the foot of the sidebar: the first six are pinned and the rest fold under More. The web client has the same control in Settings → Menu. There is no
+the phone, it keeps the server address and token in the Keychain, set in Settings (⌘,). The window has two panes. **Server**: **Test connection** only checks what you typed; **Connect** saves it and closes the window. **Assistant**: recipes, auto-approval proposals, agents, Heads-up, memory and policy, the same screens as the phone's Settings, plus **Sidebar menu**, which sets the order of the sections in the sidebar: the first six are pinned under Ask and the rest fold under More at the foot. The web client has the same control in Settings → Menu. There is no
 App Store step: a development-signed build on each Mac, as with the iPhone.
 
 **Runbooks and tasks from a meeting.** A finished meeting has "Make a runbook" beside "Close out this

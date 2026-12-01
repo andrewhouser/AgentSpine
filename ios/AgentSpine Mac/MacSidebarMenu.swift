@@ -1,9 +1,63 @@
 import SwiftUI
 
-/// The section menu at the foot of the sidebar, as on the web: six items, two to a row, then a full-width More.
-/// It sits outside the threads list so the threads keep the scrolling space, and opening More
-/// grows the menu upward instead of pushing the threads off the screen.
+/// One row of the sidebar, drawn as the web's `.navItem` (Sidebar.module.css): the icon, the name
+/// at body size, a count at the right, and the lighter green ground when it is the open place or
+/// under the pointer. Today, Ask, the sections and Settings all use it, so they line up.
+struct MacSidebarRowLabel: View {
+    let title: String
+    let symbol: String
+    var count = 0
+    /// Amber, for a count of things waiting on you (Today, Heads-up). Otherwise a plain dim number.
+    var attention = false
+    var active = false
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: Spine.Space.md) {
+            Image(systemName: symbol)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            if count > 0 {
+                if attention {
+                    Text("\(count)")
+                        .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2).weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 1)
+                        .background(Spine.Palette.attention, in: Capsule())
+                } else {
+                    Text("\(count)")
+                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                        .foregroundStyle(Spine.Palette.sidebarDim)
+                }
+            }
+        }
+        .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(active ? .semibold : .regular))
+        .foregroundStyle(active || hovering ? Spine.Palette.sidebarText : Spine.Palette.sidebarDim)
+        .padding(.horizontal, Spine.Space.md)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            active || hovering ? Spine.Palette.sidebarActive : Color.clear,
+            in: RoundedRectangle(cornerRadius: Spine.Radius.md)
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The section menu, laid out as the web's sidebar since 2026-12-01 (Andrew: "more like the web UI").
+/// It is drawn in two parts: the pinned sections as full rows under Today and Ask at the top, and
+/// More with the folded ones at the foot, above Settings. Until then it was one grid at the foot,
+/// two to a row, which kept the threads list tall but read as a different app from the web.
 struct MacSidebarMenu: View {
+    enum Part { case pinned, folded }
+
+    let part: Part
     @Binding var selection: MacSidebarItem?
 
     @Environment(AppState.self) private var state
@@ -14,7 +68,10 @@ struct MacSidebarMenu: View {
     /// The section a drag is over, outlined so you can see where it will land.
     @State private var dropTarget: MacSection?
 
-    private let columns = [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)]
+    /// A row's height, for sizing the open More list: 7 + 7 padding around a body line.
+    private let rowHeight: CGFloat = 34
+    /// The open More list scrolls past this, as the web's does past 40vh, so Settings stays in reach.
+    private let foldedMax: CGFloat = 240
 
     private var order: [MacSection] { MacSection.ordered(storedOrder) }
     private var pinnedCount: Int { MenuLayout.count(storedCount) }
@@ -28,24 +85,26 @@ struct MacSidebarMenu: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            VStack(spacing: Spine.Space.xs) {
-                LazyVGrid(columns: columns, spacing: 2) {
-                    ForEach(pinned, id: \.self) { row($0) }
-                }
-                moreRow
-                if moreExpanded {
-                    // Tinted so the overflow reads as its own section. As a grid cell, More got
-                    // lost among the items it had just opened (seen in the running app).
-                    LazyVGrid(columns: columns, spacing: 2) {
-                        ForEach(folded, id: \.self) { row($0) }
+        switch part {
+        case .pinned:
+            VStack(spacing: 2) {
+                ForEach(pinned, id: \.self) { row($0) }
+            }
+        case .folded:
+            if !folded.isEmpty {
+                VStack(spacing: 2) {
+                    moreRow
+                    if moreExpanded {
+                        ScrollView {
+                            VStack(spacing: 1) {
+                                ForEach(folded, id: \.self) { row($0) }
+                            }
+                            .padding(.leading, 10)
+                        }
+                        .frame(height: min(CGFloat(folded.count) * (rowHeight + 1), foldedMax))
                     }
-                    .padding(Spine.Space.xs)
-                    .background(Spine.Palette.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
                 }
             }
-            .padding(Spine.Space.sm)
         }
     }
 
@@ -53,11 +112,14 @@ struct MacSidebarMenu: View {
         Button {
             selection = .section(item)
         } label: {
-            cell(title: item.title, symbol: item.symbol, count: count(for: item), active: selection == .section(item))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Spine.Radius.sm)
-                        .strokeBorder(Spine.Palette.accent, lineWidth: dropTarget == item ? 1.5 : 0)
-                )
+            MacSidebarRowLabel(
+                title: item.title, symbol: item.symbol, count: count(for: item),
+                attention: item == .headsup, active: selection == .section(item)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Spine.Radius.md)
+                    .strokeBorder(Spine.Palette.sidebarText, lineWidth: dropTarget == item ? 1.5 : 0)
+            )
         }
         .buttonStyle(.plain)
         .help(item.hint)
@@ -88,25 +150,14 @@ struct MacSidebarMenu: View {
         Button {
             withAnimation(reduceMotion ? nil : .default) { moreExpanded.toggle() }
         } label: {
-            let active = !moreExpanded && openSectionIsFolded
-            HStack {
-                Text("More")
-                Spacer(minLength: 0)
-                Image(systemName: moreExpanded ? "chevron.up" : "chevron.down")
-                    .imageScale(.small)
-                    .accessibilityHidden(true)
-            }
-            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
-            .foregroundStyle(active || moreExpanded ? Spine.Palette.sidebarText : Spine.Palette.sidebarDim)
-            .padding(.horizontal, Spine.Space.sm)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity)
-            .background(
-                active ? Spine.Palette.accent.opacity(0.18) : Spine.Palette.sidebarActive,
-                in: RoundedRectangle(cornerRadius: Spine.Radius.sm)
-            )
-            .overlay(RoundedRectangle(cornerRadius: Spine.Radius.sm).strokeBorder(Spine.Palette.border, lineWidth: 0.5))
-            .contentShape(Rectangle())
+            MacSidebarRowLabel(title: "More", symbol: "ellipsis", active: !moreExpanded && openSectionIsFolded)
+                .overlay(alignment: .trailing) {
+                    Image(systemName: moreExpanded ? "chevron.down" : "chevron.up")
+                        .imageScale(.small)
+                        .foregroundStyle(Spine.Palette.sidebarDim)
+                        .padding(.trailing, Spine.Space.md)
+                        .accessibilityHidden(true)
+                }
         }
         .buttonStyle(.plain)
         .accessibilityValue(moreExpanded ? "Expanded" : "Collapsed")
@@ -116,31 +167,6 @@ struct MacSidebarMenu: View {
             storedOrder = MenuLayout.encode(MenuLayout.place(order.map(\.rawValue), item: name, target: first.rawValue, after: false))
             return true
         }
-    }
-
-    private func cell(title: String, symbol: String, count: Int, active: Bool) -> some View {
-        HStack(spacing: Spine.Space.xs + 2) {
-            Image(systemName: symbol)
-                .frame(width: 18)
-                .foregroundStyle(Spine.Palette.accent)
-                .accessibilityHidden(true)
-            Text(title)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(active ? Spine.Palette.sidebarText : Spine.Palette.sidebarDim)
-            Spacer(minLength: 0)
-            if count > 0 {
-                Text("\(count)")
-                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                    .foregroundStyle(Spine.Palette.sidebarDim)
-            }
-        }
-        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
-        .padding(.horizontal, Spine.Space.sm)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(active ? Spine.Palette.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
-        .contentShape(Rectangle())
     }
 
     /// Zero hides a badge. Builds has none: "a build" is a view over the actions log with no

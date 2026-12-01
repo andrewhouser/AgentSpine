@@ -7,8 +7,9 @@ enum MacSidebarItem: Hashable {
     case thread(Int)
 }
 
-/// The Mac sidebar from `docs/archive/PLAN-native-apps-and-ui-refresh.md` ("Mac layout"): a new-thread
-/// button, search, the sections, recent threads, and the connection status at the foot.
+/// The Mac sidebar, in the web sidebar's order since 2026-12-01: the brand, Today and Ask and the
+/// pinned sections as full rows, the recent threads, then More, Settings and the connection status
+/// at the foot. `docs/archive/PLAN-native-apps-and-ui-refresh.md` ("Mac layout") has the first design.
 struct MacSidebar: View {
     @Binding var selection: MacSidebarItem?
     let newThread: () -> Void
@@ -42,23 +43,31 @@ struct MacSidebar: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            List(selection: $selection) {
-                // Fixed at the top, above the threads: where the window opens.
-                Label(MacSection.today.title, systemImage: MacSection.today.symbol)
-                    .badge(TodayStore.shared.screen?.count ?? 0)
-                    .help(MacSection.today.hint)
-                    .tag(MacSidebarItem.section(.today))
-                Section("Recent") { threadRows }
-            }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            // The Delete key on the selected thread asks first, like the menu item.
-            .onDeleteCommand {
-                if case .thread(let id) = selection, let c = state.conversations.first(where: { $0.id == id }) {
-                    prompt = .delete(c)
+            places
+            Rectangle().fill(Spine.Palette.sidebarLine).frame(height: 1)
+            recentHead
+            List(selection: $selection) { threadRows }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+                // Only the threads give way when the window is short, as on the web; never to nothing.
+                .frame(minHeight: 72)
+                // The Delete key on the selected thread asks first, like the menu item.
+                .onDeleteCommand {
+                    if case .thread(let id) = selection, let c = state.conversations.first(where: { $0.id == id }) {
+                        prompt = .delete(c)
+                    }
                 }
+            Rectangle().fill(Spine.Palette.sidebarLine).frame(height: 1)
+            VStack(spacing: 2) {
+                MacSidebarMenu(part: .folded, selection: $selection)
+                SettingsLink {
+                    MacSidebarRowLabel(title: "Settings", symbol: "gearshape")
+                }
+                .buttonStyle(.plain)
+                .help("Server, assistant, sidebar menu (⌘,)")
             }
-            MacSidebarMenu(selection: $selection)
+            .padding(.horizontal, 10)
+            .padding(.vertical, Spine.Space.sm)
             ConnectionFooter()
         }
         // The sidebar is dark green in both themes (2026-11-26 redesign): every label in it takes the sidebar's
@@ -112,59 +121,85 @@ struct MacSidebar: View {
 
     // MARK: Header
 
+    /// The brand alone, as on the web. New thread and Search were two wide buttons here until
+    /// 2026-12-01; they are now the Ask row and the two small buttons beside "Recent".
     private var header: some View {
-        VStack(spacing: Spine.Space.sm) {
-            HStack(spacing: Spine.Space.sm) {
-                SpineMark()
-                    .fill(Spine.Palette.sidebarText)
-                    .frame(width: 10, height: 26)
-                    .accessibilityHidden(true)
-                Text("AgentSpine")
-                    .font(SpineFont.headline(22))
-                    .foregroundStyle(Spine.Palette.sidebarText)
-                Spacer(minLength: 0)
-            }
-            .padding(.bottom, Spine.Space.xs)
-
-            Button(action: newThread) {
-                HStack {
-                    Label("New thread", systemImage: "plus")
-                    Spacer()
-                    Text("⌘N").font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption)).opacity(0.7)
-                }
-                .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
-                // The deep-green sidebar of the 2026-11-26 redesign: a lighter green ground, the sidebar's text.
+        HStack(spacing: Spine.Space.md) {
+            SpineMark()
+                .fill(Spine.Palette.sidebarText)
+                .frame(width: 10, height: 26)
+                .accessibilityHidden(true)
+            Text("AgentSpine")
+                .font(SpineFont.headline(24))
                 .foregroundStyle(Spine.Palette.sidebarText)
-                .padding(.horizontal, Spine.Space.md)
-                .padding(.vertical, Spine.Space.sm)
-                .background(Spine.Palette.sidebarActive, in: RoundedRectangle(cornerRadius: Spine.Radius.md))
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, Spine.Space.lg)
+        .padding(.top, Spine.Space.lg)
+        .padding(.bottom, Spine.Space.md + 2)
+    }
+
+    /// Today, Ask, then the pinned sections, one to a row: the web's `.places`.
+    private var places: some View {
+        VStack(spacing: 2) {
+            Button {
+                selection = .section(.today)
+            } label: {
+                MacSidebarRowLabel(
+                    title: MacSection.today.title, symbol: MacSection.today.symbol,
+                    count: TodayStore.shared.screen?.count ?? 0, attention: true,
+                    active: selection == .section(.today)
+                )
+            }
+            .buttonStyle(.plain)
+            .help(MacSection.today.hint)
+
+            // Ask is a new thread here: the threads are listed just below, and ⌘K searches them.
+            // The selection is nil only while the new-thread screen is up (MacRootView).
+            Button(action: newThread) {
+                MacSidebarRowLabel(title: "Ask", symbol: "bubble.left", active: selection == nil)
             }
             .buttonStyle(.plain)
             .keyboardShortcut("n", modifiers: .command)
             .disabled(!settings.isConfigured)
-            .help("New thread (⌘N)")
+            .help("Ask anything in a new thread (⌘N)")
 
-            Button(action: search) {
-                HStack {
-                    Label("Search threads", systemImage: "magnifyingglass")
-                    Spacer()
-                    Text("⌘K").font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption))
-                }
-                .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+            MacSidebarMenu(part: .pinned, selection: $selection)
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, Spine.Space.md + 2)
+    }
+
+    /// "RECENT" with search and new-thread at its right, as the web has its plus.
+    private var recentHead: some View {
+        HStack(spacing: Spine.Space.xs) {
+            Text("RECENT")
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                .tracking(1.4)
                 .foregroundStyle(Spine.Palette.sidebarDim)
-                .padding(.horizontal, Spine.Space.md)
-                .padding(.vertical, Spine.Space.sm)
-                .background(Spine.Palette.sidebarActive, in: RoundedRectangle(cornerRadius: Spine.Radius.md))
-                .overlay(RoundedRectangle(cornerRadius: Spine.Radius.md).strokeBorder(Spine.Palette.sidebarLine))
+            Spacer(minLength: 0)
+            Button(action: search) {
+                Image(systemName: "magnifyingglass").frame(width: 22, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .keyboardShortcut("k", modifiers: .command)
             .disabled(!settings.isConfigured)
             .help("Search threads (⌘K)")
+            .accessibilityLabel("Search threads")
+            Button(action: newThread) {
+                Image(systemName: "plus").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!settings.isConfigured)
+            .help("New thread (⌘N)")
+            .accessibilityLabel("New thread")
         }
-        .padding(.horizontal, Spine.Space.md)
-        .padding(.top, Spine.Space.md)
-        .padding(.bottom, Spine.Space.sm)
+        .foregroundStyle(Spine.Palette.sidebarDim)
+        .padding(.leading, 22)
+        .padding(.trailing, Spine.Space.lg)
+        .padding(.top, Spine.Space.lg)
+        .padding(.bottom, 2)
     }
 
     // MARK: Rows

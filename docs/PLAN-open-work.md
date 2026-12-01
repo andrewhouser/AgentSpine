@@ -195,6 +195,24 @@ inside the box, the waveform while dictating, and the gap above the tab bar; on 
 three against a real slow turn (the server half is covered by `test/stop-run.test.mjs`, the screens are not seen
 running). This list is the same check that sections 2, 3 and 4 ask for, in one pass.
 
+**Mac laid out as the web (2026-12-01): build it and look (You).** Andrew asked for the Mac app to place and
+draw things as the web does. Written in a cloud session with no `swiftc`, so none of it has been compiled or seen:
+1. Sidebar (`MacSidebar.swift`, `MacSidebarMenu.swift`): the brand, then Today, Ask and the pinned sections as
+   full rows, then Recent with search and new-thread beside its label, then More, Settings and the connection
+   status at the foot. Check that drag to reorder still works on the full rows, that More open on a short window
+   leaves Settings in reach, and that ⌘N and ⌘K still fire now their buttons moved.
+2. Page header and column (`MacSection.swift`): each section has the web's title and line, in an 832 point
+   column. Boards, Activity, Heads-up and Meetings take the whole pane. Look at each phone screen inside the
+   column; the window's title bar still repeats the section name, say if you want it gone.
+3. Meetings (`MacMeetings.swift`): one scrolling page, the recording card (Stop, Mark this moment, the transcript
+   with Context beside it at 380 points high), then Recorded with tag pills and rows; a row opens the phone's
+   detail screen. Not built, and on the web: Import a recording, and Ask about the meeting in progress (neither
+   has a route in `APIClient.swift`); the project picker and Edit tags on a row (both are in the detail screen).
+4. Boards on the Mac (`BoardsView.swift`, `macBar`): tabs with note counts, "+ New board", and Add note, Reload,
+   Rename and Delete board in a row. The web's "New notes" colour swatches are not there; the note sheet picks it.
+5. Not started (Code, after you have looked at 1 to 4): the rows inside Tasks, People, Knowledge, Schedules and
+   the rest are still the phone's lists, inside the web's column. Say which ones look furthest from the web.
+
 **Boards: build the iPhone and Mac targets and look at them (You).** Built 2026-12-01: sticky-note
 whiteboards (`src/boards/store.ts`, tools `board_read / board_add / board_update` in `src/tools/boards.ts`, web
 `BoardsView`, iPhone and Mac `BoardsView.swift`; README "Boards"). The server and the web page were run and seen working

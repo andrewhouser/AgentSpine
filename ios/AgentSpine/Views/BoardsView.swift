@@ -43,6 +43,9 @@ struct BoardsView: View {
                 ErrorNotice(message: loadError) { Task { await load() } }
                     .padding(Spine.Space.lg)
             }
+            #if os(macOS)
+            macBar
+            #endif
             if let page {
                 canvas(page)
             } else if loadError == nil {
@@ -61,6 +64,8 @@ struct BoardsView: View {
         .background(Spine.Palette.bg)
         .navigationTitle(board?.name ?? "Boards")
         .task { await load() }
+        // On the Mac the boards are tabs above the canvas (`macBar`), as on the web, so the menu is not needed.
+        #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .spineLeading) {
                 Menu {
@@ -109,6 +114,7 @@ struct BoardsView: View {
                 .disabled(board == nil)
             }
         }
+        #endif
         .onChange(of: selected) { Task { await loadPage() } }
         .sheet(item: $editing) { draft in
             NoteSheet(draft: draft, colors: colors, textMax: page?.canvas.textMax ?? 500) { text, color in
@@ -147,6 +153,76 @@ struct BoardsView: View {
         }
     }
 
+    #if os(macOS)
+    /// The web page's tabs and the row under them (2026-12-01): a board to a tab with its note
+    /// count, "+ New board" last, then Add note at the left and Rename and Delete at the right.
+    /// Until then the Mac had the phone's toolbar menu, which hid the other boards behind a click.
+    private var macBar: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.md) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Spine.Space.xs) {
+                    ForEach(boards) { item in
+                        Button { selected = item.id } label: {
+                            tab(item.name, count: item.notes, on: item.id == selected)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(item.id == selected ? .isSelected : [])
+                    }
+                    Button {
+                        nameText = ""
+                        naming = .new
+                    } label: {
+                        tab("+ New board", count: nil, on: false)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .overlay(alignment: .bottom) { Rectangle().fill(Spine.Palette.border).frame(height: 1) }
+
+            HStack(spacing: Spine.Space.sm) {
+                if let board {
+                    Button("Add note") {
+                        editing = NoteDraft(id: nil, text: "", color: colors.first ?? "yellow")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Spine.Palette.accent)
+                    Spacer(minLength: 0)
+                    Button("Reload") { Task { await load() } }
+                    Button("Rename") {
+                        nameText = board.name
+                        naming = .rename(board.id)
+                    }
+                    Button("Delete board") { confirmingDelete = true }
+                } else {
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        // 28 is the web page's padding, the same the Mac's page header uses (MacPage.padding).
+        .padding(.horizontal, 28)
+        .padding(.bottom, Spine.Space.md)
+    }
+
+    private func tab(_ name: String, count: Int?, on: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(name)
+                .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).weight(on ? .semibold : .regular))
+                .foregroundStyle(on ? Spine.Palette.text : Spine.Palette.textDim)
+            if let count {
+                Text("\(count)")
+                    .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2))
+                    .foregroundStyle(Spine.Palette.textFaint)
+            }
+        }
+        .padding(.horizontal, Spine.Space.md)
+        .padding(.vertical, Spine.Space.sm)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(on ? Spine.Palette.accent : Color.clear).frame(height: 2)
+        }
+        .contentShape(Rectangle())
+    }
+    #endif
+
     /// The board itself: every note at its own place, on a surface that scrolls both ways.
     private func canvas(_ page: BoardPage) -> some View {
         // Converted once: the server's numbers are Doubles and everything drawn here is CGFloat.
@@ -158,7 +234,7 @@ struct BoardsView: View {
             ZStack(alignment: .topLeading) {
                 Spine.Palette.bgInset
                 if page.notes.isEmpty {
-                    Text("Nothing here yet. Tap + to add a note, or ask in a thread: \"add this to the \(page.board.name) board\".")
+                    Text("Nothing here yet. Add a note, or ask in a thread: \"add this to the \(page.board.name) board\".")
                         .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
                         .foregroundStyle(Spine.Palette.textDim)
                         .frame(maxWidth: 280, alignment: .leading)
