@@ -377,5 +377,9 @@ private struct NoteSheet: View {
                 color = draft.color
             }
         }
+        // A Mac sheet takes its size from its content, and a Form alone collapses to a sliver.
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 380)
+        #endif
     }
 }

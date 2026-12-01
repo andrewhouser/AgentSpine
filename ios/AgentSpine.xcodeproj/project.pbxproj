@@ -55,6 +55,7 @@
 				Fonts/JetBrainsMono.ttf,
 				Views/ActivityView.swift,
 				Views/AgentsView.swift,
+				Views/BoardsView.swift,
 				Views/BuildsView.swift,
 				Views/ClientsView.swift,
 				Views/DialsView.swift,

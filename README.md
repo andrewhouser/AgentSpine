@@ -2218,8 +2218,8 @@ to 10 minutes' to the Train A board"), and `board_update` rewords, recolours or 
 another board. `board_add` starts a new board only when asked to, so a misspelt name is refused
 rather than becoming a second board. Reading a board keeps the rest of that run on the local
 model, as reading mail or a file does. Nothing in chat deletes a note; that is one click on the
-page. The iPhone has the same boards as a Boards tab: notes in a grid, where you can add, edit,
-recolour and delete, but placing them is done on the web page.
+page. The iPhone has the same boards as a Boards tab, and the Mac app as a Boards section: notes
+in a grid, where you can add, edit, recolour and delete, but placing them is done on the web page.
 
 **Files** — `write_file` (create, replace, `mode: "append"`), `edit_file`, `move_file`,
 `make_dir`; `read_file` also reads `.docx/.rtf/.html` and PDFs (PDFKit, no install). Everything

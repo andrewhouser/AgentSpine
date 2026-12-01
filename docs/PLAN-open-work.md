@@ -195,15 +195,17 @@ inside the box, the waveform while dictating, and the gap above the tab bar; on 
 three against a real slow turn (the server half is covered by `test/stop-run.test.mjs`, the screens are not seen
 running). This list is the same check that sections 2, 3 and 4 ask for, in one pass.
 
-**Boards: build the iPhone tab, then decide on the Mac (You, then Code).** Built 2026-12-01: sticky-note
+**Boards: build the iPhone and Mac targets and look at them (You).** Built 2026-12-01: sticky-note
 whiteboards (`src/boards/store.ts`, tools `board_read / board_add / board_update` in `src/tools/boards.ts`, web
-`BoardsView`, iPhone `BoardsView.swift`; README "Boards"). The server and the web page were run and seen working
+`BoardsView`, iPhone and Mac `BoardsView.swift`; README "Boards"). The server and the web page were run and seen working
 (`test/boards.test.mjs`, and the page driven in a browser: add, type, drag, recolour, remove, undo). Left to do:
 1. Build the iPhone target and look at the Boards tab (You). The Swift was written on a machine with no `swiftc`,
    so it has never been compiled: `BoardsView.swift`, the `boards` case in `TabLayout.swift` and `RootView.swift`,
    the three structs in `Models.swift` and the calls in `APIClient.swift`.
-2. The Mac app has no Boards section (Code, if wanted). It needs a `MacSection` case and `BoardsView.swift` added
-   to the Mac target's list in the Xcode project; the web page already works on the Mac in the meantime.
+2. Build the Mac target and look at its Boards section (You). Added the same day and just as unbuilt: the
+   `boards` case in `MacSection.swift`, and `Views/BoardsView.swift` in the Mac target's list in the Xcode
+   project. It is the phone's grid in the detail column, so placing notes is still done on the web page; look
+   at the note sheet in particular, whose Mac size (420 by 380) was chosen without seeing it.
 3. No chat tool removes a note, on purpose (it cannot be undone, so it would queue). Revisit only if asking
    for it turns out to be common.
 

@@ -5,7 +5,7 @@ import SwiftUI
 /// from anywhere, and Settings is the ⌘, scene.
 enum MacSection: String, CaseIterable, Hashable {
     case today, threads, headsup, tasks, study, schedules, files, knowledge, clients, meetings
-    case activity, instagram, proposals, agents, people
+    case activity, instagram, proposals, agents, people, boards
 
     /// The menu order on a fresh install: the first six are pinned, the rest fold under More.
     /// Threads is not here: the threads are listed above the menu, so `.threads` is the state of
@@ -18,6 +18,8 @@ enum MacSection: String, CaseIterable, Hashable {
     static let defaultOrder: [MacSection] = [
         .meetings, .tasks, .people, .knowledge, .headsup, .schedules,
         .files, .study, .clients, .activity, .instagram, .proposals, .agents,
+        // Added 2026-12-01, last so a saved order keeps its pinned six (MenuLayout.reconcile appends it).
+        .boards,
     ]
 
     /// "3" since the 2026-11-27 menu review took five sections away: an older order would pull
@@ -47,6 +49,7 @@ enum MacSection: String, CaseIterable, Hashable {
         case .people: return "People"
         case .proposals: return "Auto-approvals"
         case .agents: return "Agents"
+        case .boards: return "Boards"
         }
     }
 
@@ -66,6 +69,7 @@ enum MacSection: String, CaseIterable, Hashable {
         case .people: return "What is due, whose it is, and the people behind it"
         case .proposals: return "Suggested rules to skip repeat approvals"
         case .agents: return "Sub-agents and the model tier each uses"
+        case .boards: return "Whiteboards of sticky notes, for what to keep in view"
         case .threads: return "Your conversations"
         case .today: return "What is waiting on you, what is due, and what ran while you were away"
         }
@@ -88,6 +92,7 @@ enum MacSection: String, CaseIterable, Hashable {
         case .people: return "person.2"
         case .proposals: return "checkmark.shield"
         case .agents: return "person.crop.square"
+        case .boards: return "note.text"
         }
     }
 }
@@ -130,6 +135,7 @@ struct MacSectionContent: View {
             case .people: PeopleView()
             case .proposals: ProposalsView()
             case .agents: AgentsView()
+            case .boards: BoardsView()
             }
         }
         .spineScreen()
