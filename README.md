@@ -2208,6 +2208,19 @@ submit/buy/delete, and `mac_control` sends to anyone you did not name.
 tab. "Remind me to call the dentist Friday" is one call with a due time; a passed due time
 becomes a push (re-nudged daily while overdue). A follow-up is a task with `waiting_on`.
 
+**Boards** — whiteboards of sticky notes, for what is worth keeping in view but is not a to-do:
+a quarter's planning objectives, one board per team. Make as many as you like on the Boards page
+(under More until you pin it) and name them. A note is text, one of six colours and a place: drag
+it by its top edge, double-click an empty spot to add one there, click the text to edit it. There
+is no status and no due time on purpose; a note that needs a deadline is a task. In chat,
+`board_read` lists the boards or reads one, `board_add` puts a note on one ("add 'cut build time
+to 10 minutes' to the Train A board"), and `board_update` rewords, recolours or moves a note to
+another board. `board_add` starts a new board only when asked to, so a misspelt name is refused
+rather than becoming a second board. Reading a board keeps the rest of that run on the local
+model, as reading mail or a file does. Nothing in chat deletes a note; that is one click on the
+page. The iPhone has the same boards as a Boards tab: notes in a grid, where you can add, edit,
+recolour and delete, but placing them is done on the web page.
+
 **Files** — `write_file` (create, replace, `mode: "append"`), `edit_file`, `move_file`,
 `make_dir`; `read_file` also reads `.docx/.rtf/.html` and PDFs (PDFKit, no install). Everything
 written is listed on the Files page; each reply has **Save to file**. Files are grouped in folders, one

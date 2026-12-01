@@ -591,6 +591,57 @@ struct TodoItem: Codable, Identifiable, Hashable {
     var isOverdue: Bool { !isDone && (dueDate.map { $0 < Date() } ?? false) }
 }
 
+// MARK: - Boards
+
+/// A sticky-note board, as the list gives it.
+struct Board: Codable, Identifiable, Hashable {
+    let id: Int
+    let name: String
+    /// How many notes are on it. Absent on the answer to creating or renaming one.
+    let notes: Int?
+}
+
+struct BoardNote: Codable, Identifiable, Hashable {
+    let id: Int
+    let boardID: Int
+    let text: String
+    /// One of the board's colour names ("yellow", "pink", ...). An unknown one draws as yellow.
+    let color: String
+    /// Where it sits on the web page's canvas. The phone shows a grid, and uses these only for the order.
+    let x: Double
+    let y: Double
+
+    enum CodingKeys: String, CodingKey {
+        case id, text, color, x, y
+        case boardID = "board_id"
+    }
+}
+
+/// One board with its notes, and the numbers the server draws by.
+struct BoardPage: Codable {
+    struct Canvas: Codable {
+        /// The side of a note in canvas units, which is what one row on the web page is tall.
+        let note: Double
+        let textMax: Int
+    }
+
+    let board: Board
+    let canvas: Canvas
+    let colors: [String]
+    let notes: [BoardNote]
+
+    /// Rows top to bottom, then left to right: the order the notes read in on the web page.
+    var inReadingOrder: [BoardNote] {
+        let row = max(canvas.note, 1)
+        return notes.sorted { a, b in
+            let ra = (a.y / row).rounded(), rb = (b.y / row).rounded()
+            if ra != rb { return ra < rb }
+            if a.x != b.x { return a.x < b.x }
+            return a.id < b.id
+        }
+    }
+}
+
 struct Client: Codable, Identifiable, Hashable {
     let id: Int
     let name: String

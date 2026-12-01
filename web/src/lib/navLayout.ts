@@ -47,6 +47,8 @@ export const NAV_ITEMS: { hint: string; key: View; label: string }[] = [
   { hint: "Every run with its full trace, and coding runs with their diffs", key: "activity", label: "Activity" },
   { hint: "Posts waiting for their slot, to read and approve", key: "instagram", label: "Instagram" },
   { hint: "Health summary and what is worth a look", key: "overview", label: "Overview" },
+  // Added 2026-12-01, last so it lands under More on every saved order (see reconcileOrder).
+  { hint: "Whiteboards of sticky notes, for what to keep in view", key: "boards", label: "Boards" },
 ];
 
 export const SETTINGS_ITEM = { hint: "What it may do, appearance, projects, memory and policy", key: "settings", label: "Settings" } as const;

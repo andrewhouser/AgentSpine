@@ -811,6 +811,47 @@ final class APIClient {
         try await sendRaw(jsonRequest("/api/tasks/\(id)", method: "DELETE"))
     }
 
+    // MARK: - Boards
+
+    func boards() async throws -> [Board] {
+        try await send(request("/api/boards"), as: [Board].self)
+    }
+
+    func board(_ id: Int) async throws -> BoardPage {
+        try await send(request("/api/boards/\(id)"), as: BoardPage.self)
+    }
+
+    /// The server refuses an empty name and one already taken, and says which in the 400.
+    @discardableResult
+    func addBoard(name: String) async throws -> Board {
+        try await send(jsonRequest("/api/boards", method: "POST", body: ["name": name]), as: Board.self)
+    }
+
+    func renameBoard(_ id: Int, name: String) async throws {
+        try await sendRaw(jsonRequest("/api/boards/\(id)", method: "PATCH", body: ["name": name]))
+    }
+
+    func deleteBoard(_ id: Int) async throws {
+        try await sendRaw(jsonRequest("/api/boards/\(id)", method: "DELETE"))
+    }
+
+    /// No place is sent: the server puts the note in the board's next free spot.
+    @discardableResult
+    func addBoardNote(boardID: Int, text: String, color: String) async throws -> BoardNote {
+        try await send(
+            jsonRequest("/api/boards/\(boardID)/notes", method: "POST", body: ["text": text, "color": color]),
+            as: BoardNote.self
+        )
+    }
+
+    func updateBoardNote(_ id: Int, text: String, color: String) async throws {
+        try await sendRaw(jsonRequest("/api/boards/notes/\(id)", method: "PATCH", body: ["text": text, "color": color]))
+    }
+
+    func deleteBoardNote(_ id: Int) async throws {
+        try await sendRaw(jsonRequest("/api/boards/notes/\(id)", method: "DELETE"))
+    }
+
     // MARK: - Study
 
     func studyOverview() async throws -> StudyOverview {

@@ -1,0 +1,252 @@
+/* Wider than the list pages: a board wants the whole window. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 28px 28px 20px;
+  width: 100%;
+}
+
+.tabs {
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-dim);
+  font-size: 0.875rem;
+  margin-bottom: -1px;
+  padding: 7px 12px;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tabOn {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.count {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.swatches {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+  margin-left: 8px;
+}
+
+.label {
+  color: var(--text-faint);
+  font-size: var(--font-size-footnote);
+  margin-right: 3px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.undo {
+  color: var(--text-dim);
+  font-size: var(--font-size-footnote);
+  margin-bottom: 8px;
+}
+
+.frame {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  flex: 1;
+  min-height: 320px;
+  overflow: auto;
+}
+
+/* The dots are the only thing that says "this scrolls, and you can put a note anywhere". */
+.canvas {
+  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+  background-size: 20px 20px;
+  position: relative;
+}
+
+.hint {
+  color: var(--text-faint);
+  left: 24px;
+  pointer-events: none;
+  position: absolute;
+  top: 24px;
+}
+
+/*
+ * The paper colours are not design tokens on purpose: a sticky note is the same yellow whatever the
+ * theme, and its ink is fixed with it, so the text's contrast never depends on which theme is on.
+ * The lowest of the six against the ink is 10.9:1 (purple). The dark theme only dims the paper a
+ * little so six bright squares do not glare.
+ */
+.yellow {
+  --paper: #fdf0a6;
+  --paper-edge: #e9d874;
+}
+
+.pink {
+  --paper: #fbd3de;
+  --paper-edge: #eca9bc;
+}
+
+.blue {
+  --paper: #cfe5fb;
+  --paper-edge: #a2c8ee;
+}
+
+.green {
+  --paper: #d2efcb;
+  --paper-edge: #a5d69a;
+}
+
+.orange {
+  --paper: #fcdcb6;
+  --paper-edge: #efb97c;
+}
+
+.purple {
+  --paper: #e3d6f7;
+  --paper-edge: #c3adea;
+}
+
+.note {
+  background: var(--paper);
+  border-radius: 3px;
+  box-shadow: var(--shadow);
+  color: #23262b;
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+}
+
+.held {
+  box-shadow: 0 10px 24px rgb(16 24 40 / 28%);
+  transform: rotate(-1.5deg);
+}
+
+.grip {
+  background: var(--paper-edge);
+  border: 0;
+  border-radius: 3px 3px 0 0;
+  cursor: grab;
+  flex: 0 0 22px;
+  padding: 0;
+  touch-action: none;
+  width: 100%;
+}
+
+.held .grip {
+  cursor: grabbing;
+}
+
+.text {
+  background: none;
+  border: 0;
+  color: inherit;
+  flex: 1;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  min-height: 0;
+  padding: 8px 10px 0;
+  resize: none;
+}
+
+.text:focus-visible {
+  outline: 2px solid #23262b;
+  outline-offset: -2px;
+}
+
+.tools {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  padding: 4px 8px 6px;
+}
+
+.note:hover .tools,
+.note:focus-within .tools {
+  opacity: 1;
+}
+
+.swatch {
+  background: var(--paper);
+  border: 1px solid rgb(35 38 43 / 35%);
+  border-radius: 50%;
+  height: 14px;
+  padding: 0;
+  width: 14px;
+}
+
+.swatch[aria-pressed="true"] {
+  border: 2px solid #23262b;
+}
+
+.pick {
+  height: 18px;
+  width: 18px;
+}
+
+.pick[aria-pressed="true"] {
+  border-color: var(--text);
+}
+
+.remove {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-size: 1.125rem;
+  line-height: 1;
+  margin-left: auto;
+  padding: 0 2px;
+}
+
+@media (hover: none) {
+  /* Nothing hovers on a touch screen, so the colours and the remove button are always there. */
+  .tools {
+    opacity: 1;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .note {
+    filter: brightness(0.9);
+  }
+}
+
+:root[data-theme="dark"] .note {
+  filter: brightness(0.9);
+}
+
+@media (width <= 720px) {
+  .page {
+    padding: 16px 12px 12px;
+  }
+}

@@ -106,7 +106,7 @@ const SENDS_OUT: Record<string, (args: Record<string, unknown>) => null | string
 
 /** Tools that only write on this machine. Anything not here and not declared is "not declared", never "nothing". */
 const STAYS_LOCAL = new Set([
-  "client_upsert", "date_remember", "edit_file", "headsup_kind_set", "make_dir", "meeting_tag", "memory_save", "move_file",
+  "board_add", "board_update", "client_upsert", "date_remember", "edit_file", "headsup_kind_set", "make_dir", "meeting_tag", "memory_save", "move_file",
   "profile_save", "propose_change", "recipe_save", "scaffold_ios_app", "schedule_create", "schedule_delete", "schedule_update",
   "state_set", "task_add", "task_done", "task_update", "time_log", "write_file",
 ]);

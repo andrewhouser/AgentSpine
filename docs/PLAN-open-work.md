@@ -195,6 +195,18 @@ inside the box, the waveform while dictating, and the gap above the tab bar; on 
 three against a real slow turn (the server half is covered by `test/stop-run.test.mjs`, the screens are not seen
 running). This list is the same check that sections 2, 3 and 4 ask for, in one pass.
 
+**Boards: build the iPhone tab, then decide on the Mac (You, then Code).** Built 2026-12-01: sticky-note
+whiteboards (`src/boards/store.ts`, tools `board_read / board_add / board_update` in `src/tools/boards.ts`, web
+`BoardsView`, iPhone `BoardsView.swift`; README "Boards"). The server and the web page were run and seen working
+(`test/boards.test.mjs`, and the page driven in a browser: add, type, drag, recolour, remove, undo). Left to do:
+1. Build the iPhone target and look at the Boards tab (You). The Swift was written on a machine with no `swiftc`,
+   so it has never been compiled: `BoardsView.swift`, the `boards` case in `TabLayout.swift` and `RootView.swift`,
+   the three structs in `Models.swift` and the calls in `APIClient.swift`.
+2. The Mac app has no Boards section (Code, if wanted). It needs a `MacSection` case and `BoardsView.swift` added
+   to the Mac target's list in the Xcode project; the web page already works on the Mac in the meantime.
+3. No chat tool removes a note, on purpose (it cannot be undone, so it would queue). Revisit only if asking
+   for it turns out to be common.
+
 **The plan card: look at it running, then decide on a model-written plan (You, then Code).** Built 2026-11-22
 (`src/plan.ts`, `src/events.ts`; web `PlanCard`, iPhone `LiveTurnView`, Mac `MacTurnSpine`). Left to do:
 1. Watch it on a real multi-step turn on all three clients (You). Not yet seen running: the Swift targets build

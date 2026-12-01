@@ -53,6 +53,9 @@ export const emptyPlan = (): PlanState => ({ answer: "pending", calls: {}, steps
 export const ANSWER_LABEL = "Writing the reply";
 
 const LABELS: Record<string, string> = {
+  board_add: "Adding to a board",
+  board_read: "Reading a board",
+  board_update: "Changing a board",
   browser: "Browsing",
   calendar_find: "Checking the calendar",
   calendar_upcoming: "Checking the calendar",

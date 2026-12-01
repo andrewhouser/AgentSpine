@@ -65,8 +65,8 @@ check("web: six pinned", pinnedItems(all).join(), "a,b,c,d,e,f");
 check("web: the rest folded", foldedItems(all).join(), "g");
 check("web: six slots", String(PINNED_SLOTS), "6");
 check("web: unreadable saved text falls back", parseNavOrder("{not json")[0], "ask");
-// 13 since the 2026-11-27 menu review (section 15, R12); Settings is at the foot, not in the order.
-check("web: every item survives a repair", String(parseNavOrder('["files"]').length), "13");
+// 13 since the 2026-11-27 menu review (section 15, R12), 14 with Boards (2026-12-01); Settings is at the foot, not in the order.
+check("web: every item survives a repair", String(parseNavOrder('["files"]').length), "14");
 check("web: a saved item comes first", parseNavOrder('["files"]')[0], "files");
 check("web: Settings is not an orderable item", String(parseNavOrder('["settings"]').includes("settings")), "false");
 

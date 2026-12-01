@@ -121,6 +121,7 @@ import { isDeliverable, listDeliverables } from "./deliverables.ts";
 import { projectWriteDir, writeFile, WRITE_EXTENSIONS } from "./tools/write-file.ts";
 import { addTask, deleteTask, getTask, listTasks, updateTask } from "./tasks/store.ts";
 import { sweepDueTasks } from "./tasks/sweep.ts";
+import * as boards from "./boards/store.ts";
 import * as headsupDates from "./headsup/dates.ts";
 import * as headsupLedger from "./headsup/ledger.ts";
 import { planMorning } from "./headsup/index.ts";
@@ -2556,6 +2557,75 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         return sendJson(res, 200, updateTask(id, patch));
       }
       if (m === "DELETE" && seg.length === 3) return sendJson(res, 200, { ok: deleteTask(Number(seg[2])) });
+    }
+
+    // /api/boards ... — sticky-note boards (src/boards). Notes are addressed on their own
+    // (/api/boards/notes/:id), because a drag only knows the note it is holding.
+    if (seg[1] === "boards") {
+      const fail = (e: unknown) => sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) });
+      const notePatch = (b: any): boards.NotePatch | string => {
+        const p: boards.NotePatch = {};
+        if ("text" in b) p.text = String(b.text ?? "");
+        if ("color" in b) {
+          const c = boards.colorOf(b.color);
+          if (!c) return `no colour ${JSON.stringify(b.color)}`;
+          p.color = c;
+        }
+        if ("x" in b || "y" in b) {
+          p.x = Number(b.x);
+          p.y = Number(b.y);
+          if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return "x and y are both needed to move a note";
+        }
+        if ("boardId" in b) p.boardId = Number(b.boardId);
+        return p;
+      };
+      if (seg[2] === "notes" && seg.length === 4) {
+        const id = Number(seg[3]);
+        if (m === "PATCH") {
+          if (!boards.getNote(id)) return sendJson(res, 404, { error: "no such note" });
+          const p = notePatch(await readBody(req));
+          if (typeof p === "string") return sendJson(res, 400, { error: p });
+          try {
+            return sendJson(res, 200, boards.updateNote(id, p));
+          } catch (e) {
+            return fail(e);
+          }
+        }
+        if (m === "DELETE") return sendJson(res, 200, { ok: boards.deleteNote(id) });
+      }
+      if (m === "GET" && seg.length === 2) return sendJson(res, 200, boards.listBoards());
+      if (m === "POST" && seg.length === 2) {
+        try {
+          return sendJson(res, 200, boards.getBoard(boards.addBoard(String((await readBody(req)).name ?? ""))));
+        } catch (e) {
+          return fail(e);
+        }
+      }
+      const boardId = Number(seg[2]);
+      if (seg.length >= 3 && seg[2] !== "notes" && !boards.getBoard(boardId)) return sendJson(res, 404, { error: "no such board" });
+      if (m === "GET" && seg.length === 3) {
+        // The sizes and colours go with the board, so the page draws to the store's numbers and keeps none of its own.
+        const canvas = { height: boards.BOARD_HEIGHT, note: boards.NOTE_SIZE, textMax: boards.NOTE_TEXT_MAX, width: boards.BOARD_WIDTH };
+        return sendJson(res, 200, { board: boards.getBoard(boardId), canvas, colors: boards.NOTE_COLORS, notes: boards.listNotes(boardId) });
+      }
+      if (m === "PATCH" && seg.length === 3) {
+        try {
+          return sendJson(res, 200, boards.renameBoard(boardId, String((await readBody(req)).name ?? "")));
+        } catch (e) {
+          return fail(e);
+        }
+      }
+      if (m === "DELETE" && seg.length === 3) return sendJson(res, 200, { ok: boards.deleteBoard(boardId) });
+      if (m === "POST" && seg.length === 4 && seg[3] === "notes") {
+        const b = await readBody(req);
+        const p = notePatch(b);
+        if (typeof p === "string") return sendJson(res, 400, { error: p });
+        try {
+          return sendJson(res, 200, boards.getNote(boards.addNote(boardId, { color: p.color, text: String(b.text ?? ""), x: p.x, y: p.y })));
+        } catch (e) {
+          return fail(e);
+        }
+      }
     }
 
     // /api/schedules ...

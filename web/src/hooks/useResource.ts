@@ -10,9 +10,11 @@
  * `load` is held in a ref, so passing an inline arrow doesn't retrigger the fetch on every
  * render. Reloading is explicit: bump the key, the effect runs again.
  */
+import type { Dispatch, SetStateAction } from "react";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const useResource = <T>(load: () => Promise<T>, initial: T): [T, () => void, (value: T) => void] => {
+export const useResource = <T>(load: () => Promise<T>, initial: T): [T, () => void, Dispatch<SetStateAction<T>>] => {
   const [data, setData] = useState<T>(initial);
   const [key, setKey] = useState(0);
   const loadRef = useRef(load);

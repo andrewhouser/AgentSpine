@@ -17,6 +17,9 @@ import type {
   Agent,
   Attachment,
   AudioDevices,
+  Board,
+  BoardNote,
+  BoardPage,
   Build,
   BuildDiff,
   ChatMessage,
@@ -180,6 +183,11 @@ export const api = {
   acceptMeetingQuestion: (id: number, edits: { answer?: string; question?: string }) =>
     post<{ cardId: null | number; topic: string }>(`/api/study/questions/${id}/accept`, edits),
   acceptStyleProposal: (name: string) => request<{ ok: WritingStyle; replaced: boolean }>(`/api/style-proposals/${encodeURIComponent(name)}/accept`, { method: "POST" }),
+  /** Boards are the sticky-note whiteboards (src/boards). */
+  addBoard: (name: string) => post<Board>("/api/boards", { name }),
+  /** Without x and y the server puts the note in the board's next free spot. */
+  addBoardNote: (boardId: number, fields: { color?: string; text: string; x?: number; y?: number }) =>
+    post<BoardNote>(`/api/boards/${boardId}/notes`, fields),
   /** "Mark this moment": a time and nothing else (section 15, R4). */
   addMeetingMark: (id: number, atMs: number) => post<MeetingMark>(`/api/meetings/${id}/marks`, { atMs }),
   addProjectSource: (projectId: number, path: string) =>
@@ -243,10 +251,8 @@ export const api = {
   checkinStatus: () => request<CheckinStatus>("/api/checkin"),
   /** The reviewed commitments in a client's project, each with the task made from it. */
   clientCommitments: (id: number) => request<ClientCommitments>(`/api/clients/${id}/commitments`),
-
   /** Cloud tokens against the caps (src/cloud-cap.ts). Read-only. */
   cloudUsage: () => request<CloudUsage>("/api/cloud-usage"),
-
   coachMeeting: (id: number) => post<{ started: boolean }>(`/api/meetings/${id}/coach`),
   /** Memory you can read (section 15, R6): confirm, fix, and take cloud-safe away. There is no call that sets it. */
   confirmMemory: (id: number) => post<{ id: number }>(`/api/memories/${id}/confirm`),
@@ -255,8 +261,12 @@ export const api = {
     post<Project>("/api/projects", { instructions, name }),
   createSchedule: (name: string, schedule: string, task: string) =>
     post<Schedule>("/api/schedules", { name, schedule, task }),
+
   /** The decision card: one queued action and its four facts from code (section 15, R2). */
   decisionCard: (id: number) => request<DecisionCard>(`/api/confirmations/${id}`),
+
+  deleteBoard: (id: number) => request<{ ok: boolean }>(`/api/boards/${id}`, { method: "DELETE" }),
+  deleteBoardNote: (id: number) => request<{ ok: boolean }>(`/api/boards/notes/${id}`, { method: "DELETE" }),
   deleteClient: (id: number) => request<{ ok: boolean }>(`/api/clients/${id}`, { method: "DELETE" }),
   deleteConversation: (id: number) => request<{ ok: boolean }>(`/api/conversations/${id}`, { method: "DELETE" }),
   deleteHeadsupDate: (id: number) => request<{ ok: boolean }>(`/api/headsups/dates/${id}`, { method: "DELETE" }),
@@ -266,15 +276,13 @@ export const api = {
   deleteMeetingAudio: (id: number) => request<{ deleted: boolean }>(`/api/meetings/${id}/audio`, { method: "DELETE" }),
   deleteMemory: (id: number) => request<{ id: number; removed: boolean }>(`/api/memories/${id}`, { method: "DELETE" }),
   deleteProject: (id: number) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
-
   deleteRecipe: (id: number) => request<{ id: number; removed: boolean }>(`/api/recipes/${id}`, { method: "DELETE" }),
   deleteSchedule: (id: number) => request<{ ok: boolean }>(`/api/schedules/${id}`, { method: "DELETE" }),
   deleteStyle: (name: string) => request<{ name: string; removed: boolean }>(`/api/styles/${encodeURIComponent(name)}`, { method: "DELETE" }),
-
   deleteTask: (id: number) => request<{ ok: boolean }>(`/api/tasks/${id}`, { method: "DELETE" }),
+
   /** The trust dials (src/modes.ts). Moving one is refused past what .env allows; the error says why. */
   dials: () => request<Dial[]>("/api/modes"),
-
   /**
    * Upload a recording made in the browser and get the words back.
    *
@@ -288,24 +296,24 @@ export const api = {
       method: "POST",
     }),
   dictationStatus: () => request<DictationStatus>("/api/dictate"),
-  dismissMeetingQuestion: (id: number) => post<{ ok: boolean }>(`/api/study/questions/${id}/dismiss`),
 
+  dismissMeetingQuestion: (id: number) => post<{ ok: boolean }>(`/api/study/questions/${id}/dismiss`),
   // "Draft a reply" on one unread mail (section 14, U7). Queues a draft to read; sends nothing.
   draftCheckinReply: (messageId: string) => post<CheckinReply>(`/api/checkin/mail/${encodeURIComponent(messageId)}/reply`),
+
   /** Ask for a draft of first outreach to one prospect. It arrives in a new thread as an approval; nothing is sent. */
   draftOutreach: (id: number) => post<{ conversationId: number; runId: number }>(`/api/clients/${id}/outreach`, {}),
-
   /** Re-run extraction. Returns as soon as it has started; the event stream reports the end. */
   extractMeeting: (id: number) => post<{ meetingId: number; started: boolean }>(`/api/meetings/${id}/extract`),
-
   fileContent: (path: string) =>
     request<{ path: string; text: string; truncated: boolean }>(`/api/files/content?path=${encodeURIComponent(path)}`),
-  fixMemory: (id: number, text: string) => request<{ id: number }>(`/api/memories/${id}`, { body: JSON.stringify({ text }), method: "PATCH" }),
 
+  fixMemory: (id: number, text: string) => request<{ id: number }>(`/api/memories/${id}`, { body: JSON.stringify({ text }), method: "PATCH" }),
   formats: () => request<{ pdf: boolean; rich: boolean }>("/api/formats"),
 
-  headsupPrefs: () => request<HeadsupPrefs>("/api/headsups/prefs"),
+  getBoard: (id: number) => request<BoardPage>(`/api/boards/${id}`),
 
+  headsupPrefs: () => request<HeadsupPrefs>("/api/headsups/prefs"),
   importMeeting: (file: Blob, opts: { name: string; projectId: null | number; started?: string; title?: string }) => {
     const params = new URLSearchParams({ name: opts.name });
     if (opts.projectId) params.set("project", String(opts.projectId));
@@ -347,6 +355,7 @@ export const api = {
     request<InboxItem>(`/api/inbox/${id}`, { body: JSON.stringify({ tags }), method: "PATCH" }),
 
   instagramQueue: () => request<InstagramQueue>("/api/instagram/queue"),
+
   keepMemoryLocal: (id: number) => post<{ id: number }>(`/api/memories/${id}/local-only`),
 
   /**
@@ -358,7 +367,6 @@ export const api = {
     request<{ markdown: string }>(`/api/knowledge/briefs/${kind}/${encodeURIComponent(subject)}?${new URLSearchParams({ ...params, format: "md" })}`),
 
   knowledgeClaims: (params: Record<string, string> = {}) => request<KnowledgeClaim[]>(`/api/knowledge/claims?${new URLSearchParams(params)}`),
-
   knowledgeConflicts: () => request<KnowledgeConflict[]>("/api/knowledge/conflicts"),
 
   /** People, teams and topics the knowledge layer has resolved; the person picker reads this. */
@@ -382,8 +390,11 @@ export const api = {
 
   listAgents: () => request<Agent[]>("/api/agents"),
 
+  listBoards: () => request<Board[]>("/api/boards"),
+
   /** Runs that built or tested something, newest first. */
   listBuilds: (limit = 40) => request<Build[]>(`/api/builds?limit=${limit}`),
+
   listClients: () => request<Client[]>("/api/clients"),
 
   /**
@@ -402,7 +413,6 @@ export const api = {
       headers: { "Content-Type": audio.type || "audio/wav" },
       method: "POST",
     }),
-
   /**
    * One stretch of speech heard while idle: was it the wake word, and what followed?
    * Audio goes as the raw body, like `dictate`; the wake word and its spellings ride in the
@@ -414,36 +424,37 @@ export const api = {
       headers: { "Content-Type": audio.type || "audio/wav" },
       method: "POST",
     }),
+
   listFiles: () => request<SavedFile[]>("/api/files"),
 
   listHeadsupDates: () => request<HeadsupDates>("/api/headsups/dates"),
-
   listHeadsups: (state: "all" | "open" = "open") => request<Headsup[]>(`/api/headsups?state=${state}`),
 
   listMeetings: (limit = 50, tags: string[] = []) =>
     request<Meeting[]>(`/api/meetings?limit=${limit}${tags.length ? `&tag=${encodeURIComponent(tags.join(","))}` : ""}`),
+
   listMemories: (query?: string, unusedDays?: number) =>
     request<Memory[]>(`/api/memories?${new URLSearchParams({ ...(query ? { query } : {}), ...(unusedDays ? { unusedDays: String(unusedDays) } : {}) })}`),
+
   listProjects: () => request<Project[]>("/api/projects"),
   /** Shapes that have earned an auto-approval rule. Recomputed server-side on every call. */
   listProposals: () => request<PromotionProposal[]>("/api/proposals"),
-
   /** Prospects only, in the order to look at them (ranked by the server over each one's site audit). */
   listProspects: () => request<Client[]>("/api/clients/prospects"),
   listRecipes: () => request<Recipe[]>("/api/recipes"),
-  listRefusals: (limit = 20) => request<Refusal[]>(`/api/refusals?limit=${limit}`),
 
+  listRefusals: (limit = 20) => request<Refusal[]>(`/api/refusals?limit=${limit}`),
   listRuns: (limit = 100) => request<Run[]>(`/api/runs?limit=${limit}`),
   listSchedules: () => request<Schedule[]>("/api/schedules"),
 
   listStudyDue: (topic?: number) => request<StudyDueCard[]>(`/api/study/due${topic ? `?topic=${topic}` : ""}`),
-
   /** One utterance said to an assistant that is already listening. */
   listStyles: () => request<StylesState>("/api/styles"),
+
   listTasks: (status: "all" | "done" | "open" = "open", projectId?: number) =>
     request<Task[]>(`/api/tasks?status=${status}${projectId ? `&projectId=${projectId}` : ""}`),
-  listTime: (days = 30) => request<TimeSummary>(`/api/time?days=${days}`),
 
+  listTime: (days = 30) => request<TimeSummary>(`/api/time?days=${days}`),
   /** You are looking at this thread: its finished replies are read (clears the unread dot). */
   markConversationRead: (id: number) => post<{ ok: boolean }>(`/api/conversations/${id}/read`),
   /** Your verdict on one whisper; null takes it back. */
@@ -467,22 +478,21 @@ export const api = {
   /** What a close-out needs. `project` asks which earlier claims could be replaced if it were filed there. */
   meetingCloseout: (id: number, project: null | number) =>
     request<CloseoutState>(`/api/meetings/${id}/closeout?project=${project ?? ""}`),
+
   meetingDevices: () => request<AudioDevices>("/api/meetings/devices"),
   /** What you still owe the people in this meeting, from reviewed claims. Code, not the coach. */
   meetingHistory: (id: number) => request<HistoryLine[]>(`/api/meetings/${id}/history`),
-
   meetingLive: () => request<LiveStatus>("/api/meetings/live"),
   meetingMarks: (id: number) => request<MeetingMark[]>(`/api/meetings/${id}/marks`),
+
   /**
    * Look (again) for questions put to you in a meeting. A 409 carries the reason it can't
    * (no project, nobody named "me"), worth showing as is.
    */
   meetingQuestions: (id: number) =>
     post<{ pairs: number; questions: MeetingQuestion[]; saved: number }>(`/api/meetings/${id}/questions`),
-
   /** Write a draft runbook from the recording. A 409 carries the reason nothing was written. */
   meetingRunbook: (id: number) => post<RunbookSaved>(`/api/meetings/${id}/runbook`),
-
   /** Every meeting tag in use, with counts. */
   meetingTags: () => request<{ count: number; tag: string }[]>("/api/meetings/tags"),
 
@@ -494,7 +504,9 @@ export const api = {
 
   /** Everything installed, read-only, with the prune list. */
   overview: () => request<Overview>("/api/overview"),
+
   people: () => request<PersonRow[]>("/api/people"),
+
   /** Every open commitment, grouped late, this week, later, undated (section 15, R12). */
   peopleDue: () => request<DueGroups>("/api/people/due"),
   /** Your open commitments owed to nobody yet (section 15, R7). Set one with `knowledgeReview`'s `owedTo`. */
@@ -506,11 +518,9 @@ export const api = {
    * there is nothing a voice can read.
    */
   planSpeech: (text: string) => post<{ chunks: string[] }>("/api/voice/plan", { text }),
-
   /** What to say next of a reply that may still be being written. `spoken` is what the last call returned. */
   planSpeechNext: (text: string, spoken: string, done: boolean) =>
     post<{ changed: boolean; chunks: string[]; spoken: string }>("/api/voice/plan", { done, spoken, text }),
-
   policy: () => request<Record<string, unknown>>("/api/policy"),
 
   previewCheckin: () => request<CheckinPreview>("/api/checkin/preview"),
@@ -525,28 +535,31 @@ export const api = {
     request<{ chunks: number; conversations: Conversation[]; project: Project; sources: ProjectSource[] }>(
       `/api/projects/${id}`,
     ),
+
   /** A project's decision log, open questions, risks and who is waiting, from reviewed claims (section 15, R8). */
   projectPage: (id: number) => request<ProjectPage>(`/api/projects/${id}/page`),
+
   reindexProject: (id: number, force = false) =>
     post<{ result: IngestResult }>(`/api/projects/${id}/sources/reindex`, { force }),
   rejectConfirmation: (id: number, reason: string) =>
     post<{ message: string; ok: boolean }>(`/api/confirmations/${id}/reject`, { reason }),
-
   rejectStyleProposal: (name: string) => request<{ name: string; removed: boolean }>(`/api/style-proposals/${encodeURIComponent(name)}`, { method: "DELETE" }),
-
   removeProjectSource: (projectId: number, sourceId: number) =>
     request<{ ok: boolean }>(`/api/projects/${projectId}/sources/${sourceId}`, { method: "DELETE" }),
+
+  renameBoard: (id: number, name: string) => patch<Board>(`/api/boards/${id}`, { name }),
+
   renameConversation: (id: number, title: string) =>
     request<Conversation>(`/api/conversations/${id}`, { body: JSON.stringify({ title }), method: "PATCH" }),
   /** Re-make the final transcript from kept audio; `speakers` pins the head count (omit to detect). */
   reprocessMeeting: (id: number, speakers?: number) =>
     post<{ started: boolean }>(`/api/meetings/${id}/reprocess`, speakers ? { speakers } : {}),
-
   researchHeadsup: (id: number) => post<{ cards: number; error?: string; status: string }>(`/api/headsups/${id}/research`),
 
   /** Queue a job's earlier text for approval. It changes nothing by itself. */
   restoreScheduleVersion: (id: number, versionId: number) =>
     post<{ confirmationId: number; message: string }>(`/api/schedules/${id}/versions/${versionId}/restore`),
+
   retention: () => request<RetentionRule[]>("/api/retention"),
   /**
    * Grade a recall and reschedule the card, exactly as `study_cards review` does in chat. An
@@ -554,23 +567,22 @@ export const api = {
    * untouched and retrying is safe.
    */
   reviewStudyCard: (id: number, answer: string) => post<StudyReview>(`/api/study/cards/${id}/review`, { answer }),
-
   revokeInstagram: (id: string) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/revoke`),
+
   run: (id: number) => request<{ actions: unknown[]; notes?: RunNote[]; run: Run; trace: unknown[] }>(`/api/runs/${id}`),
-
   runCheckin: () => post<CheckinResult>("/api/checkin/run"),
-  runHeadsups: () => post<HeadsupRun>("/api/headsups/run"),
 
+  runHeadsups: () => post<HeadsupRun>("/api/headsups/run"),
   runSchedule: (id: number) => post<unknown>(`/api/schedules/${id}/run`),
 
   /** Save the close-out, all of it or none. */
   saveMeetingCloseout: (id: number, plan: CloseoutPlan & { keepTranscript: boolean }) =>
     request<CloseoutSaved>(`/api/meetings/${id}/closeout`, { body: JSON.stringify(plan), method: "POST" }),
+
   saveReplyAsFile: (runId: number, name: string, projectId?: null | number) =>
     post<{ message: string; path: string }>("/api/files/save", { name, projectId, runId }),
   saveStyle: (name: string, body: { appliesTo: StyleAppliesTo; note: string }) =>
     request<WritingStyle>(`/api/styles/${encodeURIComponent(name)}`, { body: JSON.stringify(body), method: "PUT" }),
-
   /** A job's task changes, newest first. */
   scheduleVersions: (id: number) => request<{ versions: ScheduleVersion[] }>(`/api/schedules/${id}/versions`),
 
@@ -598,6 +610,7 @@ export const api = {
     if (!res.ok) throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
     return { hits: body as KnowledgeHit[], note: res.headers.get("X-Search-Note") ?? "" };
   },
+
   sendMessage: (conversationId: number, task: string, attachmentIds: number[] = []) =>
     post<{ conversationId: number; runId: number }>(`/api/conversations/${conversationId}/messages`, {
       attachmentIds,
@@ -605,20 +618,19 @@ export const api = {
     }),
   /** "Something I wish I'd been told", stored as a preference memory. */
   sendOutboxWish: (text: string) => post<{ remembered: boolean }>("/api/outbox/wish", { text }),
-
   /** Switch check-in sources on or off; the server keeps the rest as they were and returns all of them. */
   setCheckinSources: (change: Partial<Record<CheckinSource, boolean>>) => post<Record<CheckinSource, boolean>>("/api/checkin/sources", change),
 
   /** Put a client in a project, or take it out with null. The server refuses a project that does not exist. */
   setClientProject: (id: number, projectId: null | number) => post<Client>(`/api/clients/${id}/project`, { projectId }),
+
   setConversationTier: (id: number, tier: null | string) =>
     request<Conversation>(`/api/conversations/${id}`, { body: JSON.stringify({ tier }), method: "PATCH" }),
-
   setDefaultStyle: (name: string) => request<{ defaultStyle: string }>("/api/style-default", { body: JSON.stringify({ name }), method: "PUT" }),
 
   setDial: (feature: string, mode: DialLevel) => post<Dial>(`/api/modes/${encodeURIComponent(feature)}`, { mode }),
-  setHeadsupPrefs: (patch: Record<string, unknown>) => post<HeadsupPrefs>("/api/headsups/prefs", patch),
 
+  setHeadsupPrefs: (patch: Record<string, unknown>) => post<HeadsupPrefs>("/api/headsups/prefs", patch),
   /** Change what a filed meeting keeps in its project: the full transcript, or only the summary. */
   setMeetingKeep: (id: number, keepTranscript: boolean) =>
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ keepTranscript }), method: "PATCH" }),
@@ -635,10 +647,10 @@ export const api = {
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ title }), method: "PATCH" }),
 
   setOnTeam: (id: number, on: boolean) => post<Person>(`/api/people/${id}/team`, { on }),
+
   /** Name a speaker in a finished meeting; an empty name goes back to "Speaker N". */
   setSpeakerName: (id: number, index: number, name: string) =>
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),
-
   /** Synthesise `text`. Resolves to WAV audio; rejects with the service's own reason. */
   speak: async (text: string): Promise<Blob> => {
     const token = getToken();
@@ -657,14 +669,14 @@ export const api = {
 
   /** Today plus what is ahead (section 15, R1). Seen and Later stay on the Today routes. */
   spine: () => request<Spine>("/api/spine"),
-  starRun: (runId: number, starred: boolean) => post<{ ok: boolean }>(`/api/runs/${runId}/star`, { starred }),
 
+  starRun: (runId: number, starred: boolean) => post<{ ok: boolean }>(`/api/runs/${runId}/star`, { starred }),
   startDictation: () => post<{ device: string }>("/api/dictate/start"),
+
   startMeeting: (device: string, projectId: null | number, title?: string) =>
     post<{ meetingId: number }>("/api/meetings", { device, projectId, title }),
   status: () =>
     request<{ cloud?: { configured: boolean; host: null | string; model: null | string }; inbox?: null | number; lastRun?: FinishedRun | null; queue: { depth: number; running: boolean }; quiet?: boolean; schedules: number }>("/api/status"),
-
   stopDictation: () => post<{ text: string }>("/api/dictate/stop"),
 
   stopMeeting: () => post<{ meetingId: number }>("/api/meetings/stop"),
@@ -682,8 +694,8 @@ export const api = {
 
   thumbsDown: (feature: string, key: string, down: boolean) =>
     post<DialAgreement>(`/api/modes/${encodeURIComponent(feature)}/would-have/thumbs-down`, { down, key }),
-  today: () => request<Today>("/api/today"),
 
+  today: () => request<Today>("/api/today"),
   todayLater: (key: string, undo = false) => post<Today>("/api/today/later", { key, undo }),
 
   todayLaterClear: () => post<Today>("/api/today/later", { all: true, undo: true }),
@@ -695,6 +707,9 @@ export const api = {
 
   /** Take back a reversible action from the last few minutes (section 15, R10). */
   undoAction: (actionId: number) => post<{ message: string; ok: boolean }>(`/api/undo/${actionId}`),
+
+  updateBoardNote: (id: number, fields: { boardId?: number; color?: string; text?: string; x?: number; y?: number }) =>
+    patch<BoardNote>(`/api/boards/notes/${id}`, fields),
   updateHeadsupDate: (id: number, edit: HeadsupDateEdit) => patch<HeadsupDates & { withdrawn: number }>(`/api/headsups/dates/${id}`, edit),
   updateProject: (id: number, fields: { instructions?: string; instructionsFile?: null | string; name?: string; transcriptRetentionDays?: null | number }) =>
     request<Project>(`/api/projects/${id}`, { body: JSON.stringify(fields), method: "PATCH" }),

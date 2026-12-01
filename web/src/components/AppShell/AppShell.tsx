@@ -14,6 +14,7 @@ import { readRoute, writeRoute } from "../../lib/route.ts";
 import { handOffVoice } from "../../lib/voiceHandoff.ts";
 import { ActivityView } from "../ActivityView/ActivityView.tsx";
 import { AskView } from "../AskView/AskView.tsx";
+import { BoardsView } from "../BoardsView/BoardsView.tsx";
 import { BuildsView } from "../BuildsView/BuildsView.tsx";
 import { ChatView } from "../ChatView/ChatView.tsx";
 import { CheckinView } from "../CheckinView/CheckinView.tsx";
@@ -43,6 +44,7 @@ const NO_PROJECTS: Project[] = [];
 const VIEW_TITLES: Record<string, string> = {
   activity: "Activity",
   ask: "Ask",
+  boards: "Boards",
   clients: "Clients",
   files: "Files",
   headsup: "Heads-up",
@@ -304,6 +306,7 @@ export const AppShell = () => {
           />
         )}
         {route.view === "tasks" && <TasksView onAsk={ask} projects={projects} />}
+        {route.view === "boards" && <BoardsView />}
         {route.view === "study" && <StudyView />}
         {route.view === "overview" && <OverviewView />}
         {route.view === "files" && <FilesView />}

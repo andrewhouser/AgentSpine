@@ -39,6 +39,7 @@ import { toolHelp } from "./tool-help.ts";
 import { clientList, clientUpsert, timeLog, timeReportTool } from "./clients.ts";
 import { sourceRead, sourcesList } from "./sources.ts";
 import { taskAdd, taskDone, taskList, taskUpdate } from "./tasks.ts";
+import { boardAdd, boardRead, boardUpdate } from "./boards.ts";
 import { meetingList, meetingTag } from "./meetings.ts";
 import { knowledgeClaims, knowledgeSearch } from "./knowledge.ts";
 import { scaffoldIosApp } from "./scaffold-ios.ts";
@@ -106,6 +107,9 @@ export const tools: Tool[] = [
   knowledgeSearch,
   taskUpdate,
   taskDone,
+  boardRead,
+  boardAdd,
+  boardUpdate,
   clientUpsert,
   clientList,
   timeLog,

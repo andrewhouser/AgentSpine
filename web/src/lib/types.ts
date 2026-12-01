@@ -593,6 +593,36 @@ export interface ChildRun {
   tier: null | string;
 }
 
+/** A sticky-note board, as the list gives it. GET /api/boards. */
+export interface Board {
+  created: string;
+  id: number;
+  name: string;
+  /** How many notes are on it. Absent on the answer to creating or renaming one. */
+  notes?: number;
+  updated: string;
+}
+
+export interface BoardNote {
+  board_id: number;
+  color: string;
+  id: number;
+  text: string;
+  /** Canvas units from the board's top left; one unit is one CSS pixel. */
+  x: number;
+  y: number;
+  /** Stacking order: higher is on top. */
+  z: number;
+}
+
+/** One board with its notes, and the numbers the server draws by. GET /api/boards/:id. */
+export interface BoardPage {
+  board: Board;
+  canvas: { height: number; note: number; textMax: number; width: number };
+  colors: string[];
+  notes: BoardNote[];
+}
+
 export interface Task {
   client_id: null | number;
   completed: null | string;

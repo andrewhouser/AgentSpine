@@ -16,6 +16,7 @@ import styles from "./Sidebar.module.css";
 export type View =
   | "activity"
   | "ask"
+  | "boards"
   | "chat"
   | "clients"
   | "files"
