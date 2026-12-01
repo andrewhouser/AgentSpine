@@ -184,224 +184,244 @@ struct TodaySections: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
-            if !screen.since.isEmpty {
-                Section {
-                    ForEach(screen.since) { s in
-                        Button {
-                            open(s.runId.map { .run($0) } ?? .schedules)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
-                                    Text(s.title)
-                                        .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .subheadline).weight(.semibold))
-                                        .foregroundStyle(Spine.Palette.text)
-                                    Text(TodayWords.sinceLabel(s.kind))
-                                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
-                                        .foregroundStyle(s.kind == "ok" ? Spine.Palette.textDim : Spine.Palette.warn)
-                                    if (s.waiting ?? 0) > 0 {
-                                        Text(TodayWords.sinceWaiting(s.waiting ?? 0))
+            // The line (2026-12-01): on the Mac the three bands hang on the web's rail, with a joint at
+            // each band's label. One modifier on the group reaches every row; `todayRail` says how.
+            Group {
+                if !screen.since.isEmpty {
+                    Section {
+                        ForEach(screen.since) { s in
+                            Button {
+                                open(s.runId.map { .run($0) } ?? .schedules)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
+                                        Text(s.title)
+                                            .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .subheadline).weight(.semibold))
+                                            .foregroundStyle(Spine.Palette.text)
+                                        Text(TodayWords.sinceLabel(s.kind))
                                             .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
-                                            .foregroundStyle(Spine.Palette.attention)
+                                            .foregroundStyle(s.kind == "ok" ? Spine.Palette.textDim : Spine.Palette.warn)
+                                        if (s.waiting ?? 0) > 0 {
+                                            Text(TodayWords.sinceWaiting(s.waiting ?? 0))
+                                                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                                                .foregroundStyle(Spine.Palette.attention)
+                                        }
+                                        Spacer(minLength: 0)
+                                        Text(SpineDate.relative(s.at))
+                                            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                            .foregroundStyle(Spine.Palette.textFaint)
                                     }
-                                    Spacer(minLength: 0)
-                                    Text(SpineDate.relative(s.at))
-                                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                                        .foregroundStyle(Spine.Palette.textFaint)
+                                    if !s.detail.isEmpty {
+                                        Text(s.detail)
+                                            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                            .foregroundStyle(Spine.Palette.textDim)
+                                            .lineLimit(3)
+                                            .multilineTextAlignment(.leading)
+                                    }
                                 }
-                                if !s.detail.isEmpty {
-                                    Text(s.detail)
-                                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                                        .foregroundStyle(Spine.Palette.textDim)
-                                        .lineLimit(3)
-                                        .multilineTextAlignment(.leading)
-                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                        }
+                    } header: {
+                        HStack {
+                            bandLabel("Behind")
+                            Spacer()
+                            Button("Seen") { Task { await store.seen() } }
+                                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                                .accessibilityHint("Clears this list")
+                        }
+                        .listRowInsets(EdgeInsets())
+                    }
+                }
+                if !store.undo.isEmpty {
+                    Section {
+                        ForEach(store.undo) { u in
+                            HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
+                                label(title: u.line, detail: SpineDate.timeOfDay(u.at), urgent: false)
+                                Spacer(minLength: 0)
+                                Button("Undo: \(u.undoLine)") { Task { await store.undoAction(u) } }
+                                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                                    .buttonStyle(.bordered)
+                            }
+                        }
+                    } header: {
+                        Text("Behind · just now").todaySubhead()
+                    }
+                }
+                if screen.since.isEmpty {
+                    Section {
+                        line("Nothing has run since you last looked.")
+                    }
+                }
+
+                // Now (section 15, R1): what needs you, in Today's order. The header stands alone as the band's label.
+                Section {
+                    // A meeting recording now opens from its moment on the line (R4).
+                    if let live = screen.live {
+                        Button { open(.meetings) } label: {
+                            label(title: live.title, detail: MomentWords.liveLine(live.elapsedMs), urgent: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
+                    if store.isEmpty {
+                        line("Nothing needs you right now.")
+                    }
                 } header: {
-                    HStack {
-                        bandLabel("Behind")
-                        Spacer()
-                        Button("Seen") { Task { await store.seen() } }
-                            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
-                            .accessibilityHint("Clears this list")
+                    HStack(spacing: Spine.Space.sm) {
+                        bandLabel("Now")
+                        let need = screen.approvals.count + screen.tasks.count + screen.headsups.count + screen.threads.count + screen.mail.count
+                        if need > 0 {
+                            Text("\(need) NEED YOU")
+                                .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2).weight(.bold))
+                                .tracking(1.2)
+                                .foregroundStyle(Spine.Palette.attention)
+                                .padding(.horizontal, Spine.Space.sm)
+                                .padding(.vertical, 3)
+                                .background(Spine.Palette.attentionSoft, in: Capsule())
+                        }
+                    }
+                    .listRowInsets(EdgeInsets())
+                }
+
+                if !screen.approvals.isEmpty {
+                    Section {
+                        // An approval is a card with the attention edge (2026-11-26 redesign); Approve is never on it.
+                        ForEach(screen.approvals) { a in
+                            HStack(spacing: Spine.Space.sm) {
+                                row(title: a.summary, detail: expiry(a), note: TodayWords.askedLine(from: a.from?.title, why: a.why), urgent: a.expiringSoon, target: .approval(a)) {
+                                    action("Review", prominent: true) { open(.approval(a)) }
+                                    action("Later") { Task { await store.later("approval:\(a.id)") } }
+                                }
+                                Text("Needs approval")
+                                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                    .foregroundStyle(Spine.Palette.attention)
+                                    .padding(.horizontal, Spine.Space.sm)
+                                    .padding(.vertical, 3)
+                                    .background(Spine.Palette.attentionSoft, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
+                                    .overlay(RoundedRectangle(cornerRadius: Spine.Radius.sm).strokeBorder(Spine.Palette.attentionLine))
+                            }
+                            .listRowBackground(
+                                HStack(spacing: 0) {
+                                    Rectangle().fill(Spine.Palette.attention).frame(width: 4)
+                                    Spine.Palette.attentionSoft
+                                }
+                                .todayRailBehind()
+                            )
+                        }
                     }
                 }
-            }
-            if !store.undo.isEmpty {
-                Section("Behind · just now") {
-                    ForEach(store.undo) { u in
-                        HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
-                            label(title: u.line, detail: SpineDate.timeOfDay(u.at), urgent: false)
+
+                if !screen.mail.isEmpty {
+                    Section {
+                        ForEach(screen.mail) { m in
+                            HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
+                                label(title: m.sender, detail: m.subject, urgent: false)
+                                Spacer(minLength: 0)
+                                StatusChip(text: m.bucket, tone: m.bucket == "urgent" ? .warn : .neutral)
+                            }
+                        }
+                    } header: {
+                        Text("Mail from people (\(screen.mail.count))").todaySubhead()
+                    }
+                }
+
+                if !screen.tasks.isEmpty {
+                    Section {
+                        ForEach(screen.tasks) { t in
+                            row(title: t.title, detail: taskDetail(t), urgent: t.overdue, target: .tasks) {
+                                action("Done", prominent: true) { Task { await store.done(t) } }
+                                action("Later") { Task { await store.later("task:\(t.id)") } }
+                            }
+                        }
+                    } header: {
+                        Text("Due (\(screen.tasks.count))").todaySubhead()
+                    }
+                }
+
+                if let todos = screen.meetingTodos, !todos.isEmpty {
+                    // Section 15, R12: a meeting's to-dos wait here until you review them on the meeting.
+                    Section {
+                        ForEach(todos) { m in
+                            row(title: m.title ?? "Untitled meeting", detail: "\(TodayWords.todosLine(m.count)), to review before they go on Tasks", urgent: false, target: .meeting(m.meetingId)) {
+                                action("Review", prominent: true) { open(.meeting(m.meetingId)) }
+                            }
+                        }
+                    } header: {
+                        Text("To-dos found in meetings").todaySubhead()
+                    }
+                }
+
+                if !screen.headsups.isEmpty {
+                    Section {
+                        ForEach(screen.headsups) { h in
+                            row(title: h.subject, detail: [h.kind, h.amount ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), urgent: false, target: .headsup) {
+                                action(h.yesLabel, prominent: true) { Task { await store.answer(h, "yes") } }
+                                action("Tomorrow") { Task { await store.answer(h, "later") } }
+                            }
+                        }
+                    } header: {
+                        Text("Heads-up (\(screen.headsups.count))").todaySubhead()
+                    }
+                }
+
+                if !screen.threads.isEmpty {
+                    Section {
+                        ForEach(screen.threads) { c in
+                            row(title: c.title, detail: SpineDate.relative(c.updated), urgent: false, target: .thread(c.id)) {
+                                action("Later") { Task { await store.later("thread:\(c.id)") } }
+                            }
+                        }
+                    } header: {
+                        Text("Replies you have not read (\(screen.threads.count))").todaySubhead()
+                    }
+                }
+
+                if screen.later > 0 {
+                    Section {
+                        HStack {
+                            line(TodayWords.laterLine(screen.later))
                             Spacer(minLength: 0)
-                            Button("Undo: \(u.undoLine)") { Task { await store.undoAction(u) } }
+                            Button("Bring back") { Task { await store.bringBack() } }
                                 .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
                                 .buttonStyle(.bordered)
                         }
                     }
                 }
-            }
-            if screen.since.isEmpty {
-                Section {
-                    line("Nothing has run since you last looked.")
-                }
-            }
 
-            // Now (section 15, R1): what needs you, in Today's order. The header stands alone as the band's label.
-            Section {
-                // A meeting recording now opens from its moment on the line (R4).
-                if let live = screen.live {
-                    Button { open(.meetings) } label: {
-                        label(title: live.title, detail: MomentWords.liveLine(live.elapsedMs), urgent: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                // Ahead (section 15, R1): today's remaining schedule runs and calendar, as last read.
+                Section {
+                    if store.ahead.isEmpty {
+                        line(store.calendarAsOf == nil
+                             ? "Nothing scheduled today. The calendar shows here once Heads-up or the check-in has read it."
+                             : "Nothing else on the calendar or the schedules today.")
+                    }
+                    ForEach(store.ahead) { a in
+                        Button {
+                            if a.kind == "schedule" { open(.schedules) } else if let id = a.personId { open(.person(id)) }
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
+                                Text(a.allDay ? "all day" : SpineDate.timeOfDay(a.at))
+                                    .font(SpineFont.mono(Spine.TypeSize.caption))
+                                    .foregroundStyle(Spine.Palette.textFaint)
+                                label(title: a.title, detail: a.kind == "schedule" ? "runs: \(a.detail)" : a.prep.map { PeopleWords.prepLine(youOwe: $0.youOwe, theyOwe: $0.theyOwe) } ?? a.detail, urgent: false)
+                                Spacer(minLength: 0)
+                            }
                             .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                if store.isEmpty {
-                    line("Nothing needs you right now.")
-                }
-            } header: {
-                HStack(spacing: Spine.Space.sm) {
-                    bandLabel("Now")
-                    let need = screen.approvals.count + screen.tasks.count + screen.headsups.count + screen.threads.count + screen.mail.count
-                    if need > 0 {
-                        Text("\(need) NEED YOU")
-                            .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2).weight(.bold))
-                            .tracking(1.2)
-                            .foregroundStyle(Spine.Palette.attention)
-                            .padding(.horizontal, Spine.Space.sm)
-                            .padding(.vertical, 3)
-                            .background(Spine.Palette.attentionSoft, in: Capsule())
-                    }
-                }
-            }
-
-            if !screen.approvals.isEmpty {
-                Section {
-                    // An approval is a card with the attention edge (2026-11-26 redesign); Approve is never on it.
-                    ForEach(screen.approvals) { a in
-                        HStack(spacing: Spine.Space.sm) {
-                            row(title: a.summary, detail: expiry(a), note: TodayWords.askedLine(from: a.from?.title, why: a.why), urgent: a.expiringSoon, target: .approval(a)) {
-                                action("Review", prominent: true) { open(.approval(a)) }
-                                action("Later") { Task { await store.later("approval:\(a.id)") } }
-                            }
-                            Text("Needs approval")
-                                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                                .foregroundStyle(Spine.Palette.attention)
-                                .padding(.horizontal, Spine.Space.sm)
-                                .padding(.vertical, 3)
-                                .background(Spine.Palette.attentionSoft, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
-                                .overlay(RoundedRectangle(cornerRadius: Spine.Radius.sm).strokeBorder(Spine.Palette.attentionLine))
                         }
-                        .listRowBackground(
-                            HStack(spacing: 0) {
-                                Rectangle().fill(Spine.Palette.attention).frame(width: 4)
-                                Spine.Palette.attentionSoft
-                            }
-                        )
+                        .buttonStyle(.plain)
+                        .disabled(a.kind != "schedule" && a.personId == nil)
                     }
+                } header: {
+                    bandLabel("Ahead")
+                } footer: {
+                    if let asOf = store.calendarAsOf { Text("Calendar as of \(SpineDate.relative(asOf))") }
                 }
             }
-
-            if !screen.mail.isEmpty {
-                Section("Mail from people (\(screen.mail.count))") {
-                    ForEach(screen.mail) { m in
-                        HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
-                            label(title: m.sender, detail: m.subject, urgent: false)
-                            Spacer(minLength: 0)
-                            StatusChip(text: m.bucket, tone: m.bucket == "urgent" ? .warn : .neutral)
-                        }
-                    }
-                }
-            }
-
-            if !screen.tasks.isEmpty {
-                Section("Due (\(screen.tasks.count))") {
-                    ForEach(screen.tasks) { t in
-                        row(title: t.title, detail: taskDetail(t), urgent: t.overdue, target: .tasks) {
-                            action("Done", prominent: true) { Task { await store.done(t) } }
-                            action("Later") { Task { await store.later("task:\(t.id)") } }
-                        }
-                    }
-                }
-            }
-
-            if let todos = screen.meetingTodos, !todos.isEmpty {
-                // Section 15, R12: a meeting's to-dos wait here until you review them on the meeting.
-                Section("To-dos found in meetings") {
-                    ForEach(todos) { m in
-                        row(title: m.title ?? "Untitled meeting", detail: "\(TodayWords.todosLine(m.count)), to review before they go on Tasks", urgent: false, target: .meeting(m.meetingId)) {
-                            action("Review", prominent: true) { open(.meeting(m.meetingId)) }
-                        }
-                    }
-                }
-            }
-
-            if !screen.headsups.isEmpty {
-                Section("Heads-up (\(screen.headsups.count))") {
-                    ForEach(screen.headsups) { h in
-                        row(title: h.subject, detail: [h.kind, h.amount ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), urgent: false, target: .headsup) {
-                            action(h.yesLabel, prominent: true) { Task { await store.answer(h, "yes") } }
-                            action("Tomorrow") { Task { await store.answer(h, "later") } }
-                        }
-                    }
-                }
-            }
-
-            if !screen.threads.isEmpty {
-                Section("Replies you have not read (\(screen.threads.count))") {
-                    ForEach(screen.threads) { c in
-                        row(title: c.title, detail: SpineDate.relative(c.updated), urgent: false, target: .thread(c.id)) {
-                            action("Later") { Task { await store.later("thread:\(c.id)") } }
-                        }
-                    }
-                }
-            }
-
-            if screen.later > 0 {
-                Section {
-                    HStack {
-                        line(TodayWords.laterLine(screen.later))
-                        Spacer(minLength: 0)
-                        Button("Bring back") { Task { await store.bringBack() } }
-                            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
-                            .buttonStyle(.bordered)
-                    }
-                }
-            }
-
-            // Ahead (section 15, R1): today's remaining schedule runs and calendar, as last read.
-            Section {
-                if store.ahead.isEmpty {
-                    line(store.calendarAsOf == nil
-                         ? "Nothing scheduled today. The calendar shows here once Heads-up or the check-in has read it."
-                         : "Nothing else on the calendar or the schedules today.")
-                }
-                ForEach(store.ahead) { a in
-                    Button {
-                        if a.kind == "schedule" { open(.schedules) } else if let id = a.personId { open(.person(id)) }
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
-                            Text(a.allDay ? "all day" : SpineDate.timeOfDay(a.at))
-                                .font(SpineFont.mono(Spine.TypeSize.caption))
-                                .foregroundStyle(Spine.Palette.textFaint)
-                            label(title: a.title, detail: a.kind == "schedule" ? "runs: \(a.detail)" : a.prep.map { PeopleWords.prepLine(youOwe: $0.youOwe, theyOwe: $0.theyOwe) } ?? a.detail, urgent: false)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(a.kind != "schedule" && a.personId == nil)
-                }
-            } header: {
-                bandLabel("Ahead")
-            } footer: {
-                if let asOf = store.calendarAsOf { Text("Calendar as of \(SpineDate.relative(asOf))") }
-            }
+            .todayRail()
         }
     }
 
@@ -426,6 +446,7 @@ struct TodaySections: View {
             .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).weight(.bold))
             .tracking(2.2)
             .foregroundStyle(Spine.Palette.text)
+            .todayJoint(filled: text == "Now")
     }
 
     private func line(_ text: String) -> some View {
@@ -499,6 +520,85 @@ struct TodaySections: View {
         #else
         Button(title, action: run).controlSize(.small)
         #endif
+    }
+}
+
+/// The Today line's rail, as the web draws it (`.band` in TodayView.module.css): one rule down the
+/// left of each band and a joint beside its label, hollow for Behind and Ahead, filled for Now.
+/// The rows sit in a List, so the rule is each row's background and joins because the rows touch.
+/// On the Mac since 2026-12-01, and on the iPhone the same day, where the rows lose their card
+/// fill to it and lie flat on the page as the web's do.
+enum TodayRail {
+    /// From the row's left edge to the rule, the rule's width, and from the row's left edge to the text.
+    static let lead: CGFloat = 12
+    static let width: CGFloat = 2
+    static let joint: CGFloat = 12
+    #if os(macOS)
+    static let indent: CGFloat = 40
+    /// The Mac's list starts a row's background this far left of where it puts a header's content
+    /// (measured on the first build: the rule came out 16 points left of the joint).
+    static let rowEdge: CGFloat = 16
+    #else
+    /// Tighter on the phone, as the web's band is under 720 pixels (18 against 26).
+    static let indent: CGFloat = 32
+    static let rowEdge: CGFloat = 0
+    #endif
+
+    static func rule(from edge: CGFloat = 0) -> some View {
+        Rectangle().fill(Spine.Palette.spine).frame(width: width).padding(.leading, lead + edge)
+    }
+}
+
+extension View {
+    /// Every row in the bands: indented, with the rule behind it.
+    @ViewBuilder func todayRail() -> some View {
+        self
+            .listRowInsets(EdgeInsets(top: 6, leading: TodayRail.indent, bottom: 6, trailing: 8))
+            .listRowBackground(TodayRail.rule(from: TodayRail.rowEdge).frame(maxWidth: .infinity, alignment: .leading))
+    }
+
+    /// A row that has a background of its own (an approval's card) keeps the rule to its left.
+    @ViewBuilder func todayRailBehind() -> some View {
+        self
+            .padding(.leading, TodayRail.rowEdge + TodayRail.indent - 12)
+            .background(alignment: .leading) { TodayRail.rule(from: TodayRail.rowEdge) }
+    }
+
+    /// A heading inside a band ("Due (1)"): under the band's label, with the rule passing it.
+    @ViewBuilder func todaySubhead() -> some View {
+        self
+            // Said outright: left alone, the phone draws a list header large and the Mac small.
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).weight(.semibold))
+            .foregroundStyle(Spine.Palette.textDim)
+            .textCase(nil)
+            .padding(.leading, TodayRail.indent)
+            .padding(.top, Spine.Space.md)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .leading) { TodayRail.rule().frame(maxHeight: .infinity) }
+            .listRowInsets(EdgeInsets())
+    }
+
+    /// A band's label, with its joint on the rule and the rule running on down from it.
+    @ViewBuilder func todayJoint(filled: Bool) -> some View {
+        let color = filled ? Spine.Palette.attention : Spine.Palette.textFaint
+        self
+            .padding(.leading, TodayRail.indent)
+            .padding(.vertical, 4)
+            .background(alignment: .bottomLeading) {
+                TodayRail.rule().frame(maxHeight: .infinity).padding(.top, 10)
+            }
+            .overlay(alignment: .leading) {
+                Circle()
+                    .strokeBorder(color, lineWidth: 2)
+                    .background(Circle().fill(filled ? color : Spine.Palette.bg))
+                    .frame(width: TodayRail.joint, height: TodayRail.joint)
+                    .padding(.leading, TodayRail.lead + TodayRail.width / 2 - TodayRail.joint / 2)
+                    .accessibilityHidden(true)
+            }
+            // The phone gives a header its own left margin unless told not to, and only the header's
+            // outermost view can say so: Behind and Now, whose labels share a row, repeat this there.
+            .listRowInsets(EdgeInsets())
     }
 }
 

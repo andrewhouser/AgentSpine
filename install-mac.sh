@@ -79,6 +79,12 @@ echo "Replacing $TARGET..."
 "${SUDO[@]}" rm -rf "$TARGET"
 "${SUDO[@]}" mv "$STAGING" "$TARGET"
 
+# macOS caches an app's icon by path and date, so a changed icon kept showing the old one in the
+# Dock after an install (the blue mark stayed over the green one, 2026-11-28 and 2026-12-01). A
+# new date on the bundle and a forced re-registration make it read the icon again.
+"${SUDO[@]}" /usr/bin/touch "$TARGET"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" || true
+
 echo "Installed: $TARGET"
 if [[ "$OPEN_AFTER" == 1 ]]; then
   /usr/bin/open "$TARGET"

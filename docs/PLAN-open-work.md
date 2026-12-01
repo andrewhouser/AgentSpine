@@ -206,6 +206,9 @@ draw things as the web does. Written in a cloud session with no `swiftc`, so non
    pushed screen keeps its title). Boards, Activity, Heads-up and Meetings take the whole pane. Every list in a
    section is now plain (flat rows with a hairline, as the web's) unless the screen sets a style itself: look at
    Study, Knowledge, Add files, Clients, Auto-approvals and Agents, which used the Mac's inset style until now.
+   Built and run 2026-12-01: it compiled, but with the column as the stack's root every section laid the whole
+   window out about 1600 points tall (sidebar top and header above the title bar). The column now sits in a
+   `GeometryReader`; Tasks and Boards were seen right after that. The other sections are still to look at.
 3. Meetings (`MacMeetings.swift`): one scrolling page, the recording card (Stop, Mark this moment, the transcript
    with Context beside it at 380 points high), Import a recording, then Recorded with tag pills and rows; a row
    opens the phone's detail screen. Three things have never met a server from this app, so try each once:

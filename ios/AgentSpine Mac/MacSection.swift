@@ -172,17 +172,23 @@ struct MacSectionContent: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 0) {
-                if section != .meetings {
-                    MacPageHeader(title: section.title, subtitle: section.subtitle)
-                        .padding(.horizontal, MacPage.padding)
-                        .padding(.top, MacPage.padding)
-                        .padding(.bottom, Spine.Space.md)
+            // The reader is here for its sizing, not its numbers: it takes the room it is offered
+            // and keeps the page's own height from the window. With the column as the stack's
+            // root, the split view laid the whole window out about 1600 points tall, so the
+            // sidebar's top and this header sat above the title bar on every section (2026-12-01).
+            GeometryReader { _ in
+                VStack(alignment: .leading, spacing: 0) {
+                    if section != .meetings {
+                        MacPageHeader(title: section.title, subtitle: section.subtitle)
+                            .padding(.horizontal, MacPage.padding)
+                            .padding(.top, MacPage.padding)
+                            .padding(.bottom, Spine.Space.md)
+                    }
+                    screen
                 }
-                screen
+                .frame(maxWidth: section.fillsPane ? .infinity : MacPage.column, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: section.fillsPane ? .infinity : MacPage.column, maxHeight: .infinity, alignment: .top)
-            .frame(maxWidth: .infinity)
             // The page says its own name now, so the window's bar does not repeat it. Only this
             // root: a pushed screen (a meeting, a person) has no header and keeps its title.
             .toolbar(removing: .title)
