@@ -204,9 +204,13 @@ whiteboards (`src/boards/store.ts`, tools `board_read / board_add / board_update
    the three structs in `Models.swift` and the calls in `APIClient.swift`.
 2. Build the Mac target and look at its Boards section (You). Added the same day and just as unbuilt: the
    `boards` case in `MacSection.swift`, and `Views/BoardsView.swift` in the Mac target's list in the Xcode
-   project. It is the phone's grid in the detail column, so placing notes is still done on the web page; look
-   at the note sheet in particular, whose Mac size (420 by 380) was chosen without seeing it.
-3. No chat tool removes a note, on purpose (it cannot be undone, so it would queue). Revisit only if asking
+   project. Look at the note sheet in particular, whose Mac size (420 by 380) was chosen without seeing it.
+3. Try moving notes on both (You). The grid became the web page's canvas the same day, with a drag on the Mac
+   and press-and-hold-then-drag on the iPhone, and neither gesture has been run. The one to watch is the
+   iPhone: the board must still scroll with a plain drag that starts on a note, and a held note must follow
+   the finger without the board scrolling under it. The phone draws at 0.7 points a unit (`scale` in
+   `BoardsView.swift`), also chosen unseen.
+4. No chat tool removes a note, on purpose (it cannot be undone, so it would queue). Revisit only if asking
    for it turns out to be common.
 
 **The plan card: look at it running, then decide on a model-written plan (You, then Code).** Built 2026-11-22

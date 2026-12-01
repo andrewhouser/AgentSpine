@@ -607,20 +607,25 @@ struct BoardNote: Codable, Identifiable, Hashable {
     let text: String
     /// One of the board's colour names ("yellow", "pink", ...). An unknown one draws as yellow.
     let color: String
-    /// Where it sits on the web page's canvas. The phone shows a grid, and uses these only for the order.
+    /// Where its top left corner sits on the board's canvas, in canvas units. All three clients draw from these.
     let x: Double
     let y: Double
+    /// Stacking order: higher is on top. The server raises it when the note is moved.
+    let z: Int
 
     enum CodingKeys: String, CodingKey {
-        case id, text, color, x, y
+        case id, text, color, x, y, z
         case boardID = "board_id"
     }
 }
 
 /// One board with its notes, and the numbers the server draws by.
 struct BoardPage: Codable {
+    /// The server's numbers (src/boards/store.ts), so no client keeps its own copy.
     struct Canvas: Codable {
-        /// The side of a note in canvas units, which is what one row on the web page is tall.
+        let width: Double
+        let height: Double
+        /// The side of a note, in the same units.
         let note: Double
         let textMax: Int
     }
@@ -629,17 +634,6 @@ struct BoardPage: Codable {
     let canvas: Canvas
     let colors: [String]
     let notes: [BoardNote]
-
-    /// Rows top to bottom, then left to right: the order the notes read in on the web page.
-    var inReadingOrder: [BoardNote] {
-        let row = max(canvas.note, 1)
-        return notes.sorted { a, b in
-            let ra = (a.y / row).rounded(), rb = (b.y / row).rounded()
-            if ra != rb { return ra < rb }
-            if a.x != b.x { return a.x < b.x }
-            return a.id < b.id
-        }
-    }
 }
 
 struct Client: Codable, Identifiable, Hashable {

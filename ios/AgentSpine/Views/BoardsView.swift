@@ -2,11 +2,15 @@ import SwiftUI
 
 /// The sticky-note boards: the same ones the web page shows and the assistant reads and adds to.
 ///
-/// The web page is a canvas where a note sits wherever it was dragged. A phone is too narrow for
-/// that to be anything but scrolling in two directions, so here a board is a grid, in the order
-/// the notes read on the canvas (rows, then left to right). You can add, reword, recolour and
-/// remove a note; where it sits is decided on the web page, and a note added here takes the
-/// board's next free spot there.
+/// A board is a canvas, as on the web page: a note sits wherever it was dragged, and all three
+/// clients draw from the same x and y, so a note moved here is in the same place there. The first
+/// version (2026-12-01) was a grid with placing left to the web page; that lasted a day, because
+/// rearranging the notes is most of what a board is for.
+///
+/// The canvas is bigger than any phone, so it scrolls both ways, and that is why moving differs by
+/// platform: on the phone a drag has to mean "scroll", so a note is picked up by pressing and
+/// holding it first; on the Mac scrolling is the trackpad's, so a drag moves the note at once.
+/// A tap opens the note to edit it on both.
 struct BoardsView: View {
     @State private var boards: [Board] = []
     @State private var selected: Int?
@@ -18,55 +22,44 @@ struct BoardsView: View {
     @State private var naming: BoardNaming?
     @State private var nameText = ""
     @State private var confirmingDelete = false
+    /// Where a note was just dropped, until the server's copy of the board comes back. Without it
+    /// the note would jump home for the length of the request.
+    @State private var dropped: [Int: CGPoint] = [:]
 
     private var board: Board? { boards.first { $0.id == selected } }
     private var colors: [String] { page?.colors ?? ["yellow"] }
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: Spine.Space.md)]
+
+    /// Points per canvas unit. The web page draws one unit as one pixel; a phone at that size shows
+    /// two notes across, so it draws smaller and shows three.
+    #if os(iOS)
+    private let scale: CGFloat = 0.7
+    #else
+    private let scale: CGFloat = 1
+    #endif
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spine.Space.md) {
-                if let loadError {
-                    ErrorNotice(message: loadError) { Task { await load() } }
-                }
-                if boards.isEmpty && loadError == nil {
-                    EmptyNotice(
-                        symbol: "note.text",
-                        title: loaded ? "No boards yet" : "Loading…",
-                        detail: "Start one for each thing you are tracking, then add notes here or ask in a thread."
-                    )
-                } else if let page, page.notes.isEmpty {
-                    EmptyNotice(
-                        symbol: "note.text",
-                        title: "Nothing on this board",
-                        detail: "Tap + to add a note, or ask in a thread: \"add this to the \(page.board.name) board\"."
-                    )
-                }
-                if let page {
-                    LazyVGrid(columns: columns, spacing: Spine.Space.md) {
-                        ForEach(page.inReadingOrder) { note in
-                            Button {
-                                editing = NoteDraft(id: note.id, text: note.text, color: note.color)
-                            } label: {
-                                StickyCard(note: note)
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button(role: .destructive) {
-                                    Task { await remove(note.id) }
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
-                                }
-                            }
-                        }
-                    }
-                }
+        VStack(spacing: 0) {
+            if let loadError {
+                ErrorNotice(message: loadError) { Task { await load() } }
+                    .padding(Spine.Space.lg)
             }
-            .padding(Spine.Space.lg)
+            if let page {
+                canvas(page)
+            } else if loadError == nil {
+                EmptyNotice(
+                    symbol: "note.text",
+                    title: loaded ? "No boards yet" : "Loading…",
+                    detail: "Start one for each thing you are tracking, then add notes here or ask in a thread."
+                )
+                .padding(Spine.Space.lg)
+                Spacer(minLength: 0)
+            } else {
+                Spacer(minLength: 0)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Spine.Palette.bg)
         .navigationTitle(board?.name ?? "Boards")
-        .refreshable { await load() }
         .task { await load() }
         .toolbar {
             ToolbarItem(placement: .spineLeading) {
@@ -81,6 +74,12 @@ struct BoardsView: View {
                         naming = .new
                     } label: {
                         Label("New board", systemImage: "plus")
+                    }
+                    // Pull to refresh needs a list that scrolls one way, and the canvas scrolls both.
+                    Button {
+                        Task { await load() }
+                    } label: {
+                        Label("Reload", systemImage: "arrow.clockwise")
                     }
                     if let board {
                         Button {
@@ -146,6 +145,58 @@ struct BoardsView: View {
         } message: {
             Text(actionError ?? "")
         }
+    }
+
+    /// The board itself: every note at its own place, on a surface that scrolls both ways.
+    private func canvas(_ page: BoardPage) -> some View {
+        // Converted once: the server's numbers are Doubles and everything drawn here is CGFloat.
+        let unit = CGFloat(page.canvas.note)
+        let width = CGFloat(page.canvas.width)
+        let height = CGFloat(page.canvas.height)
+        let side = unit * scale
+        return ScrollView([.horizontal, .vertical]) {
+            ZStack(alignment: .topLeading) {
+                Spine.Palette.bgInset
+                if page.notes.isEmpty {
+                    Text("Nothing here yet. Tap + to add a note, or ask in a thread: \"add this to the \(page.board.name) board\".")
+                        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                        .foregroundStyle(Spine.Palette.textDim)
+                        .frame(maxWidth: 280, alignment: .leading)
+                        .padding(Spine.Space.lg)
+                }
+                ForEach(page.notes) { note in
+                    let at = dropped[note.id] ?? CGPoint(x: note.x, y: note.y)
+                    MovableSticky(
+                        note: note, side: side, origin: CGPoint(x: at.x * scale, y: at.y * scale),
+                        // Just dropped: on top until the server's stacking order arrives.
+                        order: dropped[note.id] == nil ? Double(note.z) : 1_000_000
+                    ) {
+                        editing = NoteDraft(id: note.id, text: note.text, color: note.color)
+                    } remove: {
+                        Task { await remove(note.id) }
+                    } moved: { by in
+                        let to = CGPoint(
+                            x: min(max(0, at.x + by.width / scale), width - unit),
+                            y: min(max(0, at.y + by.height / scale), height - unit)
+                        )
+                        Task { await move(note.id, to: to) }
+                    }
+                }
+            }
+            .frame(width: width * scale, height: height * scale, alignment: .topLeading)
+        }
+    }
+
+    private func move(_ id: Int, to point: CGPoint) async {
+        dropped[id] = point
+        do {
+            try await APIClient.shared.moveBoardNote(id, x: Double(point.x), y: Double(point.y))
+            await loadPage()
+        } catch {
+            actionError = error.localizedDescription
+        }
+        // Cleared either way: after a failure the note goes back to where the server still has it.
+        dropped[id] = nil
     }
 
     private func load() async {
@@ -268,20 +319,94 @@ private enum StickyPaper {
 
 private struct StickyCard: View {
     let note: BoardNote
+    /// A note is a square, as on the web page; longer text is cut off at the bottom edge there too.
+    let side: CGFloat
 
     var body: some View {
         Text(note.text)
             .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
             .foregroundStyle(StickyPaper.ink)
             .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
-            .padding(Spine.Space.md)
+            .padding(Spine.Space.sm + 2)
+            .frame(width: side, height: side, alignment: .topLeading)
             .background(StickyPaper.color(note.color))
             .clipShape(RoundedRectangle(cornerRadius: 3))
-            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-            .accessibilityLabel("\(note.color) note: \(note.text)")
-            .accessibilityHint("Opens the note to edit it")
+            .contentShape(Rectangle())
     }
+}
+
+/// One note on the canvas: where it is, and the gesture that moves it.
+///
+/// Its own view so each note has its own gesture state; one shared state would move every note.
+/// `held` is how far the note has been carried, and nil when it is not picked up. The distance is
+/// read in the screen's coordinates, not the note's own: the note moves under the finger, and a
+/// distance measured against a moving view chases itself.
+private struct MovableSticky: View {
+    let note: BoardNote
+    let side: CGFloat
+    /// The top left corner, in points.
+    let origin: CGPoint
+    let order: Double
+    let open: () -> Void
+    let remove: () -> Void
+    /// Dropped this far, in points, from where it was picked up.
+    let moved: (CGSize) -> Void
+
+    @GestureState private var held: CGSize? = nil
+
+    var body: some View {
+        StickyCard(note: note, side: side)
+            .scaleEffect(held == nil ? 1 : 1.05)
+            .shadow(color: .black.opacity(held == nil ? 0.12 : 0.3), radius: held == nil ? 3 : 10, y: held == nil ? 1 : 6)
+            // The tap comes first: on iOS 18 a long press on its own stops the scroll view under it from scrolling.
+            .onTapGesture(perform: open)
+            .gesture(carry)
+            // The Mac only. On the phone a context menu opens on the same press and hold that picks the
+            // note up, and the two fight; there, Remove is in the sheet a tap opens.
+            #if os(macOS)
+            .contextMenu {
+                Button(role: .destructive, action: remove) {
+                    Label("Remove", systemImage: "trash")
+                }
+            }
+            #endif
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(note.color) note: \(note.text)")
+            .accessibilityHint(Self.hint)
+            .accessibilityAddTraits(.isButton)
+            .offset(x: origin.x + (held?.width ?? 0), y: origin.y + (held?.height ?? 0))
+            .zIndex(held == nil ? order : 2_000_000)
+            .animation(.easeOut(duration: 0.12), value: held == nil)
+    }
+
+    #if os(iOS)
+    private static let hint = "Tap to edit. Press and hold, then drag, to move it."
+
+    /// Press and hold, then drag: a plain drag has to stay the scroll view's.
+    private var carry: some Gesture {
+        LongPressGesture(minimumDuration: 0.25)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($held) { value, state, _ in
+                switch value {
+                case .first(true): state = CGSize.zero
+                case .second(true, let drag): state = drag?.translation ?? .zero
+                default: state = nil
+                }
+            }
+            .onEnded { value in
+                if case .second(true, let drag?) = value, drag.translation != .zero { moved(drag.translation) }
+            }
+    }
+    #else
+    private static let hint = "Click to edit. Drag to move it."
+
+    /// A few points of slack, so a click with a slightly unsteady hand is still a click.
+    private var carry: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .updating($held) { value, state, _ in state = value.translation }
+            .onEnded { value in moved(value.translation) }
+    }
+    #endif
 }
 
 private struct NoteSheet: View {

@@ -848,6 +848,11 @@ final class APIClient {
         try await sendRaw(jsonRequest("/api/boards/notes/\(id)", method: "PATCH", body: ["text": text, "color": color]))
     }
 
+    /// Where the note's top left corner goes. The server keeps it on the canvas and brings it to the top.
+    func moveBoardNote(_ id: Int, x: Double, y: Double) async throws {
+        try await sendRaw(jsonRequest("/api/boards/notes/\(id)", method: "PATCH", body: ["x": x, "y": y]))
+    }
+
     func deleteBoardNote(_ id: Int) async throws {
         try await sendRaw(jsonRequest("/api/boards/notes/\(id)", method: "DELETE"))
     }
