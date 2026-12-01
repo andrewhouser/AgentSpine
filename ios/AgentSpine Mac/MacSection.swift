@@ -161,8 +161,8 @@ struct MacPageHeader: View {
 
 /// The phone's screen for a section, in a navigation stack of its own so its pushed screens work.
 ///
-/// Since 2026-12-01 it is laid out as the web's page: the title and its line at the top, and the
-/// screen in a centred column under it instead of stretched across the pane. The header is inside
+/// Since 2026-12-01 it is laid out as the web's page: the title and its line at the top, the
+/// screen in a centred column under it instead of stretched across the pane, and its lists flat. The header is inside
 /// the stack's root, so a pushed screen (a meeting, a person) replaces it and uses the whole pane.
 /// Meetings draws its own header, because its whole page scrolls with it.
 struct MacSectionContent: View {
@@ -183,6 +183,13 @@ struct MacSectionContent: View {
             }
             .frame(maxWidth: section.fillsPane ? .infinity : MacPage.column, maxHeight: .infinity, alignment: .top)
             .frame(maxWidth: .infinity)
+            // The page says its own name now, so the window's bar does not repeat it. Only this
+            // root: a pushed screen (a meeting, a person) has no header and keeps its title.
+            .toolbar(removing: .title)
+            // The web's rows are flat on the page with a hairline between them. A plain list is
+            // that; the phone's screens that do not choose a style would otherwise get the
+            // Mac's inset one, with its own row fill. A screen that sets a style keeps it.
+            .listStyle(.plain)
         }
         .spineScreen()
     }

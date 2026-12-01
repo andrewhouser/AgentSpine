@@ -1948,6 +1948,31 @@ struct MeetingDetail: Codable {
     let workItems: [MeetingWorkItem]
 }
 
+/// One line of the in-meeting chat (`ChatRow` in src/meetings/store.ts).
+struct MeetingChatMessage: Codable, Identifiable, Hashable {
+    let created: String
+    /// How long the answer took; nil on your own questions.
+    let elapsedMs: Int?
+    /// An answer that could not be produced: shown, never fed back into a prompt.
+    let failed: Bool
+    let id: Int
+    /// "user" or "assistant".
+    let role: String
+    let text: String
+
+    enum CodingKeys: String, CodingKey {
+        case created, failed, id, role, text
+        case elapsedMs = "elapsed_ms"
+    }
+
+    var isYours: Bool { role == "user" }
+}
+
+/// The answer to importing a recording: the meeting it became.
+struct MeetingImported: Codable, Hashable {
+    let meetingId: Int
+}
+
 struct MeetingLiveStatus: Codable, Hashable {
     let device: String?
     let elapsedMs: Int

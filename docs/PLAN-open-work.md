@@ -202,16 +202,21 @@ draw things as the web does. Written in a cloud session with no `swiftc`, so non
    status at the foot. Check that drag to reorder still works on the full rows, that More open on a short window
    leaves Settings in reach, and that ⌘N and ⌘K still fire now their buttons moved.
 2. Page header and column (`MacSection.swift`): each section has the web's title and line, in an 832 point
-   column. Boards, Activity, Heads-up and Meetings take the whole pane. Look at each phone screen inside the
-   column; the window's title bar still repeats the section name, say if you want it gone.
+   column, and the window's bar no longer repeats the name (`.toolbar(removing: .title)` on the page, so a
+   pushed screen keeps its title). Boards, Activity, Heads-up and Meetings take the whole pane. Every list in a
+   section is now plain (flat rows with a hairline, as the web's) unless the screen sets a style itself: look at
+   Study, Knowledge, Add files, Clients, Auto-approvals and Agents, which used the Mac's inset style until now.
 3. Meetings (`MacMeetings.swift`): one scrolling page, the recording card (Stop, Mark this moment, the transcript
-   with Context beside it at 380 points high), then Recorded with tag pills and rows; a row opens the phone's
-   detail screen. Not built, and on the web: Import a recording, and Ask about the meeting in progress (neither
-   has a route in `APIClient.swift`); the project picker and Edit tags on a row (both are in the detail screen).
-4. Boards on the Mac (`BoardsView.swift`, `macBar`): tabs with note counts, "+ New board", and Add note, Reload,
-   Rename and Delete board in a row. The web's "New notes" colour swatches are not there; the note sheet picks it.
-5. Not started (Code, after you have looked at 1 to 4): the rows inside Tasks, People, Knowledge, Schedules and
-   the rest are still the phone's lists, inside the web's column. Say which ones look furthest from the web.
+   with Context beside it at 380 points high), Import a recording, then Recorded with tag pills and rows; a row
+   opens the phone's detail screen. Three things have never met a server from this app, so try each once:
+   Import (`importMeeting`, a picked file sent whole), Ask in the Context column (`askMeetingChat`, with the
+   answer arriving on the 3 second poll, not streamed; it needs `MEETING_COACH_ENABLED`), and the row's project
+   picker with its "what should the project keep" question, and Edit tags.
+4. Boards on the Mac (`BoardsView.swift`, `macBar`): tabs with note counts, "+ New board", Add note with the
+   "New notes" colour swatches beside it, and Reload, Rename and Delete board at the right.
+5. Still the phone's rows (Code, after you have looked at 1 to 4): the rows inside Tasks, People, Knowledge,
+   Schedules and the rest are flat now but not redrawn one by one to the web's markup. Doing that blind would be
+   guesswork: say which screens still look wrong once it builds.
 
 **Boards: build the iPhone and Mac targets and look at them (You).** Built 2026-12-01: sticky-note
 whiteboards (`src/boards/store.ts`, tools `board_read / board_add / board_update` in `src/tools/boards.ts`, web

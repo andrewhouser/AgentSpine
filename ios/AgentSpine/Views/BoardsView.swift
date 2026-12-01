@@ -22,6 +22,9 @@ struct BoardsView: View {
     @State private var naming: BoardNaming?
     @State private var nameText = ""
     @State private var confirmingDelete = false
+    /// The colour new notes start in, picked from the swatches beside Add note on the Mac (the
+    /// web's "New notes" row). Nil is the board's first colour.
+    @State private var newNoteColor: String?
     /// Where a note was just dropped, until the server's copy of the board comes back. Without it
     /// the note would jump home for the length of the request.
     @State private var dropped: [Int: CGPoint] = [:]
@@ -182,10 +185,26 @@ struct BoardsView: View {
             HStack(spacing: Spine.Space.sm) {
                 if let board {
                     Button("Add note") {
-                        editing = NoteDraft(id: nil, text: "", color: colors.first ?? "yellow")
+                        editing = NoteDraft(id: nil, text: "", color: newNoteColor ?? colors.first ?? "yellow")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Spine.Palette.accent)
+                    Text("New notes")
+                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                        .foregroundStyle(Spine.Palette.textDim)
+                        .padding(.leading, Spine.Space.sm)
+                    ForEach(colors, id: \.self) { name in
+                        let on = name == (newNoteColor ?? colors.first)
+                        Button { newNoteColor = name } label: {
+                            Circle()
+                                .fill(StickyPaper.color(name))
+                                .frame(width: 16, height: 16)
+                                .overlay(Circle().strokeBorder(on ? Spine.Palette.text : Spine.Palette.borderStrong, lineWidth: on ? 2 : 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("New notes in \(name)")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
                     Spacer(minLength: 0)
                     Button("Reload") { Task { await load() } }
                     Button("Rename") {

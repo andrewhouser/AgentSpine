@@ -1652,6 +1652,39 @@ final class APIClient {
         return try await send(jsonRequest("/api/meetings/\(meetingID)/work-items/\(itemID)", method: "POST", body: body), as: WorkItemAnswer.self)
     }
 
+    /// What was asked during a meeting and what was answered, oldest first.
+    func meetingChat(_ id: Int) async throws -> [MeetingChatMessage] {
+        try await send(request("/api/meetings/\(id)/chat"), as: [MeetingChatMessage].self)
+    }
+
+    /// Ask about the meeting in progress. Answers with your question as stored; the answer is a
+    /// later row of `meetingChat`, about five seconds on. A 429 means the coach is still busy
+    /// with the last one, a 403 that MEETING_COACH_ENABLED is off on the server.
+    @discardableResult
+    func askMeetingChat(_ id: Int, question: String) async throws -> MeetingChatMessage {
+        try await send(
+            jsonRequest("/api/meetings/\(id)/chat", method: "POST", body: ["question": question]),
+            as: MeetingChatMessage.self
+        )
+    }
+
+    /// A recording made somewhere else, as the raw request body, in any format ffmpeg reads.
+    /// The server answers once it is decoded and the meeting exists; transcription is queued.
+    /// `started` is only the fallback: the file's own recording date wins on the server.
+    func importMeeting(data: Data, name: String, title: String?, projectID: Int?, started: Date?) async throws -> MeetingImported {
+        var query = ["name": name]
+        if let title, !title.isEmpty { query["title"] = title }
+        if let projectID { query["project"] = String(projectID) }
+        if let started { query["started"] = ISO8601DateFormatter().string(from: started) }
+        var req = try request("/api/meetings/import", query: query)
+        req.httpMethod = "POST"
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.httpBody = data
+        // Decoding an hour of audio on the server takes a while before it answers.
+        req.timeoutInterval = 600
+        return try await send(req, as: MeetingImported.self, using: longSession)
+    }
+
     func meetingContext(_ id: Int) async throws -> ContextCards {
         try await send(request("/api/meetings/\(id)/context"), as: ContextCards.self)
     }
