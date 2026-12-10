@@ -333,9 +333,16 @@ baseline, and the meeting recall number is still unmeasured.
 - **K3. Knowledge Inbox.** The screens on iPhone and Mac are built but not seen running. The web Drop zone was
   looked at through the page's own DOM (the pane was not on screen), not by eye. Dictated notes: the microphone path
   is not run on any client. Suggested people and tags on iPhone and Mac are built, not seen running. A PDF whose
-  metadata sits in a compressed object stream gives no date, and the item keeps the day it was added. **Not
-  built:** the iPhone share sheet; adopting the existing Milliman knowledge-folder loader as one source of the
-  Inbox (that folder is off limits to this sandbox, so it needs you or a session on the Mini).
+  metadata sits in a compressed object stream gives no date, and the item keeps the day it was added. The iPhone
+  share sheet (built 2026-12-10): the "AgentSpine Share" extension target sends files to `/api/inbox/files` and links
+  or text to `/api/inbox/paste`, marked `via: "share"`, with an optional project. It reads the server address
+  from the App Group (`group.$(AGENTSPINE_BUNDLE_ID)`) and the token from the shared keychain group
+  (`$(AppIdentifierPrefix)$(AGENTSPINE_BUNDLE_ID).shared`). On a signed simulator build, a Safari link and two Photos
+  images arrived at a throwaway server; **not yet seen** on your phone, and the move of a token saved by an older
+  build into the shared group (`Keychain.moveToSharedGroup`) has not been run, because the simulator had no older
+  token. You: build to the phone from Xcode (it may ask to register the App Group), check you are still signed in,
+  then share a PDF from Files. **Not built:** adopting the existing Milliman knowledge-folder loader as one source
+  of the Inbox (that folder is off limits to this sandbox, so it needs you or a session on the Mini).
 - **K4. Knowledge store.** Not built: the review and close-out screens are K5; model extraction on ingest by
   default (it runs on request, to spare the model host; turning it on spends the model host on every item and is
   your call, not a default I chose); and nothing yet that RANKS by evidence (K2 ranking is unchanged). Topic

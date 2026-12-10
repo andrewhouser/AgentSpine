@@ -42,7 +42,7 @@ import { converterStatus } from "./projects/extract.ts";
 import { indexProject, indexSource } from "./projects/ingest.ts";
 import * as projects from "./projects/store.ts";
 import { checkWorkspaceFile } from "./projects/workspace.ts";
-import { deleteItem as deleteInboxItem, fileItem as fileInboxItem, ingestFile, ingestPaste, pasteVia, reprocess as reprocessInboxItem, scanWatchDir } from "./inbox/intake.ts";
+import { deleteItem as deleteInboxItem, fileItem as fileInboxItem, ingestFile, fileVia, ingestPaste, pasteVia, reprocess as reprocessInboxItem, scanWatchDir } from "./inbox/intake.ts";
 import * as inboxStore from "./inbox/store.ts";
 import * as briefs from "./knowledge/briefs.ts";
 import { clientCommitments, closeMeeting, closeoutState, parsePlan, previewCloseout, taskForReviewedCommitment } from "./knowledge/closeout.ts";
@@ -1125,14 +1125,14 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
           const status = url.searchParams.get("status") as inboxStore.ItemStatus | null;
           return sendJson(res, 200, inboxStore.listItems({ status: status ?? undefined, unfiled: url.searchParams.get("unfiled") === "1" }).map(withProject));
         }
-        // POST /api/inbox/files?name=&project= (raw bytes). The same bytes again return the existing item.
+        // POST /api/inbox/files?name=&project=&via=share (raw bytes). The same bytes again return the existing item.
         if (m === "POST" && seg[2] === "files" && seg.length === 3) {
           const bytes = await readBinary(req, INBOX_MAX_BYTES);
           const project = url.searchParams.get("project");
-          const r = await ingestFile(bytes, { name: url.searchParams.get("name") ?? undefined, projectId: project ? Number(project) : undefined, via: "upload" });
+          const r = await ingestFile(bytes, { name: url.searchParams.get("name") ?? undefined, projectId: project ? Number(project) : undefined, via: fileVia(url.searchParams.get("via")) });
           return sendJson(res, r.duplicate ? 200 : 201, { duplicate: r.duplicate, item: withProject(r.item) });
         }
-        // POST /api/inbox/paste { text, name?, kind?: "note"|"paste", via?: "dictation", project?, thread? }
+        // POST /api/inbox/paste { text, name?, kind?: "note"|"paste", via?: "dictation"|"share", project?, thread? }
         if (m === "POST" && seg[2] === "paste" && seg.length === 3) {
           const b = await readBody(req);
           const r = await ingestPaste(String(b?.text ?? ""), {

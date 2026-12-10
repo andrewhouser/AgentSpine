@@ -24,6 +24,10 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>AgentSpineAppGroup</key>
+	<string>group.$(AGENTSPINE_BUNDLE_ID)</string>
+	<key>AgentSpineKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(AGENTSPINE_BUNDLE_ID).shared</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

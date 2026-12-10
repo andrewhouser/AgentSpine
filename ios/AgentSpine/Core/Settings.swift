@@ -5,7 +5,8 @@ import Security
 /// Where the server is, and the token that opens it.
 ///
 /// Two values, stored in two different places on purpose: the URL is a preference and lives
-/// in `UserDefaults`, the token is a credential and lives in the keychain. Keeping them
+/// in `UserDefaults` (the App Group's, so the share extension can read it; see `AppGroup`), the
+/// token is a credential and lives in the keychain. Keeping them
 /// together in one object means the rest of the app never has to care about that split.
 @MainActor
 @Observable
@@ -15,7 +16,7 @@ final class Settings {
     private enum Key {
         static let baseURL = "baseURL"
         static let deviceName = "deviceName"
-        static let token = "dashboardToken"
+        static let token = AppGroup.Key.token
         // "2" since the tabs became the spine's places (section 15, R1): an order saved for the old
         // tabs would keep Tasks and Study in the bar and the new places under More, so it starts again once.
         // "3" since the 2026-11-27 menu review (section 15, R12) took six tabs away.
@@ -25,7 +26,7 @@ final class Settings {
     /// e.g. `http://mini.tail1234.ts.net:8787`, or `https://mini.tail1234.ts.net` behind
     /// `tailscale serve`. Stored as typed, normalised on read.
     var rawBaseURL: String {
-        didSet { UserDefaults.standard.set(rawBaseURL, forKey: Key.baseURL) }
+        didSet { AppGroup.defaults.set(rawBaseURL, forKey: Key.baseURL) }
     }
 
     var token: String {
@@ -63,11 +64,15 @@ final class Settings {
 
     private init() {
         tabOrder = UserDefaults.standard.stringArray(forKey: Key.tabOrder) ?? []
-        rawBaseURL = UserDefaults.standard.string(forKey: Key.baseURL) ?? ""
+        AppGroup.migrateFromStandard()
+        rawBaseURL = AppGroup.defaults.string(forKey: Key.baseURL) ?? ""
         deviceName = UserDefaults.standard.string(forKey: Key.deviceName) ?? ""
         let saved = Keychain.read(Key.token)
         if case .found(let value) = saved { token = value } else { token = "" }
         tokenUnreadable = saved == .unreadable
+        // A token saved before the share extension existed sits in the app's private keychain group.
+        // Moving it is one atomic update that leaves it where it was if it fails, never a delete and re-add.
+        if case .found = saved { Keychain.moveToSharedGroup(Key.token) }
     }
 
     /// Try again after a failed read. Returns true when a saved token came back, so the caller can
@@ -91,24 +96,12 @@ final class Settings {
         }
     }
 
-    /// The base URL, repaired as far as it can be.
-    ///
-    /// Typing a URL on a phone keyboard is miserable, so this forgives the three mistakes
-    /// everyone makes: no scheme, a trailing slash, and stray whitespace from a paste. It
-    /// deliberately does not guess a port — `:8787` and a `tailscale serve` setup on 443 are
-    /// both correct and nothing here can tell which you meant.
+    /// The base URL, repaired as far as it can be (see `ServerAddress`).
     var baseURL: URL? { Self.normalizedURL(rawBaseURL) }
 
     /// The repair above, as a pure function so a settings screen can check a draft without
-    /// saving it.
-    static func normalizedURL(_ raw: String) -> URL? {
-        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        if !text.contains("://") { text = "http://" + text }
-        while text.hasSuffix("/") { text.removeLast() }
-        guard let url = URL(string: text), url.host != nil else { return nil }
-        return url
-    }
+    /// saving it. The rules are in `ServerAddress`, shared with the share extension.
+    static func normalizedURL(_ raw: String) -> URL? { ServerAddress.normalized(raw) }
 
     var isConfigured: Bool { baseURL != nil && !token.isEmpty }
 

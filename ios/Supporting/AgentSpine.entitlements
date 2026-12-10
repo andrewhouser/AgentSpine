@@ -26,5 +26,21 @@
 	-->
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
 	<true/>
+
+	<!--
+		Shared with the share extension (K3, AgentSpineShare.entitlements lists the same two). The App
+		Group holds the server address; the keychain group holds the token. The keychain group comes
+		first in its list, and Keychain.swift also names it on every save, so a new token is readable
+		by the extension. The app's own default group stays searchable, so a token saved before this
+		existed is still found and is then moved across in place (Keychain.moveToSharedGroup).
+	-->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.$(AGENTSPINE_BUNDLE_ID)</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(AGENTSPINE_BUNDLE_ID).shared</string>
+	</array>
 </dict>
 </plist>

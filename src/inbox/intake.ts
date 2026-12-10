@@ -173,11 +173,17 @@ export const ingestFile = async (data: Buffer, meta: IngestMeta = {}): Promise<I
 };
 
 /**
- * Where a typed-in item came from. Only a note can be dictated, and only this one value is taken from the request, so
- * a client cannot write an arbitrary label onto the item. It matters later: a dictated name may be a Whisper mishearing.
+ * Where a typed-in item came from. Only a note can be dictated, and only these values are taken from the request, so
+ * a client cannot write an arbitrary label onto the item. It matters later: a dictated name may be a Whisper mishearing,
+ * and a shared item (the iPhone share sheet, K3) came out of another app rather than being typed here.
  */
-export const pasteVia = (b: { kind?: unknown; via?: unknown } | null | undefined): "dictation" | "paste" =>
-  b?.kind === "note" && b.via === "dictation" ? "dictation" : "paste";
+export const pasteVia = (b: { kind?: unknown; via?: unknown } | null | undefined): "dictation" | "paste" | "share" => {
+  if (b?.via === "share") return "share";
+  return b?.kind === "note" && b.via === "dictation" ? "dictation" : "paste";
+};
+
+/** The same rule for a file upload: "share" from the share sheet, otherwise an ordinary upload. */
+export const fileVia = (via: null | string | undefined): "share" | "upload" => (via === "share" ? "share" : "upload");
 
 /** Take in pasted text. With `thread` (the default) a chat or email is parsed for speakers and times. */
 export const ingestPaste = async (text: string, meta: IngestMeta & { kind?: "note" | "paste"; thread?: boolean } = {}): Promise<IngestResult> => {

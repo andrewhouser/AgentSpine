@@ -20,7 +20,12 @@ import Security
 /// access prompt for an app it does not recognise after a rebuild. `kSecUseDataProtectionKeychain`
 /// selects the same keychain iOS uses, so one set of attributes means one behaviour on both. It
 /// needs a signed build, which the Mac app is (development signing is enough).
-enum Keychain {
+///
+/// On iPhone the token is shared with the share extension (K3) through a keychain access group,
+/// `$(AppIdentifierPrefix)$(AGENTSPINE_BUNDLE_ID).shared`, named in both targets' entitlements and in
+/// Info.plist as `AgentSpineKeychainGroup`. Reads name no group, so they search every group the
+/// process holds: the app still finds a token saved before the group existed.
+nonisolated enum Keychain {
     /// Kept as "ios" on both platforms. Renaming it would orphan the token already saved on the
     /// phone and make the next launch look unconfigured.
     private static let service = "net.agentspine.ios"
@@ -50,6 +55,7 @@ enum Keychain {
         var query = identity(account)
         query[kSecValueData as String] = data
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        if let sharedGroup { query[kSecAttrAccessGroup as String] = sharedGroup }
         return SecItemAdd(query as CFDictionary, nil)
     }
 
@@ -79,6 +85,24 @@ enum Keychain {
             return .unreadable
         }
         return .found(string)
+    }
+
+    /// The shared group, or nil where there is none: the Mac app, and a build whose signing left
+    /// `$(AppIdentifierPrefix)` empty (an unsigned simulator build), where naming it would fail every save.
+    static let sharedGroup: String? = {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "AgentSpineKeychainGroup") as? String,
+              !group.hasPrefix(".") else { return nil }
+        return group
+    }()
+
+    /// Moves an item saved in the app's private group into the shared one. `SecItemUpdate` changes the
+    /// group in place, so a failure (no entitlement, a locked phone) leaves the token where it was.
+    /// Run on every launch: on an item already moved it rewrites the same group, which is harmless.
+    @discardableResult
+    static func moveToSharedGroup(_ account: String) -> OSStatus {
+        guard let sharedGroup else { return errSecSuccess }
+        let attributes: [String: Any] = [kSecAttrAccessGroup as String: sharedGroup]
+        return SecItemUpdate(identity(account) as CFDictionary, attributes as CFDictionary)
     }
 
     static func remove(_ account: String) {
