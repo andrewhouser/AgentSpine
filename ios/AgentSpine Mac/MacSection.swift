@@ -168,7 +168,13 @@ struct MacPageHeader: View {
 struct MacSectionContent: View {
     let section: MacSection
     /// Which half of a place that holds two screens is showing (section 15, R12).
-    @State private var showSecond = false
+    @State private var showSecond: Bool
+
+    /// `startOnSecond` opens the second half, as Today's Drop zone row does for Knowledge's "Add files" (K3).
+    init(section: MacSection, startOnSecond: Bool = false) {
+        self.section = section
+        _showSecond = State(initialValue: startOnSecond)
+    }
 
     var body: some View {
         NavigationStack {

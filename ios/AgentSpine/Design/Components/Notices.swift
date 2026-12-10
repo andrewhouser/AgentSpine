@@ -128,6 +128,8 @@ enum TodayTarget: Hashable {
     case person(Int)
     /// A meeting's "To-dos found" card opens that meeting (section 15, R12).
     case meeting(Int)
+    /// The Drop zone row opens the Drop zone, where unfiled items wait (K3).
+    case dropZone
 }
 
 /// The sections of the Today screen, for a `List` (PLAN-open-work section 14, U1 and U2).
@@ -352,6 +354,18 @@ struct TodaySections: View {
                         }
                     } header: {
                         Text("To-dos found in meetings").todaySubhead()
+                    }
+                }
+
+                if let drop = screen.dropZone, drop.count > 0 {
+                    // K3: what was shared or dropped in and has no project yet, so a file sent from the
+                    // share sheet is seen without knowing the Drop zone sits inside Knowledge.
+                    Section {
+                        row(title: "Drop zone", detail: TodayWords.dropZoneLine(drop.count, drop.names), urgent: false, target: .dropZone) {
+                            action("File", prominent: true) { open(.dropZone) }
+                        }
+                    } header: {
+                        Text("To file").todaySubhead()
                     }
                 }
 

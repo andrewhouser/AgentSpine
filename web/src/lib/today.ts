@@ -114,6 +114,16 @@ export const todayLaterLine = (later: number): string =>
 export const todayTodosLine = (n: number): string => `${count(n, "to-do")} found`;
 
 /**
+ * The Drop zone row on Today (K3): "3 items to file: Q3 plan.pdf, IMG_0002.JPG, +1". The names are the
+ * newest the server sent; "+N" is the rest of the count.
+ */
+export const todayDropZoneLine = (n: number, names: string[]): string => {
+  const shown = names.slice(0, n);
+  const rest = n - shown.length;
+  return `${count(n, "item")} to file${shown.length ? `: ${shown.join(", ")}` : ""}${rest > 0 && shown.length ? `, +${rest}` : ""}`;
+};
+
+/**
  * A schedule's last skipped run (section 13, H6). `slot` is the time the run was due, already
  * formatted by the client, or empty when it is not known. The reason is the server's sentence.
  */

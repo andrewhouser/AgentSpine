@@ -243,6 +243,22 @@ console.log("\nTHE STORED HALF — a throwaway database");
   check("after Seen, what ran before is gone from the list", t.readToday(new Date(Date.now() + 2000)).since, []);
 }
 
+console.log("\nTHE DROP ZONE ROW — unfiled items, so a shared file is seen (K3)");
+{
+  check("nothing unfiled: no row", [t.dropZoneCard(0, []), t.readToday().dropZone], [null, null]);
+  check("the newest three names, clipped", t.dropZoneCard(5, ["a.pdf", "b.jpg", "c.txt", "d.png"]), { count: 5, names: ["a.pdf", "b.jpg", "c.txt"] });
+  check("a long name is clipped", t.dropZoneCard(1, ["x".repeat(60)]).names[0].length, t.TODAY_DROP_NAME_CHARS);
+  const inbox = await import("../src/inbox/store.ts");
+  const add = (name, n) => inbox.insertItem({ chars: 10, hash: `h-${n}`, ingested: new Date().toISOString(), kind: "file", name, status: "ready", via: "share" });
+  add("Old notes.pdf", 1);
+  const filed = add("Filed already.pdf", 2);
+  add("IMG_0002.JPG", 3);
+  const projects = await import("../src/projects/store.ts");
+  inbox.updateItem(filed, { projectId: projects.createProject("Payments migration") });
+  check("the stored half: unfiled only, newest first", t.readToday().dropZone, { count: 2, names: ["IMG_0002.JPG", "Old notes.pdf"] });
+  check("it is not in the count that interrupts you", t.readToday().count, 1);
+}
+
 console.log("\nA6 — where an approval came from, and why it asked");
 {
   const job = { runId: 40, scheduleId: 7, title: "Friday numbers" };

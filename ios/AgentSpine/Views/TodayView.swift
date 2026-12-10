@@ -64,6 +64,7 @@ struct TodayView: View {
                 case .run(let id): RunDetailView(runID: id)
                 case .person(let id): PersonView(personID: id)
                 case .meeting(let id): MeetingDetailView(meetingID: id)
+                case .dropZone: InboxView()
                 default: EmptyView()
                 }
             }
@@ -107,7 +108,7 @@ struct TodayView: View {
     private func open(_ target: TodayTarget) {
         switch target {
         case .approval(let a): reviewing = a
-        case .thread, .run, .person, .meeting: path.append(target)
+        case .thread, .run, .person, .meeting, .dropZone: path.append(target)
         case .tasks: openTab(.tasks)
         case .headsup: openTab(.headsup)
         case .schedules: openTab(.schedules)

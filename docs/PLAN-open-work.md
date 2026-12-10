@@ -342,7 +342,9 @@ baseline, and the meeting recall number is still unmeasured.
   images arrived at a throwaway server; **not yet seen** on your phone, and the move of a token saved by an older
   build into the shared group (`Keychain.moveToSharedGroup`) has not been run, because the simulator had no older
   token. You: build to the phone from Xcode (it may ask to register the App Group), check you are still signed in,
-  then share a PDF from Files. **Not built:** adopting the existing Milliman knowledge-folder loader as one source
+  then share a PDF from Files. You confirmed on 2026-12-10 that the phone build kept you signed in. Today now has
+  a "Drop zone" row (unfiled items, newest three names, not in the waiting count) that opens the Drop zone;
+  seen on web and the iPhone simulator against a throwaway server, built but not seen on the Mac. **Not built:** adopting the existing Milliman knowledge-folder loader as one source
   of the Inbox (that folder is off limits to this sandbox, so it needs you or a session on the Mini).
 - **K4. Knowledge store.** Not built: the review and close-out screens are K5; model extraction on ingest by
   default (it runs on request, to spare the model host; turning it on spends the model host on every item and is

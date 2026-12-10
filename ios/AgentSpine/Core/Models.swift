@@ -2657,6 +2657,16 @@ enum TodayWords {
         "\(count(n, "to-do")) found"
     }
 
+    /// The Drop zone row on Today (K3): "3 items to file: Q3 plan.pdf, IMG_0002.JPG, +1". The web's
+    /// `todayDropZoneLine`, held equal by test/today-screen.test.mjs.
+    static func dropZoneLine(_ n: Int, _ names: [String]) -> String {
+        let shown = Array(names.prefix(max(n, 0)))
+        let rest = n - shown.count
+        let list = shown.isEmpty ? "" : ": " + shown.joined(separator: ", ")
+        let more = rest > 0 && !shown.isEmpty ? ", +\(rest)" : ""
+        return "\(count(n, "item")) to file\(list)\(more)"
+    }
+
     /// A schedule's last skipped run (section 13, H6). `slot` is the time the run was due, already
     /// formatted by the client, or empty. The reason is the server's sentence.
     static func scheduleSkipLine(slot: String, reason: String?) -> String {
@@ -2680,6 +2690,12 @@ struct TodayMeetingTodos: Codable, Hashable, Identifiable {
     var id: Int { meetingId }
 }
 
+struct TodayDropZone: Codable, Hashable {
+    let count: Int
+    /// The newest few names, clipped by the server.
+    let names: [String]
+}
+
 struct TodayScreen: Codable {
     let approvals: [TodayApproval]
     let brief: TodayBrief
@@ -2699,6 +2715,8 @@ struct TodayScreen: Codable {
     let calendarAsOf: String?
     /// Meetings whose to-dos wait on "To-dos found" (section 15, R12). Absent from an older server.
     let meetingTodos: [TodayMeetingTodos]?
+    /// Drop zone items with no project yet (K3). Nil when none, and from an older server.
+    let dropZone: TodayDropZone?
     /// A meeting recording now, which the line opens (section 15, R4).
     let live: SpineLive?
     /// Reversible actions from the last few minutes that can be taken back (section 15, R10).

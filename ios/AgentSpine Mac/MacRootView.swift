@@ -15,6 +15,8 @@ struct MacRootView: View {
     @State private var composingNew = false
     @State private var searching = false
     @State private var headsupPrefs = false
+    /// Set by Today's Drop zone row: Knowledge opens on "Add files" (K3). Cleared once the window leaves Knowledge.
+    @State private var knowledgeOnAdd = false
     /// Per window, restored by macOS with the window: the section and thread it was showing.
     @SceneStorage("mac.section") private var savedSection = MacSection.today.rawValue
     @SceneStorage("mac.thread") private var savedThread = 0
@@ -33,7 +35,7 @@ struct MacRootView: View {
             case .threads:
                 threadDetail
             case let other:
-                MacSectionContent(section: other)
+                MacSectionContent(section: other, startOnSecond: other == .knowledge && knowledgeOnAdd)
                     .id(other)
             }
         }
@@ -49,6 +51,7 @@ struct MacRootView: View {
         .onChange(of: section) {
             savedSection = section.rawValue
             if section != .threads { composingNew = false }
+            if section != .knowledge { knowledgeOnAdd = false }
         }
         .onChange(of: selectedThread) { savedThread = selectedThread ?? 0 }
         .sheet(isPresented: $searching) {
@@ -150,6 +153,9 @@ struct MacRootView: View {
         case .meetings: section = .meetings
         case .person: section = .people // MacTodayView opens the person itself; this is the fallback
         case .meeting: section = .meetings // likewise: MacTodayView opens the meeting in a sheet
+        case .dropZone:
+            knowledgeOnAdd = true
+            section = .knowledge
         }
     }
 

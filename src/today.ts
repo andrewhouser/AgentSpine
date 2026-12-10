@@ -29,6 +29,7 @@ import { sourcePrefs } from "./checkin/store.ts";
 import { CONFIRM_EXPIRE_AFTER_MIN } from "./config.ts";
 import { isUnattendedKind } from "./harness.ts";
 import { inboxSortMode } from "./modes.ts";
+import { countUnfiled, listItems } from "./inbox/store.ts";
 import * as headsupLedger from "./headsup/ledger.ts";
 import type { HeadsupView } from "./headsup/ledger.ts";
 import * as store from "./memory/store.ts";
@@ -42,6 +43,10 @@ export const TODAY_EXPIRING_HOURS = 24;
 export const TODAY_SINCE_MAX_DAYS = 7;
 /** How far back it reaches before you have ever pressed Seen. */
 export const TODAY_SINCE_DEFAULT_HOURS = 24;
+/** How many of the newest unfiled names the Drop zone row shows before "+N". */
+export const TODAY_DROP_NAMES = 3;
+/** A shared file's name is whatever the other app called it, sometimes a whole sentence. */
+export const TODAY_DROP_NAME_CHARS = 40;
 /** The most rows in "since you last looked". A job every 30 minutes would otherwise fill the screen. */
 export const TODAY_SINCE_MAX_ROWS = 30;
 
@@ -112,6 +117,16 @@ export interface TodayMail {
   subject: string;
 }
 
+export interface TodayDropZone {
+  count: number;
+  /** The newest TODAY_DROP_NAMES names, clipped. */
+  names: string[];
+}
+
+/** The Drop zone row from the count and the newest names. Pure, for the tests. */
+export const dropZoneCard = (count: number, newest: string[]): null | TodayDropZone =>
+  count > 0 ? { count, names: newest.slice(0, TODAY_DROP_NAMES).map((n) => clip(n, TODAY_DROP_NAME_CHARS)) } : null;
+
 export type TodayFirstReason = "due-today" | "expiring" | "none" | "overdue" | "waiting";
 
 export interface TodayBrief {
@@ -134,6 +149,12 @@ export interface Today {
    * `count`, which is what interrupts you; a meeting's to-dos keep until you look.
    */
   meetingTodos?: { count: number; meetingId: number; started: string; title: null | string }[];
+  /**
+   * Drop zone items with no project yet, newest first: one row that opens the Drop zone. Added so a
+   * file sent from the iPhone share sheet (K3) is seen without knowing where the Drop zone lives.
+   * Like `meetingTodos`, not in `count`: filing can wait, and it clears as items are filed. Null when none.
+   */
+  dropZone?: null | TodayDropZone;
   now: string;
   since: TodaySince[];
   sinceFrom: string;
@@ -421,7 +442,14 @@ export const readToday = (now: Date = new Date()): Today => {
     },
     now,
   );
-  return { ...today, meetingTodos: meetingsWithTodos() };
+  return {
+    ...today,
+    dropZone: dropZoneCard(
+      countUnfiled(),
+      listItems({ limit: TODAY_DROP_NAMES, unfiled: true }).map((i) => i.name),
+    ),
+    meetingTodos: meetingsWithTodos(),
+  };
 };
 
 /**

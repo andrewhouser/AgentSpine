@@ -10,6 +10,7 @@ import {
   hoursUntil,
   todayAskedLine,
   todayBriefText,
+  todayDropZoneLine,
   todayExpiryLine,
   todayEyebrow,
   todayFirstLine,
@@ -47,6 +48,8 @@ interface TodayViewProps {
   onChanged: () => void;
   onNewChat: () => void;
   onOpenConversation: (id: number) => void;
+  /** The Drop zone row opens Knowledge on its "Add files" tab, where unfiled items wait (K3). */
+  onOpenDropZone: () => void;
   /** A meeting's "To-dos found" card opens that meeting (section 15, R12). */
   onOpenMeeting: (id: number) => void;
   /** A 1:1 on the line opens that person's page and its "For today" (section 15, R9). */
@@ -62,7 +65,7 @@ interface TodayViewProps {
  * inline, in the same card a thread uses. The server decides what is here and in what order; no model is
  * asked. Approve is never on a row: it lives only in the card, held.
  */
-export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenMeeting, onOpenPerson, onOpenRun, onOpenView }: TodayViewProps) => {
+export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenDropZone, onOpenMeeting, onOpenPerson, onOpenRun, onOpenView }: TodayViewProps) => {
   const [error, setError] = useState("");
   const [today, refresh, setToday] = useResource(
     () =>
@@ -263,6 +266,18 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenMeeting,
               </button>
             </div>
           ))}
+
+          {today.dropZone && (
+            <div className={own.row} key="dropzone">
+              <span className={own.mark}>
+                <Icon name="layers" size={14} />
+              </span>
+              <button className={own.main} onClick={onOpenDropZone} type="button">
+                <span className={own.title}>Drop zone</span>
+                <span className={own.sub}>{todayDropZoneLine(today.dropZone.count, today.dropZone.names)}</span>
+              </button>
+            </div>
+          )}
 
           {today.mail.map((m) => (
             <div className={own.row} key={m.key}>

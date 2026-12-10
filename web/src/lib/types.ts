@@ -1526,6 +1526,8 @@ export interface Today {
   approvals: TodayApproval[];
   brief: TodayBrief;
   count: number;
+  /** Drop zone items with no project yet (K3). Null when none; absent from an older server. */
+  dropZone?: { count: number; names: string[] } | null;
   headsups: Headsup[];
   later: number;
   mail: TodayMail[];

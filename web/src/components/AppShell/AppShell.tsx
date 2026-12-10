@@ -364,6 +364,13 @@ export const AppShell = () => {
               onChanged={onTurnComplete}
               onNewChat={() => void newChat()}
               onOpenConversation={(id) => go({ conversationId: id, view: "chat" })}
+              onOpenDropZone={() => {
+                go({ view: "knowledge" });
+                // TabbedPlace reads its tab from the address when it mounts, which is after this.
+                const url = new URL(window.location.href);
+                url.searchParams.set("tab", "add");
+                window.history.replaceState(null, "", url);
+              }}
               onOpenMeeting={(id) => {
                 go({ view: "meetings" });
                 setMeetingToOpen(id);

@@ -113,6 +113,9 @@ export const listItems = (f: ItemFilter = {}): ItemRow[] => {
   return rows.map((r) => hydrate(r) as ItemRow);
 };
 
+/** How many items have no project yet: the Drop zone row on Today (src/today.ts). */
+export const countUnfiled = (): number => (rawDb.prepare("SELECT COUNT(*) AS n FROM inbox_items WHERE project_id IS NULL").get() as { n: number }).n;
+
 export const insertItem = (v: {
   author?: null | string;
   chars: number;
