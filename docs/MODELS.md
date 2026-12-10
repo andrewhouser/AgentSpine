@@ -20,7 +20,7 @@ servers" below.
 | port | model | size | role |
 |---|---|---|---|
 | 8080 | `mlx-community/Qwen3.6-35B-A3B-4bit-DWQ` | ~21GB | `standard` — the default |
-| 8081 | `mlx-community/Llama-3.2-3B-Instruct-4bit` | ~2GB | `fast` — lookups, `tracker`/`runner`/`inspector` |
+| 8081 | `mlx-community/Qwen3-4B-Instruct-2507-4bit` | ~2.3GB | `fast` — lookups, `tracker`/`runner`/`inspector` (Llama-3.2-3B until 2026-12-10; see "The fast tier" below) |
 | 8082 | `mlx-community/Qwen3-VL-4B-Instruct-4bit` | ~2.9GB | `vision` — reads images attached to a message |
 
 The first two run `mlx_lm.server`; the third runs **`mlx_vlm.server`**, which is a different
@@ -38,6 +38,22 @@ MLX's allocations are *pageable*, not wired, so anything else wanting a few GB d
 on :8080 that costs **31–64s** against 0.21s warm. Treat this host as full; see
 [IMAGE_GENERATION.md](IMAGE_GENERATION.md) for why image generation runs on the app host
 instead.
+
+**The fast tier is `Qwen3-4B-Instruct-2507-4bit` as of 2026-12-10.** It is the non-thinking
+2507 release; the `Qwen3-4B-8bit` removed in July was the thinking one, which is why its tool
+calls took 6.9s. Measured on this host against Llama-3.2-3B, with `bench/tool-protocol.mjs lp4`
+(3 runs x 4 tasks) and `bench/ttft.mjs --tier fast` on a 12.1k-token system prompt:
+
+| | LP4 correct (json / native) | unreadable replies (json) | s per task (json) | warm TTFT | first prose | decode, long prompt | footprint |
+|---|---|---|---|---|---|---|---|
+| Qwen3-4B-Instruct-2507-4bit | 12/12 / 12/12 | 6 of 39 | 3.0s | 368ms | 2.1s | 16.3 tok/s | 2.6GB |
+| Llama-3.2-3B-Instruct-4bit | 3/12 / 0/12 | 27 of 48 | 5.2s | 251ms | 5.6s | 22.8 tok/s | 2.0GB |
+
+Slower per token, faster per task: Llama spent 4.5s on the JSON wrapper before any prose and
+needed more steps. One quirk: a bare one-tool request with native tools came back as an empty
+message (19 tokens generated, no `content`, no `tool_calls`) on mlx-lm 0.31.3, although LP4's
+native mode parsed every call. The loop uses the JSON protocol, so this does not bite today;
+check it before switching to native calls.
 
 **Cap the prompt cache on both text servers.** `mlx_lm.server` keeps up to 10 prompt KV caches
 by default, and on mlx-lm 0.31.3 `--prompt-cache-bytes` is accepted but limits nothing, so the
@@ -102,12 +118,11 @@ content is removed before the reply is parsed or streamed to the screen.
 ```
 
 ```bash
-~/Library/Python/3.9/bin/mlx_lm.server --model mlx-community/Llama-3.2-3B-Instruct-4bit --port 8081 --host 0.0.0.0
+~/.venvs/mlx-lm/bin/mlx_lm.server --model mlx-community/Qwen3-4B-Instruct-2507-4bit --port 8081 --host 0.0.0.0 --prompt-cache-size 2
 ```
 
-(That 3.9 path is how 8081 was first started. "Two Python stacks" below says 8081 has since moved
-off Python 3.9, and the host's plist is the truth, so use the interpreter named in
-`com.local.mlx-server-llama.plist` rather than copying this line.)
+(8081 was first started from a Python 3.9 path. The host's plist is the truth, so use the interpreter named in
+`com.local.mlx-server-llama.plist`. Its label still says llama for history; the model is Qwen3-4B.)
 
 Then on the AgentSpine machine:
 
@@ -116,7 +131,7 @@ Then on the AgentSpine machine:
 LOCAL_LLM_URL=http://192.168.1.50:8080/v1
 LOCAL_MODEL=mlx-community/Qwen3.6-35B-A3B-4bit-DWQ
 FAST_LLM_URL=http://192.168.1.50:8081/v1
-FAST_MODEL=mlx-community/Llama-3.2-3B-Instruct-4bit
+FAST_MODEL=mlx-community/Qwen3-4B-Instruct-2507-4bit
 ```
 
 `npm run dashboard` prints the live tiers on boot, so what's actually running is never a
@@ -311,7 +326,7 @@ Measured on this host, warm:
 
 | model | simple question | tool call | throughput | verdict |
 |---|---|---|---|---|
-| `Llama-3.2-3B-Instruct-4bit` | 0.60s | 1.0s | 39.1 tok/s | **keep** — the fast tier |
+| `Llama-3.2-3B-Instruct-4bit` | 0.60s | 1.0s | 39.1 tok/s | replaced as the fast tier 2026-12-10 by Qwen3-4B-Instruct-2507; still cached |
 | `Qwen3-Coder-30B-A3B-Instruct-4bit-DWQ` | 0.82s | 1.4s | 32.7 tok/s | superseded 2026-09-08 by the 35B; still cached |
 | `Qwen2.5-Coder-14B-Instruct-8bit` | 1.35s | 6.6s | **5.6 tok/s** | ~~remove~~ — deleted **2026-09-12**; this doc wrongly claimed 2026-07-31, see below |
 | `Qwen3-4B-8bit` | 1.57s | 6.9s | 12.8 tok/s | ~~remove~~ — deleted 2026-07-31 |

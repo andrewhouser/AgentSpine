@@ -385,15 +385,15 @@ host. It sends only invented text and uses a throwaway database.
 > Full setup — launchd plists, which models to delete, and the measurements behind all of
 > it — is in [MODELS.md](docs/MODELS.md).
 
-`Qwen3.6-35B-A3B-4bit` is ~21GB and `Llama-3.2-3B-4bit` is ~2GB, so both sit
-comfortably in 32GB:
+`Qwen3.6-35B-A3B-4bit` is ~21GB and `Qwen3-4B-Instruct-2507-4bit` is ~2.3GB. With the vision
+server that fills a 32GB host, so cap each server's prompt cache (MODELS.md explains):
 
 ```bash
-mlx_lm.server --model mlx-community/Qwen3.6-35B-A3B-4bit-DWQ --port 8080 --host 0.0.0.0
+mlx_lm.server --model mlx-community/Qwen3.6-35B-A3B-4bit-DWQ --port 8080 --host 0.0.0.0 --prompt-cache-size 2
 ```
 
 ```bash
-mlx_lm.server --model mlx-community/Llama-3.2-3B-Instruct-4bit --port 8081 --host 0.0.0.0
+mlx_lm.server --model mlx-community/Qwen3-4B-Instruct-2507-4bit --port 8081 --host 0.0.0.0 --prompt-cache-size 2
 ```
 
 Then point AgentSpine at the second one:
@@ -401,7 +401,7 @@ Then point AgentSpine at the second one:
 ```bash
 # .env
 FAST_LLM_URL=http://192.168.1.50:8081/v1
-FAST_MODEL=mlx-community/Llama-3.2-3B-Instruct-4bit
+FAST_MODEL=mlx-community/Qwen3-4B-Instruct-2507-4bit
 ```
 
 Leave `FAST_LLM_URL` empty and the fast tier silently resolves to standard — nothing
