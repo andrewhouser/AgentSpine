@@ -1915,6 +1915,27 @@ struct WorkItemAnswer: Codable {
 struct MeetingSpeaker: Codable, Hashable {
     let index: Int
     let name: String
+    /// "Sounds like Priya": a known voice matching this unnamed speaker. Only while voiceprints are on.
+    var suggestion: VoiceHint?
+}
+
+/// A voice you named before that matches a speaker here (docs/PLAN-open-work.md section 20). `score` is a similarity.
+struct VoiceHint: Codable, Hashable {
+    let name: String
+    let score: Double
+}
+
+/// A voice learned from speakers you named, and how much it has to go on.
+struct KnownVoice: Codable, Hashable, Identifiable {
+    let meetings: Int
+    let name: String
+    let seconds: Double
+    var id: String { name }
+}
+
+struct KnownVoices: Codable {
+    let enabled: Bool
+    let voices: [KnownVoice]
 }
 
 /// Consecutive sentences by one speaker, shown as a paragraph under their name.
@@ -1946,6 +1967,8 @@ struct MeetingDetail: Codable {
     let extraction: MeetingExtraction?
     let meeting: Meeting
     let segments: [MeetingSegment]
+    /// Optional so an older server, which sends none, still decodes. Carries the voice suggestions (section 20).
+    var speakers: [MeetingSpeaker]?
     let workItems: [MeetingWorkItem]
 }
 

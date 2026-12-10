@@ -18,6 +18,7 @@ struct MeetingsView: View {
     @State private var filterTag: String?
     @State private var tagCounts: [MeetingTagCount] = []
     @State private var pendingDelete: Meeting?
+    @State private var showVoices = false
     /// Recording from this phone's own microphone; see `PhoneRecorder`.
     private let phone = PhoneRecorder.shared
 
@@ -122,6 +123,10 @@ struct MeetingsView: View {
                 }
             }
             ToolbarItem(placement: .spineTrailing) {
+                Button { showVoices = true } label: { Image(systemName: "person.wave.2") }
+                    .accessibilityLabel("Known voices")
+            }
+            ToolbarItem(placement: .spineTrailing) {
                 Button { showStart = true } label: { Image(systemName: "mic.badge.plus") }
                     .disabled(live?.recording == true)
                     .accessibilityLabel("Start a meeting")
@@ -130,6 +135,7 @@ struct MeetingsView: View {
         .sheet(isPresented: $showStart) {
             StartMeetingSheet { await load() }
         }
+        .sheet(isPresented: $showVoices) { KnownVoicesView() }
         .confirmationDialog(
             "Delete “\(pendingDelete?.displayTitle ?? "this meeting")”?",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -380,7 +386,7 @@ struct MeetingDetailView: View {
                         }
                     }
                 }
-                transcriptSection(detail.segments)
+                voicesAndTranscript(detail)
             }
         }
         .navigationTitle(detail?.meeting.displayTitle ?? "Meeting")
@@ -822,6 +828,52 @@ struct MeetingDetailView: View {
         }
     }
 
+    /// One call in `body` for both, because one more item there passes what the type checker will solve in time.
+    @ViewBuilder
+    private func voicesAndTranscript(_ detail: MeetingDetail) -> some View {
+        voiceHintsSection(detail.speakers ?? [])
+        transcriptSection(detail.segments)
+    }
+
+    /// "Speaker 2 sounds like Priya" (docs/PLAN-open-work.md section 20). Nothing is applied until you say yes; yes names
+    /// the speaker, which also teaches the voice one more sample. Empty, and so hidden, unless voiceprints are on.
+    @ViewBuilder
+    private func voiceHintsSection(_ speakers: [MeetingSpeaker]) -> some View {
+        let open = speakers.filter { $0.suggestion != nil }
+        if !open.isEmpty {
+            Section {
+                ForEach(open, id: \.index) { speaker in
+                    if let hint = speaker.suggestion {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(speaker.name) sounds like \(hint.name)")
+                                .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                            Text("\(Int((hint.score * 100).rounded()))% match")
+                                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                .foregroundStyle(Spine.Palette.textDim)
+                            HStack(spacing: Spine.Space.md) {
+                                Button("Yes, that’s them") { Task { await answerVoice(speaker.index, hint.name, yes: true) } }
+                                Button("Not them") { Task { await answerVoice(speaker.index, hint.name, yes: false) } }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+            } header: {
+                Text("Voices")
+            } footer: {
+                Text("From voices you named in earlier meetings. Nothing changes until you say yes.")
+            }
+        }
+    }
+
+    private func answerVoice(_ index: Int, _ name: String, yes: Bool) async {
+        do {
+            if yes { try await APIClient.shared.renameSpeaker(meetingID, index: index, to: name) }
+            else { try await APIClient.shared.dismissVoiceSuggestion(meetingID, index: index, name: name) }
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+
     private func transcriptSection(_ segments: [MeetingSegment]) -> some View {
         let marked = TranscriptMarks(segments, marks)
         return Section("Transcript") {
@@ -973,6 +1025,85 @@ private struct CloseoutDraft {
 /// Close out a finished meeting in one pass: name the speakers, choose the project, answer what was extracted, and say
 /// what each decision replaces. Save stays locked until the preview has been shown for exactly these choices, because
 /// accepting a replacement takes the earlier decision out of every brief. Shared by the iPhone and Mac targets.
+/// The voices learned from speakers you named, each forgettable (docs/PLAN-open-work.md section 20). Here rather than
+/// in a file of its own because the iPhone and the Mac both compile this one.
+struct KnownVoicesView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var list: KnownVoices?
+    @State private var error: String?
+    @State private var forgetting: KnownVoice?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Learned when you name a speaker, and used only to suggest that name in later meetings. Kept on your server.")
+                        .foregroundStyle(Spine.Palette.textDim)
+                }
+                if let error {
+                    ErrorNotice(message: error) { Task { await load() } }
+                }
+                if let list, !list.enabled {
+                    Text("Voiceprints are off. Set VOICEPRINTS_ENABLED=true in the server’s .env and restart it to learn voices.")
+                }
+                if let list {
+                    if list.voices.isEmpty { Text("No voices yet. Name a speaker in a meeting to add one.") }
+                    ForEach(list.voices) { voice in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(voice.name).font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                                Text(Self.detail(voice))
+                                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                    .foregroundStyle(Spine.Palette.textDim)
+                            }
+                            Spacer()
+                            Button("Forget", role: .destructive) { forgetting = voice }.buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Known voices")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .confirmationDialog(
+                "Forget \(forgetting?.name ?? "this")’s voice?",
+                isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Forget voice", role: .destructive) {
+                    if let voice = forgetting { Task { await forget(voice) } }
+                }
+            } message: {
+                Text("Every sample of this voice is deleted. The names in transcripts stay.")
+            }
+            .task { await load() }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 360)
+        #endif
+    }
+
+    private static func detail(_ voice: KnownVoice) -> String {
+        let minutes = Int((voice.seconds / 60).rounded())
+        return "\(voice.meetings) meeting\(voice.meetings == 1 ? "" : "s"), \(minutes < 1 ? "under a minute" : "\(minutes) min") of speech"
+    }
+
+    private func load() async {
+        do {
+            list = try await APIClient.shared.knownVoices()
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func forget(_ voice: KnownVoice) async {
+        do {
+            try await APIClient.shared.forgetVoice(voice.name)
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
 struct MeetingCloseoutView: View {
     let meetingID: Int
     let onSaved: () -> Void

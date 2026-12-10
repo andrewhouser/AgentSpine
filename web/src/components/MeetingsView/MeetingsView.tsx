@@ -59,6 +59,7 @@ import { PromptDialog } from "../PromptDialog/PromptDialog.tsx";
 import { MomentLink } from "../Sources/Sources.tsx";
 import { TagDialog } from "../TagDialog/TagDialog.tsx";
 import styles from "./MeetingsView.module.css";
+import { KnownVoicesDialog, VoiceSuggestions } from "./VoiceSuggestions.tsx";
 
 const NO_MEETINGS: Meeting[] = [];
 const NO_DEVICES: AudioDevices = { allowed: [], devices: [], enabled: false };
@@ -511,7 +512,8 @@ type MeetingDialog =
   | { id: number; kind: "reprocess" }
   | { kind: "deleteMeeting"; meeting: Meeting }
   | { kind: "rename"; meeting: Meeting }
-  | { kind: "speaker"; meetingId: number; name: null | string; speaker: number };
+  | { kind: "speaker"; meetingId: number; name: null | string; speaker: number }
+  | { kind: "voices" };
 
 interface MeetingsViewProps {
   /** Opened straight to one meeting, from its "To-dos found" card on Today (section 15, R12). */
@@ -787,6 +789,7 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
           title="Rename meeting"
         />
       )}
+      {dialog?.kind === "voices" && <KnownVoicesDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "speaker" && (
         <PromptDialog
           allowEmpty
@@ -842,7 +845,11 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
       <PageHeader
         subtitle="Captured on this machine, or imported from a recording, and transcribed locally. Audio isn't kept unless you turn that on; the words are."
         title="Meetings"
-      />
+      >
+        <button className={`${styles.linkButton} ${styles.headerLink}`} onClick={() => setDialog({ kind: "voices" })} type="button">
+          Known voices
+        </button>
+      </PageHeader>
 
       {!devices.enabled && (
         <div className={styles.blocked}>
@@ -1127,6 +1134,7 @@ export const MeetingsView = ({ initialId = null, projects }: MeetingsViewProps) 
                   <ChatThread messages={detail.chat} />
                 </div>
               )}
+              <VoiceSuggestions meetingId={m.id} onChange={() => void load(m.id)} speakers={detail.speakers} />
               <div className={styles.full}>
                 {detail.segments.length === 0 && (
                   <p className={styles.waiting}>No transcript kept for this meeting.</p>

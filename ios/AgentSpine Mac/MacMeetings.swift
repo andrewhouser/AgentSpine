@@ -17,6 +17,7 @@ struct MacMeetingsView: View {
     @State private var showStart = false
     @State private var showRecord = false
     @State private var pendingDelete: Meeting?
+    @State private var showVoices = false
     /// The tags the list is narrowed to. The server answers with meetings that have all of them.
     @State private var filterTags: [String] = []
     @State private var tagCounts: [MeetingTagCount] = []
@@ -75,6 +76,7 @@ struct MacMeetingsView: View {
         .sheet(isPresented: $showRecord) {
             MacRecordSheet { await load() }
         }
+        .sheet(isPresented: $showVoices) { KnownVoicesView() }
         .alert(
             "Tags",
             isPresented: Binding(get: { tagging != nil }, set: { if !$0 { tagging = nil } }),
@@ -123,7 +125,9 @@ struct MacMeetingsView: View {
                     Text("From this Mac's microphone, or one of the server's.")
                         .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
                         .foregroundStyle(Spine.Palette.textDim)
-                    Spacer(minLength: 0)
+                    Spacer()
+                    Button("Known voices") { showVoices = true }
+                        .buttonStyle(.borderless)
                 }
                 // What the last recording from this Mac left to say, once it is over.
                 if let notice = recorder.notice {

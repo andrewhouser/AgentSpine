@@ -2186,3 +2186,29 @@ Mac it can also be a banner (`MAC_BANNER`); on the iPhone it is the same line on
 Built the same day. Differences from the above: off by default, not Watch; "running out" is the next calendar
 event's start, because the cache has no event ends; only circling and running out of the five signals; the fast
 tier writes both kinds of line. What is left is in `PLAN-open-work.md` section 18.
+
+---
+
+## 20. Voiceprints: recognise a voice you named before (added 2026-12-10)
+
+**Built 2026-12-10, off until `VOICEPRINTS_ENABLED=true`.**
+- `services/diarize/diarize.py --voices` adds one unit-length vector per speaker: the duration-weighted mean of the
+  TitaNet embeddings of that speaker's longest turns (each trimmed 0.25 s at both ends, turns under 1.5 s skipped,
+  at most 60 s used, none at all under 4 s of usable speech). `src/meetings/diarize.ts` asks for it only while
+  voiceprints are on, so nothing biometric is computed for nothing.
+- `src/meetings/voiceprints.ts` keeps them per meeting (`meeting_voices`). Naming a speaker copies that meeting's
+  vector into `voiceprint_samples` under the name; renaming moves it, clearing removes it, and typing "Speaker 2"
+  back is ignored. A voice is the seconds-weighted mean of its samples, computed when needed.
+- `speakers()` gives each unnamed speaker a `suggestion` when a known voice clears 0.6 cosine and beats the next
+  voice by 0.05. Voices named in earlier meetings with the same title (digits removed) are tried first, everyone
+  else only if none match. One speaker per name; a meeting's own samples never count; "Not them" is remembered for
+  that speaker. A new detection run (reprocess) replaces the meeting's vectors, samples and dismissals.
+- Deleting a meeting removes its vectors and the samples it gave. "Known voices" (web header, iPhone toolbar, Mac
+  deck) lists each voice with Forget, which deletes every sample; the data log records a count, not the name.
+- Yes and Not them on web (`VoiceSuggestions.tsx`) and in the shared `MeetingDetailView` (iPhone and Mac). The Swift
+  `MeetingDetail` now decodes `speakers`, optional for older servers.
+- `npm run voiceprints:eval` replays named speakers leave-one-meeting-out at five floors and prints counts only.
+- Suite: `test/voiceprints.test.mjs` (35 checks, invented vectors). Web checked by eye against a seeded throwaway
+  server (`voiceprints-review` in `.claude/launch.json`): the suggestion strip, Yes, Not them, and Forget, which
+  also caught a stale bundle sending the old DELETE path. Both apps build; the native screens are not seen running.
+What is left is in `PLAN-open-work.md` section 20.

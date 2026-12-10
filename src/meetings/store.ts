@@ -42,6 +42,8 @@
 import { logDataEvent, rawDb } from "../memory/store.ts";
 import { INDEXED_TRANSCRIPT_RETENTION_DAYS } from "../config.ts";
 import { expireSources } from "../knowledge/store.ts";
+import { learnFromName, suggestVoices } from "./voiceprints.ts";
+import type { VoiceSuggestion } from "./voiceprints.ts";
 
 rawDb.exec(`
   CREATE TABLE IF NOT EXISTS meetings (
@@ -647,7 +649,7 @@ export const segments = (meetingId: number, pass: Pass = "final"): SegmentRow[] 
 export const defaultSpeakerName = (index: number): string => `Speaker ${index + 1}`;
 
 /** Every speaker in a meeting with the name currently shown for each. */
-export const speakers = (meetingId: number): { index: number; name: string }[] => {
+export const speakers = (meetingId: number): { index: number; name: string; suggestion?: Omit<VoiceSuggestion, "index"> }[] => {
   const used = rawDb
     .prepare("SELECT DISTINCT speaker FROM meeting_segments WHERE meeting_id = ? AND pass = 'final' AND speaker IS NOT NULL ORDER BY speaker")
     .all(meetingId) as { speaker: number }[];
@@ -656,7 +658,12 @@ export const speakers = (meetingId: number): { index: number; name: string }[] =
       (r) => [r.idx, r.name],
     ),
   );
-  return used.map(({ speaker }) => ({ index: speaker, name: names.get(speaker) ?? defaultSpeakerName(speaker) }));
+  // "Sounds like Priya" for an unnamed speaker whose voice matches one you named before; empty unless voiceprints are on.
+  const hints = new Map(suggestVoices(meetingId, new Set(names.keys())).map((s) => [s.index, { name: s.name, score: s.score }]));
+  return used.map(({ speaker }) => {
+    const hint = hints.get(speaker);
+    return { index: speaker, name: names.get(speaker) ?? defaultSpeakerName(speaker), ...(hint ? { suggestion: hint } : {}) };
+  });
 };
 
 /**
@@ -683,6 +690,8 @@ export const setSpeakerName = (meetingId: number, index: number, name: string): 
     rawDb
       .prepare("INSERT INTO meeting_speakers (meeting_id, idx, name) VALUES (?,?,?) ON CONFLICT(meeting_id, idx) DO UPDATE SET name = excluded.name")
       .run(meetingId, index, clean);
+  // The voice sample follows the name: named, renamed or cleared (src/meetings/voiceprints.ts).
+  learnFromName(meetingId, index, clean);
 };
 
 /**
@@ -1011,6 +1020,10 @@ export const deleteMeeting = (id: number): boolean => {
       "meeting_tags",
       "meeting_chat",
       "meeting_whispers",
+      // Voice vectors and the voice samples this meeting gave (src/meetings/voiceprints.ts).
+      "meeting_voices",
+      "voiceprint_samples",
+      "voiceprint_dismissed",
     ]) {
       rawDb.prepare(`DELETE FROM ${table} WHERE meeting_id = ?`).run(id);
     }

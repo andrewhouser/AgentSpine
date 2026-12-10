@@ -25,10 +25,12 @@ proposed and not placed; its first item is a measurement that decides whether th
 (voice as a switch on the thread, on all three clients) were added to it the same day. Section 18 (the whisper:
 the meeting sidecar offers a connection or a next move unasked) is proposed and not placed; it is new proactive
 behaviour; it was built on 2026-11-29 at your word and is off until switched to Watch. Section 19 (harness fit, from Anthropic's
-harness write-up) is built at your word; what is left is measuring it on the local model.
+harness write-up) is built at your word; what is left is measuring it on the local model. Section 20 (voiceprints: a voice you
+named is suggested in later meetings) is built at your word and off by default; what is left is measuring it on real
+meetings.
 
 Section numbers are stable on purpose, because code comments and other docs point at them: 0, 8, 9, 10, 11, 12,
-13, 14, 15, 16, 17, 18 and 19 are new, and 1 to 7 and 4a are as before.
+13, 14, 15, 16, 17, 18, 19 and 20 are new, and 1 to 7 and 4a are as before.
 
 How to read the labels: **You** means it needs the Mini, a device, a real account or your decision. **Code**
 means it can be done in the repo and tested there. **Both** means code first, then a check by you.
@@ -1224,6 +1226,33 @@ needs no policy entry (it writes only the run's own note), and allows three per 
 web, iPhone and Mac beside "paused" and "stopped at its budget". Left: after two weeks of scheduled runs on the Mini,
 read the notes. Real harness bugs get fixed; if most notes are noise, tighten the tool's description. A count on the
 spine or in the weekly review waits until there are notes worth counting.
+
+---
+
+## 20. Voiceprints: recognise a voice you named before (added 2026-12-10)
+
+Your sprint meetings have the same people every two weeks, and naming "Speaker 2" again each time is the friction.
+The diarizer already computes a speaker embedding per stretch of speech; it now also returns one vector per speaker,
+and naming a speaker teaches AgentSpine that voice. Later meetings show "Speaker 2 sounds like Priya" with Yes and
+Not them, on web, iPhone and Mac. It only ever suggests. Built 2026-12-10 at your word, off until
+`VOICEPRINTS_ENABLED=true`; the record is in `docs/archive/PLAN-open-work-done.md`.
+
+### VP1. Measure it on real meetings (You, on the Mini)
+
+Never run on real audio: `diarize.py --voices` was written against sherpa-onnx's documented API and only checked for
+syntax on the MacBook, which has no venv or models. Steps: set `VOICEPRINTS_ENABLED=true` on the Mini and restart;
+record (or re-run from kept audio) three or four meetings of one recurring series and name every speaker; then run
+`npm run voiceprints:eval`. Set `VOICEPRINT_MIN_SIMILARITY` (0.6, a guess) to the highest floor where "wrong" is near
+zero, because a wrong name is worse than none, and `VOICEPRINT_MIN_MARGIN` (0.05) if close pairs slip through. The
+room mic hearing a laptop speaker is the case most likely to fall short. Not seen running: the iPhone and Mac
+screens (both build; web was checked against a seeded throwaway server).
+
+### VP2. Smaller pieces, if VP1 says it is worth it (Code)
+
+- "Not them" is remembered for that meeting only and does not teach the voice anything. A negative sample would
+  sharpen close pairs; wait for VP1 to show they are the problem.
+- Recurring meetings are matched by title with the digits taken out. A calendar series id would be sturdier, and
+  the meeting does not keep one today.
 
 ---
 

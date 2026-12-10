@@ -28,3 +28,7 @@ Try it on a 16 kHz mono WAV:
 ```bash
 services/diarize/.venv/bin/python services/diarize/diarize.py meeting.wav
 ```
+
+Add `--voices` to also print one voice vector per speaker. AgentSpine passes it only when
+`VOICEPRINTS_ENABLED=true`, to recognise a speaker you named in an earlier meeting
+(`docs/PLAN-open-work.md` section 20). It uses the same embedding model, so there is nothing more to install.

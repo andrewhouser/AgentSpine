@@ -755,6 +755,21 @@ export const DIARIZE_MODEL_DIR = env.DIARIZE_MODEL_DIR ?? path.join(os.homedir()
 export const MEETING_KEEP_AUDIO_HOURS = Number(env.MEETING_KEEP_AUDIO_HOURS ?? "0");
 /** Where kept audio goes: owner-only, outside the repo, never synced by git. */
 export const MEETING_AUDIO_DIR = env.MEETING_AUDIO_DIR ?? path.join(os.homedir(), ".agentspine", "meeting-audio");
+/**
+ * Voiceprints (docs/PLAN-open-work.md section 20): keep one voice vector per detected speaker, learn a person's voice
+ * when you name a speaker, and suggest that name for the matching speaker in later meetings. A voice vector is
+ * biometric data about your colleagues, so this is off until set to exactly "true", and it only ever suggests: the
+ * name is applied when you confirm it.
+ */
+export const VOICEPRINTS_ENABLED = (env.VOICEPRINTS_ENABLED ?? "false") === "true";
+/**
+ * Cosine similarity a speaker must reach against a known voice to be suggested. A guess: TitaNet-small verification
+ * on clean audio separates people around 0.5 to 0.7, and a room mic picking up a laptop speaker is not clean audio.
+ * Set it from `npm run voiceprints:eval` on your own named meetings.
+ */
+export const VOICEPRINT_MIN_SIMILARITY = Number(env.VOICEPRINT_MIN_SIMILARITY ?? "0.6");
+/** The best voice must beat the second best by this much, so two similar voices yield no suggestion, not a coin toss. */
+export const VOICEPRINT_MIN_MARGIN = Number(env.VOICEPRINT_MIN_MARGIN ?? "0.05");
 /** Known number of speakers, or 0 to detect. Pinning it is the most reliable accuracy lever. */
 export const DIARIZE_SPEAKERS = Number(env.DIARIZE_SPEAKERS ?? "0");
 /** The most speakers ever reported when detecting; a 43-speaker "meeting" is over-splitting, not a crowd. */

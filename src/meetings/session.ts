@@ -63,6 +63,7 @@ import { findMeetingQuestions } from "../study/meeting-questions.ts";
 import { extractMeeting } from "./extract.ts";
 import * as store from "./store.ts";
 import { finalTranscript } from "./transcript.ts";
+import { saveMeetingVoices } from "./voiceprints.ts";
 
 export interface MeetingEvent {
   kind: "segment" | "status" | "error" | "extraction" | "context" | "coach" | "chat" | "whisper";
@@ -422,10 +423,12 @@ const buildFinalTranscript = async (
   try {
     writeWav(wav, pcm);
     const prompt = MEETING_CORRECTIONS.map(([, right]) => right).join(", ") || undefined;
-    const { note, utterances } = await finalTranscript(meetingId, pcm, wav, { ...opts, prompt });
+    const { note, utterances, voices } = await finalTranscript(meetingId, pcm, wav, { ...opts, prompt });
     const segs = utterances.map((u) => ({ ...u, text: applyCorrections(u.text) }));
     if (opts.resetNames) store.clearSpeakerNames(meetingId);
     store.replacePass(meetingId, "final", segs);
+    // Every final pass replaces the voice vectors: a new detection run may number the people differently.
+    saveMeetingVoices(meetingId, voices);
 
     const meeting = store.getMeeting(meetingId);
     if (meeting?.project_id) await indexIntoProject(meetingId, meeting.project_id);

@@ -1783,6 +1783,21 @@ final class APIClient {
         )
     }
 
+    /// "Not them": stop suggesting this voice for this speaker.
+    func dismissVoiceSuggestion(_ meetingID: Int, index: Int, name: String) async throws {
+        try await sendRaw(jsonRequest("/api/meetings/\(meetingID)/speakers/\(index)/dismiss", method: "POST", body: ["name": name]))
+    }
+
+    /// The voices learned from speakers you named, and whether voiceprints are on.
+    func knownVoices() async throws -> KnownVoices {
+        try await send(request("/api/meetings/voices"), as: KnownVoices.self)
+    }
+
+    /// Forget a learned voice: every sample of it. The name is in the body so it needs no escaping.
+    func forgetVoice(_ name: String) async throws {
+        try await sendRaw(jsonRequest("/api/meetings/voices", method: "DELETE", body: ["name": name]))
+    }
+
     func retitleMeeting(_ id: Int, to title: String) async throws {
         try await sendRaw(jsonRequest("/api/meetings/\(id)", method: "PATCH", body: ["title": title]))
     }

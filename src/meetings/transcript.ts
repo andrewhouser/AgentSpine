@@ -17,6 +17,7 @@ import path from "node:path";
 import { WHISPER_FINAL_MODEL } from "../config.ts";
 import { SAMPLE_RATE, transcribeFile, transcribeFiles, writeWav } from "../senses/listen.ts";
 import { diarize } from "./diarize.ts";
+import type { Diarization } from "./diarize.ts";
 import { isHallucination, planClips, utterancesFromText } from "./utterances.ts";
 import type { Utterance } from "./utterances.ts";
 
@@ -35,6 +36,8 @@ const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).l
 export interface FinalTranscript {
   note: string;
   utterances: Utterance[];
+  /** Per-speaker voice vectors, only when the transcript carries speaker labels and voiceprints are on. */
+  voices?: Diarization["voices"];
 }
 
 export const finalTranscript = async (
@@ -78,7 +81,7 @@ export const finalTranscript = async (
     if (opts.liveWords > 0 && words < opts.liveWords * MIN_COVERAGE) {
       return whole(`speaker detection missed too much speech (${words} of ~${opts.liveWords} words) — no speaker labels`);
     }
-    return { note: `${found.speakers} speakers detected`, utterances };
+    return { note: `${found.speakers} speakers detected`, utterances, voices: found.voices };
   } finally {
     fs.rmSync(dir, { force: true, recursive: true });
   }

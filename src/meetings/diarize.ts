@@ -8,12 +8,15 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 
-import { DIARIZE_ENABLED, DIARIZE_MAX_SPEAKERS, DIARIZE_MODEL_DIR, DIARIZE_PYTHON, DIARIZE_SCRIPT, DIARIZE_SPEAKERS } from "../config.ts";
+import { DIARIZE_ENABLED, DIARIZE_MAX_SPEAKERS, DIARIZE_MODEL_DIR, DIARIZE_PYTHON, DIARIZE_SCRIPT, DIARIZE_SPEAKERS, VOICEPRINTS_ENABLED } from "../config.ts";
 import type { Turn } from "./utterances.ts";
+import type { Voice } from "./voiceprints.ts";
 
 export interface Diarization {
   speakers: number;
   turns: Turn[];
+  /** One voice vector per speaker index, only when voiceprints are on (src/meetings/voiceprints.ts). */
+  voices?: Record<string, Voice>;
 }
 
 export type DiarizeResult = { ok: false; reason: string } | ({ ok: true } & Diarization);
@@ -29,6 +32,8 @@ export const diarize = (wav: string, speakers = 0): Promise<DiarizeResult> =>
     args.push("--max-speakers", String(DIARIZE_MAX_SPEAKERS));
     const pinned = speakers > 0 ? speakers : DIARIZE_SPEAKERS;
     if (pinned > 0) args.push("--speakers", String(pinned));
+    // Asked for only when kept: a vector nobody stores is biometric data computed for nothing.
+    if (VOICEPRINTS_ENABLED) args.push("--voices");
 
     const proc = spawn(DIARIZE_PYTHON, args, { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
@@ -40,7 +45,7 @@ export const diarize = (wav: string, speakers = 0): Promise<DiarizeResult> =>
       if (code !== 0) return resolve({ ok: false, reason: `speaker detection failed: ${err.trim().slice(-300) || `exit ${code}`}` });
       try {
         const parsed = JSON.parse(out) as Diarization;
-        resolve({ ok: true, speakers: parsed.speakers ?? 0, turns: parsed.turns ?? [] });
+        resolve({ ok: true, speakers: parsed.speakers ?? 0, turns: parsed.turns ?? [], voices: parsed.voices });
       } catch {
         resolve({ ok: false, reason: "speaker detection returned unreadable output" });
       }

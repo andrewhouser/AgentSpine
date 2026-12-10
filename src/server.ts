@@ -100,6 +100,8 @@ import { answerMessage, buildReview, recordWish, sendWeeklyReview } from "./outb
 import { answerLesson, openLessons } from "./learn/lessons.ts";
 import { answerRetro, openRetroProposals, runRetro } from "./learn/retro.ts";
 import { runWeeklyLearners } from "./learn/weekly.ts";
+import { deleteVoice, dismissSuggestion, listVoices } from "./meetings/voiceprints.ts";
+import { VOICEPRINTS_ENABLED } from "./config.ts";
 import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from "./learn/versions.ts";
 import { tick as instagramTick } from "./instagram/index.ts";
 import * as igQueue from "./instagram/queue.ts";
@@ -1613,6 +1615,16 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
       // /api/meetings/live — is anything recording right now
       if (m === "GET" && seg.length === 3 && seg[2] === "live") return sendJson(res, 200, meetings.liveStatus());
 
+      // GET /api/meetings/voices — the voices learned from speakers you named (section 20). Names and counts only.
+      if (m === "GET" && seg.length === 3 && seg[2] === "voices") return sendJson(res, 200, { enabled: VOICEPRINTS_ENABLED, voices: listVoices() });
+      // DELETE /api/meetings/voices {name} — forget a person's voice. The names in transcripts stay. The name is in the
+      // body, not the path, so a name with a slash in it needs no escaping on any client.
+      if (m === "DELETE" && seg.length === 3 && seg[2] === "voices") {
+        const b = await readBody(req);
+        if (typeof b?.name !== "string" || !b.name.trim()) return sendJson(res, 400, { error: "name required" });
+        return sendJson(res, 200, { deleted: deleteVoice(b.name) });
+      }
+
       /**
        * POST /api/meetings/import?name=&title=&project=&started=&speakers= — a recording made
        * elsewhere (Voice Memos on the phone), as the raw request body. Any format ffmpeg reads.
@@ -1996,6 +2008,17 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         if (!Number.isInteger(index) || index < 0 || typeof b?.name !== "string")
           return sendJson(res, 400, { error: "index and name required" });
         meetingStore.setSpeakerName(id, index, b.name);
+        return sendJson(res, 200, meetingStore.speakers(id));
+      }
+
+      // POST /api/meetings/:id/speakers/:index/dismiss {name} — "not them": stop suggesting that voice for this speaker.
+      if (m === "POST" && seg.length === 6 && seg[3] === "speakers" && seg[5] === "dismiss") {
+        const b = await readBody(req);
+        if (!meetingStore.getMeeting(id)) return sendJson(res, 404, { error: "no such meeting" });
+        const index = Number(seg[4]);
+        if (!Number.isInteger(index) || index < 0 || typeof b?.name !== "string" || !b.name.trim())
+          return sendJson(res, 400, { error: "index and name required" });
+        dismissSuggestion(id, index, b.name);
         return sendJson(res, 200, meetingStore.speakers(id));
       }
 

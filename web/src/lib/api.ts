@@ -56,6 +56,7 @@ import type {
   KnowledgeEntity,
   KnowledgeHit,
   KnowledgeSearchFilters,
+  KnownVoice,
   LiveStatus,
   Meeting,
   MeetingExtraction,
@@ -280,9 +281,11 @@ export const api = {
   deleteSchedule: (id: number) => request<{ ok: boolean }>(`/api/schedules/${id}`, { method: "DELETE" }),
   deleteStyle: (name: string) => request<{ name: string; removed: boolean }>(`/api/styles/${encodeURIComponent(name)}`, { method: "DELETE" }),
   deleteTask: (id: number) => request<{ ok: boolean }>(`/api/tasks/${id}`, { method: "DELETE" }),
-
+  /** Forget a learned voice (every sample of it). The names in transcripts stay. */
+  deleteVoice: (name: string) => request<{ deleted: number }>("/api/meetings/voices", { body: JSON.stringify({ name }), method: "DELETE" }),
   /** The trust dials (src/modes.ts). Moving one is refused past what .env allows; the error says why. */
   dials: () => request<Dial[]>("/api/modes"),
+
   /**
    * Upload a recording made in the browser and get the words back.
    *
@@ -296,8 +299,11 @@ export const api = {
       method: "POST",
     }),
   dictationStatus: () => request<DictationStatus>("/api/dictate"),
-
   dismissMeetingQuestion: (id: number) => post<{ ok: boolean }>(`/api/study/questions/${id}/dismiss`),
+
+  /** "Not them": stop suggesting this voice for this speaker. */
+  dismissVoiceSuggestion: (id: number, index: number, name: string) =>
+    post<MeetingSpeaker[]>(`/api/meetings/${id}/speakers/${index}/dismiss`, { name }),
   // "Draft a reply" on one unread mail (section 14, U7). Queues a draft to read; sends nothing.
   draftCheckinReply: (messageId: string) => post<CheckinReply>(`/api/checkin/mail/${encodeURIComponent(messageId)}/reply`),
 
@@ -647,10 +653,10 @@ export const api = {
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ title }), method: "PATCH" }),
 
   setOnTeam: (id: number, on: boolean) => post<Person>(`/api/people/${id}/team`, { on }),
-
   /** Name a speaker in a finished meeting; an empty name goes back to "Speaker N". */
   setSpeakerName: (id: number, index: number, name: string) =>
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),
+
   /** Synthesise `text`. Resolves to WAV audio; rejects with the service's own reason. */
   speak: async (text: string): Promise<Blob> => {
     const token = getToken();
@@ -666,19 +672,18 @@ export const api = {
     }
     return res.blob();
   },
-
   /** Today plus what is ahead (section 15, R1). Seen and Later stay on the Today routes. */
   spine: () => request<Spine>("/api/spine"),
 
   starRun: (runId: number, starred: boolean) => post<{ ok: boolean }>(`/api/runs/${runId}/star`, { starred }),
-  startDictation: () => post<{ device: string }>("/api/dictate/start"),
 
+  startDictation: () => post<{ device: string }>("/api/dictate/start"),
   startMeeting: (device: string, projectId: null | number, title?: string) =>
     post<{ meetingId: number }>("/api/meetings", { device, projectId, title }),
+
   status: () =>
     request<{ cloud?: { configured: boolean; host: null | string; model: null | string }; inbox?: null | number; lastRun?: FinishedRun | null; queue: { depth: number; running: boolean }; quiet?: boolean; schedules: number }>("/api/status"),
   stopDictation: () => post<{ text: string }>("/api/dictate/stop"),
-
   stopMeeting: () => post<{ meetingId: number }>("/api/meetings/stop"),
 
   /** Stop a running turn. It ends at its next safe point; the stream's run_end says "stopped". */
@@ -696,8 +701,8 @@ export const api = {
     post<DialAgreement>(`/api/modes/${encodeURIComponent(feature)}/would-have/thumbs-down`, { down, key }),
 
   today: () => request<Today>("/api/today"),
-  todayLater: (key: string, undo = false) => post<Today>("/api/today/later", { key, undo }),
 
+  todayLater: (key: string, undo = false) => post<Today>("/api/today/later", { key, undo }),
   todayLaterClear: () => post<Today>("/api/today/later", { all: true, undo: true }),
 
   todaySeen: () => post<Today>("/api/today/seen"),
@@ -710,6 +715,7 @@ export const api = {
 
   updateBoardNote: (id: number, fields: { boardId?: number; color?: string; text?: string; x?: number; y?: number }) =>
     patch<BoardNote>(`/api/boards/notes/${id}`, fields),
+
   updateHeadsupDate: (id: number, edit: HeadsupDateEdit) => patch<HeadsupDates & { withdrawn: number }>(`/api/headsups/dates/${id}`, edit),
   updateProject: (id: number, fields: { instructions?: string; instructionsFile?: null | string; name?: string; transcriptRetentionDays?: null | number }) =>
     request<Project>(`/api/projects/${id}`, { body: JSON.stringify(fields), method: "PATCH" }),
@@ -744,7 +750,6 @@ export const api = {
       method: "POST",
     });
   },
-
   upsertClient: (fields: {
     email?: string;
     name: string;
@@ -756,6 +761,9 @@ export const api = {
   }) => post<Client>("/api/clients", fields),
 
   visionStatus: () => request<VisionStatus>("/api/vision"),
+
+  /** The voices learned from speakers you named, and whether voiceprints are on. */
+  voices: () => request<{ enabled: boolean; voices: KnownVoice[] }>("/api/meetings/voices"),
 
   voiceStatus: () => request<VoiceStatus>("/api/voice"),
   wouldHave: (feature: string, days = 7) => request<WouldHave[]>(`/api/modes/${encodeURIComponent(feature)}/would-have?days=${days}`),

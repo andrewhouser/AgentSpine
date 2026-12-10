@@ -447,6 +447,15 @@ export interface MeetingSegment {
 export interface MeetingSpeaker {
   index: number;
   name: string;
+  /** "Sounds like Priya": a known voice that matches this unnamed speaker. Only while voiceprints are on. */
+  suggestion?: { name: string; score: number };
+}
+
+/** A voice learned from speakers you named (docs/PLAN-open-work.md section 20). */
+export interface KnownVoice {
+  meetings: number;
+  name: string;
+  seconds: number;
 }
 
 /** One audio input, and whether policy.audio.devices lists it. */
