@@ -3348,24 +3348,28 @@ nonisolated enum RefusalWords {
 /// that is missing or changes type never costs the run page or the live turn.
 nonisolated struct RunNoteDetail: Codable, Hashable {
     let after: Double?
+    let area: String?
     let before: Double?
     let elapsedMs: Double?
     let reason: String?
     let steps: Double?
     let stubs: Double?
+    let text: String?
     let tokens: Double?
     let waitedMs: Double?
 
-    enum CodingKeys: String, CodingKey { case after, before, elapsedMs, reason, steps, stubs, tokens, waitedMs }
+    enum CodingKeys: String, CodingKey { case after, area, before, elapsedMs, reason, steps, stubs, text, tokens, waitedMs }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         after = try? c.decode(Double.self, forKey: .after)
+        area = try? c.decode(String.self, forKey: .area)
         before = try? c.decode(Double.self, forKey: .before)
         elapsedMs = try? c.decode(Double.self, forKey: .elapsedMs)
         reason = try? c.decode(String.self, forKey: .reason)
         steps = try? c.decode(Double.self, forKey: .steps)
         stubs = try? c.decode(Double.self, forKey: .stubs)
+        text = try? c.decode(String.self, forKey: .text)
         tokens = try? c.decode(Double.self, forKey: .tokens)
         waitedMs = try? c.decode(Double.self, forKey: .waitedMs)
     }
@@ -3396,7 +3400,15 @@ nonisolated struct RunNote: Codable, Hashable {
 
 /// One sentence per run note. Mirrors `web/src/lib/runNotes.ts`; test/ios-models.test.mjs holds the two equal.
 nonisolated enum RunNoteWords {
-    static let kinds: Set<String> = ["budget", "compacted", "paused_for_person"]
+    static let kinds: Set<String> = ["budget", "compacted", "paused_for_person", "problem"]
+
+    /// What a reported problem is about, as words after "a problem with". "other" has none.
+    private static let problemAbout: [String: String] = [
+        "credential": "a sign-in or key",
+        "instructions": "its instructions",
+        "missing": "something missing",
+        "tool": "a tool",
+    ]
 
     private static func seconds(_ ms: Double?) -> String {
         let s = max(1, Int(((ms ?? 0) / 1000).rounded()))
@@ -3425,6 +3437,10 @@ nonisolated enum RunNoteWords {
                 + "(about \(thousands(d.before)) to \(thousands(d.after)) tokens). They can still be read back."
         case "budget":
             return budget(d)
+        case "problem":
+            let about = problemAbout[d.area ?? ""].map { " with \($0)" } ?? ""
+            let text = (d.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return "Reported a problem\(about): \(text.isEmpty ? "no details given" : text)"
         default:
             return nil
         }

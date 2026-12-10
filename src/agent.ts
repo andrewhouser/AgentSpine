@@ -7,7 +7,7 @@
  * step, which is where small-model tool-calling unreliability gets absorbed.
  */
 import { answerPublisher, PROMISE_MAX_CHARS, PROMISE_ONLY } from "./answer-stream.ts";
-import { AGENT_STEP_MAX_TOKENS, COMPACT_AT_TOKENS, COMPACT_KEEP_RECENT, COMPACT_TO, LOCAL_DEEP_MAX_TOKENS, LOCAL_DEEP_THINKING, MAX_PARSE_FAILURES, MAX_STEPS, RUN_BUDGET_WARN_AT, RUN_MS_PER_STEP, RUN_TOKENS_PER_STEP } from "./config.ts";
+import { AGENT_STEP_MAX_TOKENS, COMPACT_AT_TOKENS, COMPACT_KEEP_RECENT, COMPACT_TO, LOCAL_DEEP_MAX_TOKENS, LOCAL_DEEP_THINKING, MAX_PARSE_FAILURES, MAX_STEPS, RUN_BUDGET_NOTE, RUN_BUDGET_WARN_AT, RUN_MS_PER_STEP, RUN_TOKENS_PER_STEP } from "./config.ts";
 import { compactMessages, estimateTokens } from "./compact.ts";
 import { addRunNote, markReadOutside, usageForRuns } from "./memory/store.ts";
 import { holdText } from "./stash.ts";
@@ -68,6 +68,12 @@ const settingTools = (
   // photograph in it gets the tool; a thread without one never hears of it.
   if (!imagesAvailable && out.look_at_image) {
     const { look_at_image: _look, ...rest } = out;
+    out = rest;
+  }
+  // `report_problem` is for runs nobody is watching. In a chat the person is right there, and a tool that files a
+  // note they will not see until later is the wrong way to tell them.
+  if (conversational && out.report_problem) {
+    const { report_problem: _report, ...rest } = out;
     out = rest;
   }
   if (!conversational || !out.notify || askedForPush(goal)) return out;
@@ -162,6 +168,21 @@ const turnContextMessage = (blocks: string[]): string =>
 
 const timeNote = (now = new Date()): string =>
   `Current local time: ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`;
+
+/**
+ * The run's real limits, said once with the goal (RUN_BUDGET_NOTE in config.ts). Rounded, because the model plans
+ * by rough size and an exact count invites counting. Says to use what the task needs, since a model shown a budget
+ * as a countdown can stop early to save it; the 80% warning below stays the backstop.
+ */
+const budgetNote = (steps: number, budget: { ms: number; tokens: number }): string => {
+  if (!RUN_BUDGET_NOTE) return "";
+  const thousands = Math.max(1, Math.round(budget.tokens / 1000));
+  const minutes = Math.max(1, Math.round(budget.ms / 60_000));
+  return (
+    ` This run can take up to ${steps} steps, about ${thousands.toLocaleString("en-US")},000 tokens and ${minutes} minute${minutes === 1 ? "" : "s"}. ` +
+    "Use what the task needs; you will be told when most of it is gone."
+  );
+};
 
 /**
  * How the loop is told to finish, which is not the same question in the two places it ends.
@@ -704,6 +725,11 @@ const runAgentLoop = async (
   if (pushNote(tools, listed)) shown.add("notify");
   const failures = frictionBlock(shown);
 
+  const maxSteps = opts.maxSteps ?? MAX_STEPS;
+  // LP3: the step count is a ceiling; tokens and time are the budget. Scaled from the ceiling, so a unit whose file
+  // asks for more steps gets proportionally more of both (see RUN_TOKENS_PER_STEP in config.ts).
+  const budget = { ms: opts.timeBudgetMs ?? maxSteps * RUN_MS_PER_STEP, tokens: opts.tokenBudget ?? maxSteps * RUN_TOKENS_PER_STEP };
+
   const messages: Msg[] = [
     { role: "system", content: system(listed, conversational) },
     // The envelope leads the extra context: it is the one place the run states what it is, so it
@@ -718,13 +744,9 @@ const runAgentLoop = async (
     // than joining the trusted system context above. See AgentOpts.knowledge.
     ...(opts.knowledge ? [{ role: "user", content: opts.knowledge } as Msg] : []),
     // Everything that changes per turn goes last, after the goal (H1: the host reuses only an exact prefix).
-    { role: "user", content: `${goal}${pushNote(tools, listed)}\n\n${harness ? `${renderTurnNote(harness, opts.startPrivate ?? false)} ` : ""}${timeNote()}` },
+    { role: "user", content: `${goal}${pushNote(tools, listed)}\n\n${harness ? `${renderTurnNote(harness, opts.startPrivate ?? false)} ` : ""}${timeNote()}${budgetNote(maxSteps, budget)}` },
   ];
 
-  const maxSteps = opts.maxSteps ?? MAX_STEPS;
-  // LP3: the step count is a ceiling; tokens and time are the budget. Scaled from the ceiling, so a unit whose file
-  // asks for more steps gets proportionally more of both (see RUN_TOKENS_PER_STEP in config.ts).
-  const budget = { ms: opts.timeBudgetMs ?? maxSteps * RUN_MS_PER_STEP, tokens: opts.tokenBudget ?? maxSteps * RUN_TOKENS_PER_STEP };
   const startedAt = Date.now();
   let pausedMs = 0;
   let estimatedSpend = 0;
@@ -1131,6 +1153,7 @@ export const __test = {
   // The system prompt as a run would send it, for test/prompt-snapshot.test.mjs (H1).
   systemFor: (tools: Record<string, Tool>, conversational: boolean) => system(tools, conversational),
   timeNote,
+  budgetNote,
   turnContextMessage,
   today,
   callKey,

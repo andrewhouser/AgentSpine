@@ -93,7 +93,8 @@ const fold = (turn: LiveTurn, event: RunEvent): LiveTurn => {
     // Things that happened to the run that are not tool calls (LP3, LP5), said in words by src/lib/runNotes.ts.
     case "budget":
     case "compacted":
-    case "paused_for_person": {
+    case "paused_for_person":
+    case "problem": {
       // The note is the event less its envelope (type, seq, ts).
       const detail = Object.fromEntries(Object.entries(event).filter(([k]) => k !== "type" && k !== "seq" && k !== "ts"));
       return { ...turn, notes: [...turn.notes, { detail, kind: event.type }] };

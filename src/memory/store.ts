@@ -2675,7 +2675,7 @@ export const contextFacts = (ids: number[]): { inProject: boolean; tools: string
 
 // --- run notes (LP3, LP5) ---
 // What happened to a run along the way that is not a tool call: it paused so a person could go first, it set aside
-// earlier results to make room, or it stopped at its budget. The live event stream keeps a finished run's events for
+// earlier results to make room, it stopped at its budget, or it reported a problem with its setup (report_problem). The live event stream keeps a finished run's events for
 // five minutes only, and a background job is usually looked at later, so these few are kept with the run.
 db.exec(`
   CREATE TABLE IF NOT EXISTS run_notes (
@@ -2688,7 +2688,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_run_notes_run ON run_notes (run_id, id);
 `);
 
-export type RunNoteKind = "budget" | "compacted" | "paused_for_person";
+export type RunNoteKind = "budget" | "compacted" | "paused_for_person" | "problem";
 
 export interface RunNote {
   detail: Record<string, unknown>;

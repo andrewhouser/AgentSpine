@@ -24,10 +24,11 @@ rules and wait on a recorded decision. Section 17 (Hands-free voice: talk over i
 proposed and not placed; its first item is a measurement that decides whether the second is built, and V4 to V6
 (voice as a switch on the thread, on all three clients) were added to it the same day. Section 18 (the whisper:
 the meeting sidecar offers a connection or a next move unasked) is proposed and not placed; it is new proactive
-behaviour; it was built on 2026-11-29 at your word and is off until switched to Watch.
+behaviour; it was built on 2026-11-29 at your word and is off until switched to Watch. Section 19 (harness fit, from Anthropic's
+harness write-up) is built at your word; what is left is measuring it on the local model.
 
 Section numbers are stable on purpose, because code comments and other docs point at them: 0, 8, 9, 10, 11, 12,
-13, 14, 15, 16, 17 and 18 are new, and 1 to 7 and 4a are as before.
+13, 14, 15, 16, 17, 18 and 19 are new, and 1 to 7 and 4a are as before.
 
 How to read the labels: **You** means it needs the Mini, a device, a real account or your decision. **Code**
 means it can be done in the repo and tested there. **Both** means code first, then a check by you.
@@ -1193,6 +1194,33 @@ Decided 2026-11-29:
 - Sidecar only, no Mac banner, until the count says the lines are worth an interruption.
 - Circling and running out first; the other three signals wait.
 - Ten meetings or fifty lines in Watch, whichever is later, before On shows a line live. Code checks it.
+
+---
+
+## 19. Harness fit: what Anthropic's "Unhobbling agent harnesses" says, applied (added 2026-12-10)
+
+From Anthropic's harness write-up (2026-12-08): structure written for older models can hold a newer one back, and a
+run plans better when it can see its real limits and can say when its setup is broken. Its numbers are from frontier
+Claude models, and AgentSpine mostly runs a ~3B-active local model, so nothing here removes a guard on the strength
+of the article: each change is measured on the local tier first. Both items below are built; what is left is the
+measuring.
+
+### HB1. The run sees its budget (Both; built 2026-12-10, on by default)
+
+Each run's goal message now ends with its step ceiling, token budget and time budget, rounded, plus "use what the
+task needs" (`budgetNote` in `src/agent.ts`, `RUN_BUDGET_NOTE` in `src/config.ts`). It rides after the goal, so the
+cached prefix does not move, and the 80% warning stays as the backstop. Left: run the bench on the local tier with
+`RUN_BUDGET_NOTE=off` and on, and compare finished runs, early stops and steps used. If the small model starts
+stopping early to save budget, switch it off and record that here.
+
+### HB2. An unattended run can report a broken setup (Both; built 2026-12-10)
+
+`report_problem` (`src/tools/report-problem.ts`) keeps a note with the run when a file is missing, a sign-in fails,
+a tool answers with nothing, or the instructions contradict each other. It is listed only in runs nobody is watching,
+needs no policy entry (it writes only the run's own note), and allows three per run. The run page shows the note on
+web, iPhone and Mac beside "paused" and "stopped at its budget". Left: after two weeks of scheduled runs on the Mini,
+read the notes. Real harness bugs get fixed; if most notes are noise, tighten the tool's description. A count on the
+spine or in the weekly review waits until there are notes worth counting.
 
 ---
 

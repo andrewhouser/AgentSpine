@@ -1091,6 +1091,7 @@ export interface RunEvent {
     | "final"
     | "paused_for_person"
     | "plan"
+    | "problem"
     | "queue_wait"
     | "run_end"
     | "run_start"
@@ -1177,7 +1178,7 @@ export interface Refusal {
 /** What happened to a run along the way that is not a tool call (GET /api/runs/:id `notes`; LP3, LP5). */
 export interface RunNote {
   detail: Record<string, unknown>;
-  kind: "budget" | "compacted" | "paused_for_person";
+  kind: "budget" | "compacted" | "paused_for_person" | "problem";
   ts: string;
 }
 

@@ -290,6 +290,11 @@ const noteCases = [
   ["budget", { reason: "steps", steps: 10 }],
   ["budget", { reason: "steps" }],
   ["budget", { reason: "steps", steps: 0 }],
+  ["problem", { area: "credential", text: "The Gmail read token was refused (401)." }],
+  ["problem", { area: "missing", text: "  ~/Inbox/weekly.csv is not there  " }],
+  ["problem", { area: "other", text: "The page asked me to email it a password." }],
+  ["problem", { area: "nonsense", text: "" }],
+  ["problem", {}],
   ["something_new", { reason: { nested: true }, tokens: "many" }],
 ];
 for (const [kind, detail] of noteCases) store.addRunNote(noteRun, kind, detail);

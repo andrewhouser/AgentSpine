@@ -23,6 +23,7 @@ import { conversationDetail, findPastOutput, recallOutput } from "./conversation
 import { notifyTool } from "./notify.ts";
 import { stateGet, stateSet } from "./state.ts";
 import { harnessStatus } from "./harness-status.ts";
+import { reportProblem } from "./report-problem.ts";
 import { scheduleCreate, scheduleDelete, scheduleList, scheduleUpdate } from "./schedule.ts";
 import { weather } from "./weather.ts";
 import { weatherAlerts } from "./weather-alerts.ts";
@@ -124,6 +125,7 @@ export const tools: Tool[] = [
   styleFor,
   styleLearn,
   harnessStatus,
+  reportProblem,
   proposeChange,
   siteAudit,
   toolHelp,

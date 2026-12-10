@@ -373,6 +373,7 @@ its snapshot is updated whenever the prompt's wording changes
 | `LOCAL_DEEP_THINKING=true` | off | A task sized `deep` that the local model has to serve (the run read mail, a file or a project, or there is no cloud tier) asks the model to think on its first step, on the re-ask after an unreadable reply, and on the step after a tool error. `LOCAL_DEEP_MAX_TOKENS` (8192) caps those calls. A thinking call that fails or answers nothing is asked again the ordinary way. |
 | `TOOL_DOCS_MODE=core` | `all` | A run gets a short core set of tool descriptions in full (`CORE_TOOLS` in `src/tool-docs.ts`) and the rest as one line each, and reads a tool's full instructions with `tool_help`. |
 | `RUN_TOKENS_PER_STEP`, `RUN_MS_PER_STEP` | 22000, 72000 | Always on: each run has a token and a wall-clock budget scaled from its step cap, and is warned at 80% to finish. Time paused for a person does not count. |
+| `RUN_BUDGET_NOTE` | on | The run is told its step, token and time budget with the goal, so it can pace itself. `off` removes the line (PLAN-open-work section 19, HB1). |
 | `COMPACT_AT_TOKENS` | 30000 | Always on: past this many tokens, older tool results become stubs that `read_more` can open (`src/compact.ts`). |
 
 To measure the fourth question, what a moved system prompt costs on the second turn of a

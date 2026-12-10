@@ -129,6 +129,14 @@ console.log("\nTHE TOKEN BUDGET");
   // This suite's low compaction threshold means it set results aside on the way too; the stop is the last note.
   const last = store.runNotes(r.runId).at(-1);
   check("the stop is kept with the run, last, with its reason", [last?.kind, last?.detail.reason], ["budget", "tokens"]);
+  // The budget is said once, up front, on the goal's own message (after the goal, so the cached prefix holds).
+  const goalMsg = r.trace.find((m) => typeof m.content === "string" && m.content.startsWith("Look things up forever."));
+  check(
+    "the goal carries the run's budget, rounded",
+    / This run can take up to 30 steps, about 22,000 tokens and \d+ minutes\. Use what the task needs; you will be told when most of it is gone\.$/.test(goalMsg?.content ?? ""),
+    true,
+  );
+  check("and only there", r.trace.filter((m) => typeof m.content === "string" && m.content.includes("This run can take up to")).length, 1);
   promptTokens = 100;
 }
 

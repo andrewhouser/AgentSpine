@@ -37,6 +37,8 @@ export type RunEventType =
   // A background run handed the model to a person and is carrying on (LP5, src/queue.ts).
   | "paused_for_person"
   | "plan"
+  // An unattended run said its task or setup is broken (src/tools/report-problem.ts).
+  | "problem"
   | "queue_wait"
   | "run_end"
   | "run_start"

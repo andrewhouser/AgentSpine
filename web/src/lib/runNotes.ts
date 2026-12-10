@@ -1,6 +1,6 @@
 /**
  * What happened to a run along the way that is not a tool call, in words (LP3 and LP5): it paused so you could go
- * first, it set aside earlier results to make room, or it stopped at its budget. One function, so the run page and a
+ * first, it set aside earlier results to make room, it stopped at its budget, or it reported a problem with its setup. One function, so the run page and a
  * live chat turn say the same thing.
  */
 
@@ -18,6 +18,14 @@ const seconds = (ms: unknown): string => {
 const thousands = (n: unknown): string => {
   const v = Math.round(Number(n ?? 0));
   return v < 1000 ? String(v) : `${Math.round(v / 1000).toLocaleString("en-US")},000`;
+};
+
+/** What a reported problem is about, as words after "a problem with". "other" has none. */
+const PROBLEM_ABOUT: Record<string, string> = {
+  credential: "a sign-in or key",
+  instructions: "its instructions",
+  missing: "something missing",
+  tool: "a tool",
 };
 
 /** One sentence, or null for a kind this build does not know (a newer server), which is then left out. */
@@ -39,6 +47,10 @@ export const describeRunNote = (note: RunNoteLike): null | string => {
         : d.reason === "time"
           ? `Stopped at its time budget, after ${seconds(d.elapsedMs)}, and answered with what it had.`
           : `Stopped at its step limit${d.steps ? ` of ${Number(d.steps)}` : ""}, and answered with what it had.`;
+    case "problem": {
+      const about = PROBLEM_ABOUT[String(d.area ?? "")];
+      return `Reported a problem${about ? ` with ${about}` : ""}: ${String(d.text ?? "").trim() || "no details given"}`;
+    }
     default:
       return null;
   }

@@ -191,6 +191,11 @@ export const RUN_TOKENS_PER_STEP = Number(env.RUN_TOKENS_PER_STEP ?? "22000");
 export const RUN_MS_PER_STEP = Number(env.RUN_MS_PER_STEP ?? "72000");
 // The run is warned once, at this share of either budget, to finish with what it has.
 export const RUN_BUDGET_WARN_AT = 0.8;
+// The run is also told its budget up front, after the goal so the cached prefix does not move. A run that cannot see
+// its limits starts work it cannot finish, or stops with room to spare; Anthropic's harness write-up (2026-12-08)
+// found a visible budget lets a model pace itself. Unmeasured on the local model: `off` removes the line, so a bench
+// with and without it can tell whether it helps there.
+export const RUN_BUDGET_NOTE = (env.RUN_BUDGET_NOTE ?? "on") !== "off";
 // Compaction (src/compact.ts): once the loop's messages reach about this many tokens, older tool results become
 // stubs that read_more can open, down to COMPACT_TO of it, keeping the newest COMPACT_KEEP_RECENT whole.
 export const COMPACT_AT_TOKENS = Number(env.COMPACT_AT_TOKENS ?? "30000");

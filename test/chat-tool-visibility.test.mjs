@@ -51,9 +51,11 @@ console.log("A LIVE CHAT TURN DOES NOT CARRY notify — replying IS the delivery
 check("'What is the weather like today?'", has(chat("What is the weather like today?"), "notify"), false);
 check("'What is on my calendar tomorrow?'", has(chat("What is on my calendar tomorrow?"), "notify"), false);
 check("'send me the weather' means tell me, not push me", has(chat("Send me the weather for Concord."), "notify"), false);
-// Three are withheld from an ordinary chat turn: notify, look_at_image (no image here), and tool_help, which exists
-// only for LP6's one-line index and so is dropped while every description is shown in full (the default).
-check("every other tool survives the filter", Object.keys(chat("What is the weather?")).length, Object.keys(registry).length - 3);
+// Four are withheld from an ordinary chat turn: notify, look_at_image (no image here), tool_help, which exists
+// only for LP6's one-line index and so is dropped while every description is shown in full (the default), and
+// report_problem, which is for runs nobody is watching.
+check("every other tool survives the filter", Object.keys(chat("What is the weather?")).length, Object.keys(registry).length - 4);
+check("a chat turn never carries report_problem", has(chat("What is the weather?"), "report_problem"), false);
 check("the original registry is not mutated", has(registry, "notify"), true);
 
 console.log("\nBUT A USER WHO ASKS FOR A PUSH STILL SEES IT LISTED");
@@ -67,11 +69,12 @@ check("a scheduled brief keeps notify", has(job("Compile the morning brief."), "
 check("a watcher keeps notify", has(job("Check the forecast and notify me if it changed."), "notify"), true);
 // A job keeps notify and loses look_at_image (no conversation, so no images) and, by default, tool_help.
 check("nothing else changes for a job", Object.keys(job("Compile the morning brief.")).length, Object.keys(registry).length - 2);
+check("a job carries report_problem", has(job("Compile the morning brief."), "report_problem"), true);
 check("a job never carries look_at_image", has(job("Compile the morning brief."), "look_at_image"), false);
 
 console.log("\nA RESTRICTED REGISTRY WITHOUT notify PASSES THROUGH UNCHANGED");
 const restricted = Object.fromEntries(Object.entries(registry).filter(([n]) => n !== "notify"));
-check("chat over a notify-less registry", Object.keys(settingTools(restricted, true, "hi")).length, Object.keys(restricted).length - 2);
+check("chat over a notify-less registry", Object.keys(settingTools(restricted, true, "hi")).length, Object.keys(restricted).length - 3);
 
 console.log("\nlook_at_image IS LISTED ONLY WHEN THE THREAD ACTUALLY HOLDS AN IMAGE");
 check("an imageless chat turn does not carry it", has(chat("What is the weather?"), "look_at_image"), false);
