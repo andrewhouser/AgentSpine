@@ -39,6 +39,15 @@ on :8080 that costs **31–64s** against 0.21s warm. Treat this host as full; se
 [IMAGE_GENERATION.md](IMAGE_GENERATION.md) for why image generation runs on the app host
 instead.
 
+**Cap the prompt cache on both text servers.** `mlx_lm.server` keeps up to 10 prompt KV caches
+by default, and on mlx-lm 0.31.3 `--prompt-cache-bytes` is accepted but limits nothing, so the
+cache grows until the host swaps. Measured 2026-12-10 with no cap: 8.4 of 9.2GB swap in use,
+~17.5GB in the compressor, `footprint` 22GB for :8080. After adding `--prompt-cache-size 2` to
+both text plists and reloading: 4.6GB swap and draining, 1.9GB compressed, :8080 at 20GB. Two
+caches keep a thread's stable prefix warm (SPEC, "append-only prefix"); more only hold old
+threads nobody returns to. `ps` RSS hides Metal memory: use `footprint <pid>` to see a server's
+real size.
+
 ## `standard` is a reasoning model now — thinking must be turned off
 
 `Qwen3.6-35B-A3B` replaced `Qwen3-Coder-30B-A3B` on 8080. It is a *reasoning* model: left to
@@ -141,6 +150,7 @@ system Python — see "Two Python stacks" below for why.
     <string>--model</string>
     <string>mlx-community/Qwen3.6-35B-A3B-4bit-DWQ</string>
     <string>--host</string><string>0.0.0.0</string>
+    <string>--prompt-cache-size</string><string>2</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
@@ -152,7 +162,7 @@ system Python — see "Two Python stacks" below for why.
 ```
 
 8080 omits `--port` and takes the default; `com.local.mlx-server-llama.plist` is the same
-shape with its own label, model, `--port 8081`, and log paths.
+shape with its own label, model, `--port 8081`, the same `--prompt-cache-size 2`, and log paths.
 
 `KeepAlive{SuccessfulExit=false}` plus `ThrottleInterval` 60 means a model that *fails* to
 load retries every 60 seconds forever rather than stopping. A bad edit here looks like
