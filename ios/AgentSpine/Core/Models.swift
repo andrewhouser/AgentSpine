@@ -1100,7 +1100,8 @@ struct LessonCard: Codable, Identifiable, Hashable {
     var origin: String {
         let saved = source == "before_review"
         let from = switch kind {
-        case "memory": source == "reflection" ? "Learned after an unattended run" : "Memory from an unattended run"
+        case "memory": source == "after_outside" ? "Memory from a chat that had read an email, a page or a file"
+            : source == "reflection" ? "Learned after an unattended run" : "Memory from an unattended run"
         case "recipe": saved ? "Recipe saved before review existed" : "Recipe from a finished run"
         default: saved ? "Saved before lessons were reviewed" : "From a self-critique"
         }

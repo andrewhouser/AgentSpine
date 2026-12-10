@@ -130,7 +130,8 @@ export const proposeRecipe = (text: string, runId: null | number = null, cloudSa
   propose("recipe", text, runId, cloudSafe, "reflection");
 
 /** Where a held memory came from: the run's own `memory_save`, or the reflection pass after it. */
-export type HeldFrom = { cloudSafe?: boolean; source: "reflection" | "unattended" };
+/** `after_outside`: a chat's `memory_save` after its thread read an email, a page or a file (src/tools/memory.ts). */
+export type HeldFrom = { cloudSafe?: boolean; source: "after_outside" | "reflection" | "unattended" };
 
 /**
  * Hold what an unattended run, or the reflection on one, would have remembered. False when it is empty, too long, known,

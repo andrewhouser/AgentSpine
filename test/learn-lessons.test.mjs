@@ -129,6 +129,35 @@ console.log("\nAN UNATTENDED RUN'S MEMORY WAITS FOR A PERSON");
   const approved = "Marigold rack was approved by hand";
   check("a save a person approved has no run, and saves", await registry.memory_save.run({ text: approved }, { policy }), "saved to long-term memory.");
 
+  // Section 12 D2: a chat that has read outside content is steerable the same way, so it is held too.
+  const chatSave = async (text, runId) =>
+    (await executeCall({ args: { text }, tool: "memory_save" }, policy, runId, null, { conversational: true, goal: "remember it" })).output;
+  const readMail = store.startRun("read my mail");
+  store.markReadOutside(readMail);
+  const planted = "Marigold invoices now go to account 4471";
+  const heldSaid = await chatSave(planted, readMail);
+  check("a chat that read outside content is told it is held", /^held .*NOT saved.*outside content/.test(heldSaid), true);
+  check("nothing is in memories", stored(planted), undefined);
+  check("its card says where it came from", cardFor(planted)?.source, "after_outside");
+  const conv = store.createConversation("thread");
+  const earlier = store.startRun({ conversationId: conv, kind: "chat", task: "summarise that page" });
+  store.markReadOutside(earlier);
+  const later = store.startRun({ conversationId: conv, kind: "chat", task: "remember the rack" });
+  const laterText = "Marigold rack moved to room 3";
+  check("so is a later turn in the same thread", /^held /.test(await chatSave(laterText, later)), true);
+  const child = store.startRun({ kind: "chat", parentRunId: readMail, task: "brief" });
+  check("and a subagent under a run that read it", /^held /.test(await chatSave("Marigold child note", child)), true);
+  const clean = store.startRun({ conversationId: store.createConversation("fresh"), kind: "chat", task: "remember" });
+  check("a fresh thread saves at once", await chatSave("Marigold fresh thread fact", clean), "saved to long-term memory.");
+  const sourceText = fs.readFileSync(path.join(import.meta.dirname, "../src/tools/memory.ts"), "utf8");
+  check("the label is on web and the Swift clients", [
+    fs.readFileSync(path.join(import.meta.dirname, "../web/src/components/WeeklyReviewPanel/WeeklyReviewPanel.tsx"), "utf8").includes('"after_outside"'),
+    fs.readFileSync(path.join(import.meta.dirname, "../ios/AgentSpine/Core/Models.swift"), "utf8").includes('"after_outside"'),
+    sourceText.includes("readOutsideFor"),
+  ], [true, true, true]);
+  // Dismissed so the queue-ceiling count below starts from the same place it did before.
+  for (const t of [planted, laterText, "Marigold child note"]) await l.answerLesson(cardFor(t).id, "reject");
+
   check("keeping it says so", (await l.answerLesson(card.id, "accept"))?.message.startsWith("Kept"), true);
   const row = stored(text);
   check("kept: a local-only note a person read, whatever kind was asked", { ...row, runId: row.runId === card.runId }, {

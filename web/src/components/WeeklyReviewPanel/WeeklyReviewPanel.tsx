@@ -37,7 +37,10 @@ const RETRO_LABELS: Record<RetroCard["kind"], string> = {
 /** Where a card waiting for review came from. A server older than recipe review sends no kind, and every card is a lesson. */
 const cardOrigin = (card: LessonCard): string => {
   const saved = card.source === "before_review";
-  if (card.kind === "memory") return card.source === "reflection" ? "Learned after an unattended run" : "Memory from an unattended run";
+  if (card.kind === "memory") {
+    if (card.source === "after_outside") return "Memory from a chat that had read an email, a page or a file";
+    return card.source === "reflection" ? "Learned after an unattended run" : "Memory from an unattended run";
+  }
   if (card.kind === "recipe") return saved ? "Recipe saved before review existed" : "Recipe from a finished run";
   return saved ? "Saved before lessons were reviewed" : "From a self-critique";
 };

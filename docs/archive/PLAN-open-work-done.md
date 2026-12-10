@@ -1185,6 +1185,13 @@ run detail. The same day: LP3's "Along the way" lines in run detail and the live
 menu item. Instagram is approved only from one post's page, under the whole card, with the hash on screen. Both apps
 build; none of it has been seen running. Suites: `test/ios-models.test.mjs`, `test/ios-tab-layout.test.mjs`.
 
+**A chat's memory after outside content (2026-12-10).** The `memory_save` gap left open on 2026-11-29: a chat whose
+run, run tree or thread has read outside content now holds the memory for the weekly review (source
+`after_outside`) instead of saving it. A call approved from the queue, which has no run, and a fresh thread still save
+at once. The record and its cost are in `docs/LEARNING.md` (the 2026-12-10 note under invariant 2). Both apps build;
+the new label has not been seen rendered. Suite: `test/learn-lessons.test.mjs`. The provenance work was not
+re-audited.
+
 ### D3. A check on text leaving the machine (Code, log-only first)
 
 **Built 2026-11-25, log-only. Still yours: leave `OUTGOING_ENFORCE` off for a fortnight, read `npm run outgoing`,

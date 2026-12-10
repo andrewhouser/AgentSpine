@@ -407,6 +407,14 @@ A `no` with its reason becomes a **proposed** lesson. Sampling is the cost contr
 > are stored at once, as before. Over 2,000 characters is refused, not cut. Not covered: memories
 > unattended runs saved before this.
 >
+> **Added 2026-12-10: and a chat that has read outside content.** A chat is steerable by the same page or email,
+> and its reader sees the answer, not the memory call. Once the run, its tree or its thread has read anything that
+> came back marked untrusted (`store.readOutsideFor`), `memory_save` holds to the same queue with the source
+> `after_outside`, labelled "Memory from a chat that had read an email, a page or a file" on web, iPhone and Mac. The
+> cost, accepted: "remember X" typed into a thread that read mail earlier waits too, because code cannot tell your
+> words from the page's once the model has rephrased them; a new thread saves at once. Not covered: memories chats
+> saved this way before the change.
+>
 > **Reflection too, the same day.** The facts reflection finds after a schedule, watcher or heartbeat run
 > (`hold` in `src/reflect.ts`, set by `src/runner.ts`) join the same queue and share its 50. They are labelled
 > "Learned after an unattended run". A kept fact is cloud-safe only if its run stayed off private material.

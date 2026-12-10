@@ -583,8 +583,9 @@ schedule); nothing left in code. Open:
   default). A regex over button text is a heuristic and will miss a bank that labels the button "Continue", so the
   list is the real answer to that.
 - `memory_save` is the one reversible tool worth a later look: a steered run could plant a memory that later runs
-  recall. From an unattended run it is held for review since 2026-11-29 (`docs/LEARNING.md`). Still open: a chat that
-  has read a hostile page saves straight away, and the provenance work was not re-audited.
+  recall. It is held for review from an unattended run since 2026-11-29, and from a chat that has read outside
+  content since 2026-12-10 (`docs/LEARNING.md`). Still open: the provenance work was not re-audited, and the new
+  review label has not been seen on a client.
 
 ### D3. A check on text leaving the machine (Code, log-only first)
 
