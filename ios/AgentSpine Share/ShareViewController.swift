@@ -270,10 +270,12 @@ enum ShareReader {
     /// Copies the provider's file into our temp folder, because the system deletes its copy as soon as
     /// the callback returns. The name keeps an extension, which is what the server reads a file by.
     static func copyFile(_ provider: NSItemProvider, type: UTType) async -> (url: URL, name: String)? {
-        await withCheckedContinuation { continuation in
+        // Read before the call: the callback is @Sendable and NSItemProvider is not, so it must not be captured.
+        let suggestedName = provider.suggestedName
+        return await withCheckedContinuation { continuation in
             _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
                 guard let url else { return continuation.resume(returning: nil) }
-                var name = provider.suggestedName ?? url.deletingPathExtension().lastPathComponent
+                var name = suggestedName ?? url.deletingPathExtension().lastPathComponent
                 let ext = url.pathExtension.isEmpty ? (type.preferredFilenameExtension ?? "") : url.pathExtension
                 if !ext.isEmpty, (name as NSString).pathExtension.lowercased() != ext.lowercased() { name += ".\(ext)" }
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
