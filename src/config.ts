@@ -28,7 +28,7 @@ export const LOCAL_MODEL = env.LOCAL_MODEL ?? "local";
 // src/tiers.ts for the measurements. Empty = the fast tier resolves to standard, which is
 // a safe no-op.
 export const FAST_BASE_URL = env.FAST_LLM_URL ?? "";
-export const FAST_MODEL = env.FAST_MODEL ?? "mlx-community/Llama-3.2-3B-Instruct-4bit";
+export const FAST_MODEL = env.FAST_MODEL ?? "mlx-community/Qwen3-4B-Instruct-2507-4bit";
 
 // The `vision` tier: a THIRD pinned server, running `mlx_vlm.server` rather than
 // `mlx_lm.server`. It exists because neither text server can see — `mlx_lm.server` rejects
