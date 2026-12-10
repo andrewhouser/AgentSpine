@@ -1575,6 +1575,28 @@ final class APIClient {
         ).chunks
     }
 
+    /// What can be said now of a reply that may still be being written (V3; `planNext` in src/senses/speech.ts).
+    /// `spoken` is what the last call returned; `done` once the reply is final.
+    func planSpeechNext(_ text: String, spoken: String, done: Bool) async throws -> SpeechPlanNext {
+        try await send(
+            jsonRequest("/api/voice/plan", method: "POST", body: ["text": text, "spoken": spoken, "done": done]),
+            as: SpeechPlanNext.self
+        )
+    }
+
+    /// One spoken reply's time to its first sound, kept beside the web's (src/senses/voice-timings.ts).
+    func voiceTiming(ms: Int, streamed: Bool, typed: Bool) async throws {
+        #if os(macOS)
+        let client = "mac"
+        #else
+        let client = "iphone"
+        #endif
+        try await sendRaw(jsonRequest(
+            "/api/voice/timing", method: "POST",
+            body: ["client": client, "ms": ms, "streamed": streamed, "typed": typed]
+        ))
+    }
+
     /// WAV bytes for one piece from `planSpeech`.
     func speak(_ text: String) async throws -> Data {
         var req = try jsonRequest("/api/voice/speak", method: "POST", body: ["text": text])

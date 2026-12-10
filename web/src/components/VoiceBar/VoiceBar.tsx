@@ -8,6 +8,11 @@ interface VoiceBarProps {
   session: VoiceSession;
   settings: VoiceSettings;
   status: VoiceStatus;
+  /**
+   * False where the composer has its own Talk and End buttons (a thread): the bar is then only the state line, and
+   * says nothing while voice is off. The Ask boxes keep the switch here.
+   */
+  toggle?: boolean;
 }
 
 /**
@@ -20,9 +25,10 @@ interface VoiceBarProps {
  * the dot is lit in every state except off, and `off` names the reason when there is one
  * rather than showing a button that does nothing.
  */
-export const VoiceBar = ({ session, settings, status }: VoiceBarProps) => {
+export const VoiceBar = ({ session, settings, status, toggle = true }: VoiceBarProps) => {
   const { state } = session;
   const blocked = session.unavailable ?? (status.listenReady ? null : status.listenReason);
+  if (!toggle && state === "off" && !session.error) return null;
 
   const line = ((): string => {
     switch (state) {
@@ -45,7 +51,8 @@ export const VoiceBar = ({ session, settings, status }: VoiceBarProps) => {
 
   return (
     <div className={styles.bar}>
-      <button
+      {!toggle && <span className={`${styles.dot} ${styles[state]}`} />}
+      {toggle && <button
         aria-pressed={state !== "off"}
         className={`${styles.toggle} ${state !== "off" ? styles.toggleOn : ""}`}
         disabled={blocked !== null && state === "off"}
@@ -55,7 +62,7 @@ export const VoiceBar = ({ session, settings, status }: VoiceBarProps) => {
       >
         <span className={`${styles.dot} ${styles[state]}`} />
         Voice
-      </button>
+      </button>}
 
       <span aria-live="polite" className={styles.line}>
         {line}

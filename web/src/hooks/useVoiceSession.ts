@@ -172,6 +172,8 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
   const sent = useRef(false);
   /** When the last utterance ended, for the time-to-first-sound line (V3). */
   const utteranceAt = useRef(0);
+  // The reply being timed answers a typed message: its clock started at Send, and there was no Whisper pass to count.
+  const typedTurn = useRef(false);
   const echo = useRef<{ down: Downsampler; heard: Promise<EchoHeard>[]; seg: Segmenter; startedAt: number; test: string } | null>(null);
   const queued = useRef(0);
   const chain = useRef<Promise<void>>(Promise.resolve());
@@ -359,6 +361,8 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
         void sending;
         return;
       }
+      utteranceAt.current = Date.now();
+      typedTurn.current = true;
       void awaitReply(sending);
     },
     [awaitReply, flip],
@@ -410,6 +414,7 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
     (pcm: Float32Array): void => {
       setUserSpeaking(false);
       utteranceAt.current = Date.now();
+      typedTurn.current = false;
       // One transcription at a time, in order. Idle clips are cheap to drop and costly to pile
       // up — a backlog means the wake word is answered seconds late — so the queue is bounded.
       if (stateRef.current === "idle" && queued.current >= MAX_QUEUED) return;
@@ -601,7 +606,10 @@ export const useVoiceSession = ({ onSend, settings, speakReady }: Options): Voic
             if (first) {
               setState("speaking");
               startEcho();
-              console.info(`[voice] first sound ${Date.now() - utteranceAt.current} ms after you stopped (${current.done ? "reply finished" : "reply still being written"})`);
+              const ms = Date.now() - utteranceAt.current;
+              console.info(`[voice] first sound ${ms} ms after you stopped (${current.done ? "reply finished" : "reply still being written"})`);
+              // Kept on the server beside the iPhone's and the Mac's (`npm run voice:timings`). Losing one is harmless.
+              void api.voiceTiming({ client: "web", ms, streamed: !current.done, typed: typedTurn.current }).catch(() => {});
             }
             upcoming = nextClip();
             // A rejection that lands after a Stop has nobody left to hear it.

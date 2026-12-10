@@ -435,7 +435,7 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
               not work, such as over plain HTTP from another machine, where the browser withholds the microphone.
               A switch that is sometimes missing cannot be the one place voice is turned on, so it now shows
               disabled with its reason instead. */}
-          {voiceConfig.status && <VoiceBar session={voice} settings={voiceConfig.settings} status={voiceConfig.status} />}
+          {voiceConfig.status && <VoiceBar session={voice} settings={voiceConfig.settings} status={voiceConfig.status} toggle={false} />}
           <Composer
             busy={!!active}
             conversationId={conversationId}
@@ -446,6 +446,15 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
             onTierChange={(t) => {
               void api.setConversationTier(conversationId, t).then(reloadThread);
             }}
+            talk={
+              voiceConfig.status
+                ? {
+                    blocked: voice.unavailable ?? (voiceConfig.status.listenReady ? null : voiceConfig.status.listenReason),
+                    on: voice.state !== "off",
+                    toggle: () => (voice.state === "off" ? void voice.enable() : voice.disable()),
+                  }
+                : undefined
+            }
             tier={thread?.conversation.tier ?? null}
           />
         </div>

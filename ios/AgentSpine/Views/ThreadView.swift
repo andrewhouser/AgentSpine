@@ -153,6 +153,11 @@ struct ThreadView: View {
                 await voice.replyFinished(reading: thread?.turns.last?.summary) { stream.isLive || isSettling }
             }
         }
+        // Read the reply aloud while it is still being written, as the web does. `answerText` is cleared when the
+        // final arrives, and by then the stream is no longer live, so that clearing is not taken for "not the answer".
+        .onChange(of: stream.answerText) { _, text in
+            if stream.isLive { voice.replyPartial(text) }
+        }
         .onChange(of: stream.phase) { _, phase in
             // The turn is over: reload so it is rendered from the ledger rather than from a
             // stream that is about to be discarded. The reload is also what picks up anything
@@ -256,20 +261,46 @@ struct ThreadView: View {
         return turns.filter { $0.id != live }
     }
 
-    /// The Voice switch (PLAN-open-work section 17, V4). On: the microphone is open and replies
-    /// are read aloud, whether the message was spoken or typed. Off: neither, and the run goes on.
-    private var voiceButton: some View {
+    /// Talk sits where send does while there is nothing to send and no turn to stop.
+    private var showsTalk: Bool {
+        !voice.isOn && !showsStop && !canSend && dictation.phase == .idle
+            && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && staged.isEmpty && uploading == 0
+    }
+
+    /// The Voice switch (PLAN-open-work section 17, V4), turned on. On: the microphone is open and replies are read
+    /// aloud, whether the message was spoken or typed. A pill with a word on it, as the send button's stand-in, so
+    /// that talking is the obvious thing to do with an empty box.
+    private var talkButton: some View {
         Button {
             voice.toggle { stream.isLive || isSettling }
         } label: {
-            Image(systemName: voice.isOn ? "waveform.circle.fill" : "waveform.circle")
-                .font(.system(size: 22))
-                .foregroundStyle(voice.isOn ? Spine.Palette.accent : Spine.Palette.textDim)
-                .frame(width: 34, height: 34)
+            Label("Talk", systemImage: "waveform")
+                .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                .foregroundStyle(Spine.Palette.onAccent)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(Spine.Palette.accent, in: Capsule())
         }
-        .accessibilityLabel("Voice")
-        .accessibilityValue(voice.isOn ? "On" : "Off")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Talk")
         .accessibilityHint("Talk to it and hear the replies. Everything still appears on screen.")
+    }
+
+    /// The Voice switch, turned off: the microphone closes and replies are not read aloud. The run goes on.
+    private var endVoiceButton: some View {
+        Button {
+            voice.toggle { stream.isLive || isSettling }
+        } label: {
+            Text("End")
+                .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                .foregroundStyle(Spine.Palette.bg)
+                .padding(.horizontal, 16)
+                .frame(height: 34)
+                .background(Spine.Palette.text, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("End voice")
+        .accessibilityHint("Closes the microphone. Replies are no longer read aloud.")
     }
 
     /// What voice is doing, and why it is not doing what the switch says when it is not.
@@ -578,8 +609,14 @@ struct ThreadView: View {
 
                 // Dictation and the Voice switch both want the microphone; the switch has it.
                 if !voice.isOn { dictationButton }
-                if dictation.phase == .idle { voiceButton }
-                sendOrStopButton
+                // The Voice switch takes the send button's place (2026-12-10): Talk while there is nothing to send,
+                // End while voice is on. It used to be a small icon beside send that was easy to miss.
+                if voice.isOn { endVoiceButton }
+                if showsTalk {
+                    talkButton
+                } else if !voice.isOn || canSend || showsStop {
+                    sendOrStopButton
+                }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)

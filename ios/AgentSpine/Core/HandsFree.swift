@@ -24,6 +24,10 @@ final class HandsFree: VoiceListener {
     private(set) var note: String?
     /// Called with each recognised command. The owner sends it and later calls `resume()`.
     var onCommand: ((String) -> Void)?
+    /// When the recorder decided the last utterance had ended, before it was uploaded and transcribed.
+    private var capturedAt = Date()
+    /// The same, for the utterance that became the last command: where the time to the first sound starts.
+    private var stoppedAt: Date?
 
     private var loop: Task<Void, Never>?
     private var status: APIClient.VoiceStatus?
@@ -105,6 +109,7 @@ final class HandsFree: VoiceListener {
                 if phase != .busy { phase = awake && tooShort ? .awake : .idle }
                 continue
             }
+            capturedAt = Date()
             if phase == .busy || Task.isCancelled { continue }
             phase = awake ? .awake : .idle
             do {
@@ -137,7 +142,13 @@ final class HandsFree: VoiceListener {
         // closes it, not a cough.
         guard !trimmed.isEmpty else { return }
         phase = .busy
+        stoppedAt = capturedAt
         onCommand?(trimmed)
+    }
+
+    func takeStoppedAt() -> Date? {
+        defer { stoppedAt = nil }
+        return stoppedAt
     }
 
     /// Record until one utterance has been spoken and followed by silence. Nil if nobody

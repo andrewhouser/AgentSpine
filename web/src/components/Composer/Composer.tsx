@@ -25,6 +25,13 @@ interface ComposerProps {
   onStop?: () => Promise<void> | void;
   onTierChange?: (tier: null | string) => void;
   placeholder?: string;
+  /**
+   * Voice for this thread, given where it can be used. Off and with an empty box, the send button's place holds a
+   * large Talk button, so voice is the obvious thing to do when there is nothing typed; on, it holds End. This is
+   * the Voice switch (V4); `VoiceBar` above the box now only says what voice is doing. `blocked` is why it cannot
+   * be turned on, shown on the disabled button rather than hiding it.
+   */
+  talk?: { blocked: null | string; on: boolean; toggle: () => void };
   /** Pinned tier for this thread, or null for automatic sizing. */
   tier?: null | string;
 }
@@ -39,6 +46,7 @@ export const Composer = ({
   onStop,
   onTierChange,
   placeholder,
+  talk,
   tier = null,
 }: ComposerProps) => {
   const [value, setValue] = useState("");
@@ -103,6 +111,8 @@ export const Composer = ({
    * left behind by a turn that then answered as though nothing had been attached.
    */
   const canSend = (!!value.trim() || images.ready.length > 0) && !images.uploading;
+  // Talk takes the send button's place only when there is nothing to send and no turn to stop.
+  const showsTalk = !!talk && !talk.on && !showsStop && !value.trim() && images.ready.length === 0 && !images.uploading;
 
   /**
    * A message sent while a reply is still running waits here and goes out by itself when that
@@ -320,7 +330,8 @@ export const Composer = ({
             </>
           )}
 
-          {voice.status && (
+          {/* Dictation and voice both want the microphone; with voice on, voice has it. */}
+          {voice.status && !talk?.on && (
             <button
               aria-label={voice.listening ? "Stop dictating" : "Dictate"}
               aria-pressed={voice.listening}
@@ -346,8 +357,38 @@ export const Composer = ({
               ■
             </button>
           )}
-          {/* While a turn runs, send appears beside stop once there is something to queue. */}
-          {(!showsStop || canSend) && (
+          {talk?.on && (
+            <button
+              aria-label="End voice"
+              className={styles.end}
+              onClick={talk.toggle}
+              title="End voice: the microphone closes and replies are not read aloud"
+              type="button"
+            >
+              End
+            </button>
+          )}
+          {showsTalk && talk && (
+            <button
+              aria-label="Talk"
+              className={styles.talk}
+              disabled={talk.blocked !== null}
+              onClick={talk.toggle}
+              title={talk.blocked ?? "Talk: it listens, answers aloud, and writes everything here too"}
+              type="button"
+            >
+              <svg aria-hidden="true" className={styles.talkIcon} viewBox="0 0 16 16">
+                <rect height="4" rx="1" width="2" x="1" y="6" />
+                <rect height="10" rx="1" width="2" x="5" y="3" />
+                <rect height="14" rx="1" width="2" x="9" y="1" />
+                <rect height="6" rx="1" width="2" x="13" y="5" />
+              </svg>
+              Talk
+            </button>
+          )}
+          {/* While a turn runs, send appears beside stop once there is something to queue. With voice on and nothing
+              typed, End stands alone: a dead send button beside it only says the box is empty. */}
+          {!showsTalk && (!showsStop || canSend) && !(talk?.on && !canSend) && (
             <button
               aria-label={busy ? "Queue: sends when this reply ends" : "Send"}
               className={styles.send}

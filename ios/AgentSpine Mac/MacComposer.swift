@@ -47,6 +47,12 @@ struct MacComposer: View {
     @ScaledMetric(relativeTo: .body) private var textLine: CGFloat = 20
     private var firstLine: CGFloat { textLine + 2 * (Spine.Space.sm + 2) }
 
+    /// Talk sits where send does while voice is off and there is nothing to send and no turn to stop.
+    private var showsTalk: Bool {
+        voiceOn == false && stop == nil && !isBusy && uploading == 0 && staged.isEmpty
+            && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var canSend: Bool {
         let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return !isBusy && !isDisabled && uploading == 0 && (hasText || !staged.isEmpty)
@@ -135,17 +141,21 @@ struct MacComposer: View {
                     .background(Spine.Palette.bgElevated, in: RoundedRectangle(cornerRadius: Spine.Radius.lg))
                     .overlay(RoundedRectangle(cornerRadius: Spine.Radius.lg).strokeBorder(Spine.Palette.borderStrong, lineWidth: 0.5))
 
-                if let voiceOn {
+                // The Voice switch takes the send button's place (2026-12-10), as on the web and the iPhone: Talk
+                // while there is nothing to send, End while voice is on. It used to be a small icon beside send.
+                if voiceOn == true {
                     Button(action: toggleVoice) {
-                        Image(systemName: voiceOn ? "waveform.circle.fill" : "waveform.circle").font(.system(size: 26))
+                        Text("End")
+                            .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                            .foregroundStyle(Spine.Palette.bg)
+                            .padding(.horizontal, 16)
+                            .frame(height: 30)
+                            .background(Spine.Palette.text, in: Capsule())
                     }
                     .frame(height: firstLine)
                     .buttonStyle(.plain)
-                    .foregroundStyle(voiceOn ? Spine.Palette.accent : Spine.Palette.textDim)
-                    .disabled(isDisabled)
-                    .help(voiceOn ? "Voice is on: it listens and reads replies aloud. Click to turn it off." : "Voice: talk to it and hear the replies")
-                    .accessibilityLabel("Voice")
-                    .accessibilityValue(voiceOn ? "On" : "Off")
+                    .help("End voice: the microphone closes and replies are not read aloud")
+                    .accessibilityLabel("End voice")
                 }
 
                 if let stop {
@@ -164,8 +174,24 @@ struct MacComposer: View {
                     .help("Stop this turn (Esc)")
                     .accessibilityLabel("Stop this turn")
                 }
-                // While a turn runs, send appears beside stop once there is something to queue.
-                if stop == nil || canSend {
+                if showsTalk {
+                    Button(action: toggleVoice) {
+                        Label("Talk", systemImage: "waveform")
+                            .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                            .foregroundStyle(Spine.Palette.onAccent)
+                            .padding(.horizontal, 14)
+                            .frame(height: 30)
+                            .background(Spine.Palette.accent, in: Capsule())
+                    }
+                    .frame(height: firstLine)
+                    .buttonStyle(.plain)
+                    .disabled(isDisabled)
+                    .help("Talk: it listens, answers aloud, and writes everything here too")
+                    .accessibilityLabel("Talk")
+                }
+                // While a turn runs, send appears beside stop once there is something to queue. With voice on and
+                // nothing typed, End stands alone.
+                if !showsTalk, stop == nil || canSend, voiceOn != true || canSend {
                 Button(action: send) {
                     if isBusy {
                         ProgressView().controlSize(.small)

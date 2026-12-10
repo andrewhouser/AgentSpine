@@ -1933,6 +1933,14 @@ struct KnownVoice: Codable, Hashable, Identifiable {
     var id: String { name }
 }
 
+/// `/api/voice/plan` with `spoken`: the next pieces of a reply that may still be being written.
+struct SpeechPlanNext: Codable {
+    /// What was already said is not how this reply begins, so it is a different reply.
+    let changed: Bool
+    let chunks: [String]
+    let spoken: String
+}
+
 struct KnownVoices: Codable {
     let enabled: Bool
     let voices: [KnownVoice]

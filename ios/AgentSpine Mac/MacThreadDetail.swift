@@ -170,6 +170,11 @@ struct MacThreadDetail: View {
             voice.switchOff()
             reader.stop()
         }
+        // Read the reply aloud while it is still being written, as the web does. `answerText` is cleared when the
+        // final arrives, and by then the stream is no longer live, so that clearing is not taken for "not the answer".
+        .onChange(of: stream.answerText) { _, text in
+            if stream.isLive { voice.replyPartial(text) }
+        }
         .onChange(of: stream.phase) { _, phase in
             // The turn is over: reload so it is drawn from the ledger, which also picks up what
             // the stream does not carry (the tier it ran at, child runs).

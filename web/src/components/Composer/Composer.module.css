@@ -341,3 +341,52 @@
     justify-content: flex-end;
   }
 }
+
+/* The Talk button sits where send does, a pill rather than a square so it reads as a thing to do, not a control. */
+.talk {
+  align-items: center;
+  background: var(--accent);
+  border: 0;
+  border-radius: 999px;
+  color: var(--on-accent);
+  display: inline-flex;
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px 0 12px;
+}
+
+.talk:disabled {
+  background: var(--border-strong);
+  color: var(--bg);
+  cursor: not-allowed;
+}
+
+.talk:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.talkIcon {
+  fill: currentcolor;
+  height: 14px;
+  width: 14px;
+}
+
+/* End is the same pill in the text colour: unmistakably the way out while the microphone is open. */
+.end {
+  background: var(--text);
+  border: 0;
+  border-radius: 999px;
+  color: var(--bg);
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  height: 32px;
+  padding: 0 16px;
+}
+
+.end:hover {
+  filter: brightness(1.1);
+}

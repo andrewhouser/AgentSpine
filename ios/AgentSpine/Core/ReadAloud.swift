@@ -26,14 +26,54 @@ final class ReadAloud: NSObject, AVAudioPlayerDelegate {
 
     /// Read this, whatever was being read. `toggle` is for a button; this is for the Voice switch,
     /// where a second reply must never be the press that silences the first.
-    func read(_ text: String) {
+    func read(_ text: String, onFirstSound: (() -> Void)? = nil) {
         if speaking { stop() }
-        start(text)
+        start(text, onFirstSound: onFirstSound)
+    }
+
+    // MARK: Reading a reply while it is still being written (V3 on the iPhone and Mac, 2026-12-10)
+    //
+    // The web has spoken a reply as it streams since 2026-11-29; the phone and the Mac waited for the last word and
+    // then read it all, so a long answer kept you waiting for the whole of it. This is the web's loop
+    // (`startSpeaking` in web/src/hooks/useVoiceSession.ts): ask the server which sentences can no longer change,
+    // speak those, wait for more, and synthesise the next piece while this one plays.
+
+    enum LiveOutcome: Equatable { case none, reading, failed, ended }
+    /// What became of the last reading started with `readLive`. `ended` covers a Stop as well as the last word.
+    private(set) var liveOutcome = LiveOutcome.none
+    private var live: LiveReply?
+
+    func readLive(_ text: String, onFirstSound: ((_ streamed: Bool) -> Void)? = nil) {
+        if speaking { stop() }
+        let reply = LiveReply(text: text)
+        live = reply
+        liveOutcome = .reading
+        startLive(reply, onFirstSound: onFirstSound)
+    }
+
+    /// More of the reply being read live. Ignored once it is final or no longer being read.
+    func updateLive(_ text: String) {
+        guard let live, !live.done else { return }
+        live.text = text
+        live.poke()
+    }
+
+    /// The finished reply, from the ledger. Only what has not been said yet is added; a reply that turns out not to
+    /// begin with what was said is said whole, as on the web.
+    func finishLive(_ text: String) {
+        guard let live else { return }
+        live.text = text
+        live.done = true
+        current = text
+        live.poke()
     }
 
     func stop() {
         task?.cancel()
         task = nil
+        live?.poke()
+        live = nil
+        if liveOutcome == .reading { liveOutcome = .ended }
         player?.stop()
         player = nil
         finished?.resume()
@@ -45,7 +85,7 @@ final class ReadAloud: NSObject, AVAudioPlayerDelegate {
         #endif
     }
 
-    private func start(_ text: String) {
+    private func start(_ text: String, onFirstSound: (() -> Void)? = nil) {
         error = nil
         failedText = nil
         speaking = true
@@ -73,6 +113,7 @@ final class ReadAloud: NSObject, AVAudioPlayerDelegate {
                         ? Task { try await APIClient.shared.speak(chunks[index + 1]) }
                         : nil
                     try Task.checkCancellation()
+                    if index == 0 { onFirstSound?() }
                     try await play(wav)
                     try Task.checkCancellation()
                 }
@@ -90,6 +131,85 @@ final class ReadAloud: NSObject, AVAudioPlayerDelegate {
                 // reached AirPods). The player goes first: a session with a live player will not deactivate.
                 // With Voice on, the listener activates the session again for its next take, and
                 // `settle()` there keeps this from landing after it.
+                player = nil
+                #if os(iOS)
+                AudioSessionGate.deactivate()
+                #endif
+            }
+        }
+    }
+
+    private func startLive(_ reply: LiveReply, onFirstSound: ((_ streamed: Bool) -> Void)?) {
+        error = nil
+        failedText = nil
+        speaking = true
+        current = reply.text
+        task = Task {
+            var spoken = ""
+            var pending: [String] = []
+            /// Adds what can be said now to `pending`, waiting for more of the reply while nothing can. False once
+            /// the reply is over with nothing left to say.
+            @MainActor func planMore() async throws -> Bool {
+                while true {
+                    try Task.checkCancellation()
+                    // Read before the request, so text that arrives while it is out is not missed.
+                    let seen = reply.version
+                    let done = reply.done
+                    let plan = try await APIClient.shared.planSpeechNext(reply.text, spoken: spoken, done: done)
+                    try Task.checkCancellation()
+                    spoken = plan.spoken
+                    if !plan.chunks.isEmpty {
+                        pending += plan.chunks
+                        return true
+                    }
+                    if done { return false }
+                    await reply.wait(after: seen)
+                }
+            }
+            do {
+                #if os(iOS)
+                try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+                AudioSessionGate.settle()
+                try AVAudioSession.sharedInstance().setActive(true)
+                #endif
+                // A reply that is all code or links has nothing to say; it is on screen.
+                var next: Task<Data, Error>?
+                if try await planMore() {
+                    let chunk = pending.removeFirst()
+                    next = Task { try await APIClient.shared.speak(chunk) }
+                }
+                var first = true
+                while let clip = next {
+                    let wav = try await clip.value
+                    try Task.checkCancellation()
+                    if first {
+                        first = false
+                        onFirstSound?(!reply.done)
+                    }
+                    // The next piece is planned and synthesised while this one plays. The voice is only a little
+                    // faster than real time, so without the overlap every sentence boundary would be a gap.
+                    async let played: Void = play(wav)
+                    next = nil
+                    if pending.isEmpty { _ = try await planMore() }
+                    if !pending.isEmpty {
+                        let chunk = pending.removeFirst()
+                        next = Task { try await APIClient.shared.speak(chunk) }
+                    }
+                    try await played
+                    try Task.checkCancellation()
+                }
+                if liveOutcome == .reading { liveOutcome = .ended }
+            } catch is CancellationError {
+            } catch {
+                self.error = error.localizedDescription
+                failedText = reply.text
+                liveOutcome = .failed
+            }
+            if !Task.isCancelled {
+                speaking = false
+                current = nil
+                live = nil
+                // Give the audio back, as `start` does when a reading ends on its own.
                 player = nil
                 #if os(iOS)
                 AudioSessionGate.deactivate()
@@ -125,6 +245,30 @@ final class ReadAloud: NSObject, AVAudioPlayerDelegate {
             finished?.resume()
             finished = nil
         }
+    }
+}
+
+/// The reply `ReadAloud.readLive` is reading: its text so far, and a way to wait for more of it.
+@MainActor
+private final class LiveReply {
+    var text: String
+    var done = false
+    /// Bumped on every change, so a reader that saw version N knows whether anything came since.
+    private(set) var version = 0
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    init(text: String) { self.text = text }
+
+    /// Something changed, or the reading is over: whoever waits looks again.
+    func poke() {
+        version += 1
+        waiter?.resume()
+        waiter = nil
+    }
+
+    func wait(after seen: Int) async {
+        guard version == seen else { return }
+        await withCheckedContinuation { waiter = $0 }
     }
 }
 
@@ -205,6 +349,8 @@ protocol VoiceListener: AnyObject {
     func hold()
     /// The answer is over: the conversation is open again.
     func resume()
+    /// When the recorder decided the last command had ended, taken once. Nil after a typed message.
+    func takeStoppedAt() -> Date?
 }
 
 /// The Voice switch for one thread: the reducer above, wired to a listener and a reader. The
@@ -239,6 +385,50 @@ final class VoiceChat {
     func sent() {
         apply(.send)
         if state.on { listener.hold() }
+        awaitingReply = state.speaksReply
+        liveStarted = false
+        let heardAt = listener.takeStoppedAt()
+        typedTurn = heardAt == nil
+        clockStart = state.speaksReply ? (heardAt ?? Date()) : nil
+    }
+
+    /// A reply to a message sent with the switch on is being written, and may be read as it is.
+    private var awaitingReply = false
+    /// That reply is being read live (`ReadAloud.readLive`), so its end adds to the reading rather than starting one.
+    private var liveStarted = false
+    /// When you stopped talking, or pressed Send with voice on. Cleared once the first sound is timed.
+    private var clockStart: Date?
+    private var typedTurn = false
+
+    /// The reply so far, as it streams. "" means what streamed was not the answer (a tool call came next): stop, and
+    /// wait for the real one. The web has done this since 2026-11-29; before 2026-12-10 the phone and the Mac waited
+    /// for the last word.
+    func replyPartial(_ text: String) {
+        guard state.on, state.speaksReply, awaitingReply, let reader else { return }
+        if text.isEmpty {
+            if liveStarted {
+                reader.stop()
+                liveStarted = false
+            }
+            return
+        }
+        if liveStarted {
+            reader.updateLive(text)
+        } else {
+            liveStarted = true
+            reader.readLive(text) { [weak self] streamed in self?.firstSound(streamed: streamed) }
+        }
+    }
+
+    /// The time from when you stopped talking to the first sound, sent to the server beside the other clients'
+    /// (`npm run voice:timings`). Losing one is harmless.
+    private func firstSound(streamed: Bool) {
+        guard let start = clockStart else { return }
+        clockStart = nil
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        print("[voice] first sound \(ms) ms after you stopped (\(streamed ? "reply still being written" : "reply finished"))")
+        let typed = typedTurn
+        Task { try? await APIClient.shared.voiceTiming(ms: ms, streamed: streamed, typed: typed) }
     }
 
     /// The one conversation that may open with Voice on: set by the screen that started it while
@@ -274,15 +464,30 @@ final class VoiceChat {
     /// A reply is in. `reading` is its text when it is one to read aloud, decided by the caller
     /// before it sends anything else, since the next send settles the next reply's answer.
     func replyFinished(reading: String?, busy: () -> Bool) async {
+        let wasLive = liveStarted
+        awaitingReply = false
+        liveStarted = false
         guard state.on else { return }
         if let text = reading, !text.isEmpty, let reader {
-            reader.read(text)
-            while state.on, reader.speaking, reader.current == text {
-                try? await Task.sleep(for: .milliseconds(250))
+            if wasLive, reader.liveOutcome == .failed {
+                apply(.speechFailed)
+            } else if !wasLive || reader.liveOutcome == .reading {
+                if wasLive {
+                    reader.finishLive(text)
+                } else {
+                    reader.read(text) { [weak self] in self?.firstSound(streamed: false) }
+                }
+                while state.on, reader.speaking, reader.current == text {
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+                if reader.failedText == text { apply(.speechFailed) }
             }
-            if reader.failedText == text { apply(.speechFailed) }
+            // A live reading that already `ended` was stopped: it is not started again from the top.
             // A beat, so the tail of the reply in the room is not the first thing heard.
             try? await Task.sleep(for: .milliseconds(400))
+        } else if wasLive {
+            // A failed run, or nothing to read: what was being said of it stops.
+            reader?.stop()
         }
         guard state.on, !busy() else { return }
         listener.resume()

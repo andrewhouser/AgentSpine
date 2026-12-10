@@ -1057,6 +1057,7 @@ replaced by a refusal is heard as one. The playback still has no automated test 
 
 Yours now: measure the time to the first sound on the Mini with the real model. The "before" number was
 not taken first, as the text above asks, so it needs `39b2851`, which does not print the number: time it by hand.
+Since 2026-12-10 every client records it for you (V8, `npm run voice:timings`).
 
 ### V4. Voice is a switch on the thread (built 2026-11-29 on web, iPhone and Mac; never used in a real room)
 
@@ -1087,6 +1088,25 @@ Left, code:
 - Started from Ask on web, a first reply that finishes before the conversation's microphone opens is not spoken.
 - The Mac menu bar's quick ask has the switch (added 2026-11-29, never seen running). Not known: whether the
   microphone closes when the menu is dismissed, which depends on the menu window telling the view it has gone.
+
+### V8. Voice feels faster and is easier to find (built 2026-12-10 at your word; not heard yet)
+
+You asked after using the ChatGPT app's voice mode. Three changes, on web, iPhone and Mac:
+
+- **The iPhone and Mac speak a reply while it is written**, as the web has since V3. Before, they waited for the
+  last word, so a long answer cost its whole generation before any sound. Same planner (`/api/voice/plan` with
+  `spoken`), so the three say the same thing.
+- **Every client times the first sound** and sends it to the server; `npm run voice:timings` compares them. The
+  phone and the Mac did not time it at all, and the web's console line was never read.
+- **Talk and End take the send button's place** when the box is empty, instead of a small icon beside it.
+
+Left (You): with the real model on the Mini, use voice for a few days on the phone and the web, then run
+`npm run voice:timings`. That is the number V3 asked for. If the spoken median is still more than ~3 s, the next
+levers, in order: tap-to-talk without the always-on Whisper pass (iPhone on-device recognition writes the words while
+you talk), short voice questions on the fast tier, and a shorter end-of-speech wait. A cloud speech model is the only
+way to ChatGPT's half second, and it conflicts with local-first; not without a decision. Not seen running: the
+iPhone and Mac live reading and their Talk and End buttons (both build; the web's Talk was checked in a browser that
+refuses microphones, so End was not seen either).
 
 ### V5. The Mac listens (built 2026-11-29 as a copy; two things wait on your OK)
 

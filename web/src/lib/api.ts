@@ -766,5 +766,7 @@ export const api = {
   voices: () => request<{ enabled: boolean; voices: KnownVoice[] }>("/api/meetings/voices"),
 
   voiceStatus: () => request<VoiceStatus>("/api/voice"),
+  /** One spoken reply's time to its first sound (src/senses/voice-timings.ts). */
+  voiceTiming: (t: { client: "web"; ms: number; streamed: boolean; typed: boolean }) => post<{ ok: boolean }>("/api/voice/timing", t),
   wouldHave: (feature: string, days = 7) => request<WouldHave[]>(`/api/modes/${encodeURIComponent(feature)}/would-have?days=${days}`),
 };

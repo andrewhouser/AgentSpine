@@ -36,6 +36,7 @@ import {
   transcribeUpload,
 } from "./senses/dictate.ts";
 import { listDevices } from "./senses/listen.ts";
+import { parseTiming, recordTiming, summarizeTimings } from "./senses/voice-timings.ts";
 import { listenForTurn, listenForWake, planSpeech, planSpeechNext, speak, voiceStatus } from "./senses/voice.ts";
 import { whisperStatus } from "./meetings/whisper.ts";
 import { converterStatus } from "./projects/extract.ts";
@@ -1567,6 +1568,16 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
           return sendJson(res, err instanceof TooLargeError ? 413 : 400, { error: (err as Error).message });
         }
       }
+
+      // POST /api/voice/timing {client, ms, streamed, typed} — one reply's time to its first sound, from any client.
+      // GET /api/voice/timings — the same, summarised per client over the last 14 days.
+      if (m === "POST" && seg.length === 3 && seg[2] === "timing") {
+        const timing = parseTiming(await readBody(req));
+        if (!timing) return sendJson(res, 400, { error: "client (web, iphone or mac) and ms required" });
+        recordTiming(timing);
+        return sendJson(res, 200, { ok: true });
+      }
+      if (m === "GET" && seg.length === 3 && seg[2] === "timings") return sendJson(res, 200, summarizeTimings());
 
       // POST /api/voice/plan {text} — what to say, cleaned and cut into pieces to synthesise in turn.
       if (m === "POST" && seg.length === 3 && seg[2] === "plan") {

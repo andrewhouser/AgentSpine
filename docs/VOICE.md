@@ -37,11 +37,17 @@ The rules are one small reducer, `web/src/lib/voiceSwitch.ts`, tested against a 
 There is no Swift test target, so the port matches the table by reading, not by a test: change the table
 first, then both.
 
+**In a thread the switch is the Talk button** (2026-12-10). With nothing typed and no turn to stop, the send
+button's place holds a large Talk pill; while voice is on it holds End. Type something and send comes back. It was a
+small waveform icon beside send, and you found it easy to miss beside the ChatGPT app's voice button. On the web the
+line above the box (`VoiceBar`) still says what voice is doing, and says nothing while it is off; the Ask boxes keep
+their own switch.
+
 Where the clients still differ:
 
 | | Web | iPhone | Mac |
 |---|---|---|---|
-| Starts speaking | while the reply is written (V3) | when the reply is finished | when the reply is finished |
+| Starts speaking | while the reply is written (V3) | the same, since 2026-12-10 | the same, since 2026-12-10 |
 | Microphone during a turn | deaf while thinking and speaking | the same | the same |
 | Lives as long as | the chat page is open | the app is in front (foreground only, decided 2026-11-29) | the thread is open |
 | Listener | `useVoiceSession.ts` | `HandsFree.swift` | `MacHandsFree.swift`, a copy of the phone's loop |
@@ -153,10 +159,16 @@ end of a sentence, because the address is read as "link" with the stop inside it
 prefix of its sample replies at several caps, and of 1,500 random ones. The finished reply comes from the ledger and only the rest of it is added. If
 what streamed was not the answer, speech stops; if the finished reply is different, it is said whole.
 
-The browser console gets one line per spoken reply: `[voice] first sound N ms after you stopped`. The clock starts
-when the end-of-speech wait is over, so add 0.8 s for the time since your last word. It covers the second Whisper
-pass, the model and the first piece of speech. To compare, say the same question several times on the Mini with the
-real model, before and after this change, and put both numbers in the table above. Nobody has done that yet.
+The iPhone and Mac do the same since 2026-12-10 (`ReadAloud.readLive`, fed by the thread's `answerText` as it
+streams), with the same planner, so the three cannot drift apart on what is said.
+
+Every client times each spoken reply and sends the number to the server (`POST /api/voice/timing`, kept 120 days);
+`npm run voice:timings [days]` prints the median and 90th percentile per client, spoken and typed apart. The clock
+starts when the client decides you have stopped (0.8 s of quiet on the web, 1.0 s on the iPhone and Mac), or at Send
+for a message typed with voice on, and stops when the first piece starts playing. So it covers the upload, Whisper,
+the model and the first piece of speech, and not the quiet that ended your sentence. The web console and the Xcode
+console also print `[voice] first sound N ms after you stopped`. To compare, say the same question several times on
+the Mini with the real model and put the numbers in the table above. Nobody has done that yet.
 
 ### The echo test (V1, built 2026-11-29; not run yet)
 
@@ -253,4 +265,6 @@ cannot survive.
 | `web/src/lib/vad.ts` | cutting a live stream into utterances (tested) |
 | `src/senses/speech.ts` | what to say aloud, finished or still being written; whether you were addressed (tested) |
 | `src/senses/voice.ts`, `/api/voice/*` | status, listen, plan, speak |
+| `src/senses/voice-timings.ts`, `npm run voice:timings` | time to the first sound, from every client (tested) |
+| `ios/AgentSpine/Core/ReadAloud.swift` | the iPhone and Mac reader, live and whole, and the Voice switch in Swift |
 | `services/tts/` | the Kokoro service and its LaunchAgent |
