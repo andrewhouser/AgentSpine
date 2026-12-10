@@ -939,6 +939,15 @@ task-text rewriter. Most of "self-learning" is switching these on, which section
   it counts only after you add checks and set `approved`. You: write the tasks on the Mini and record a first baseline.
   Tested against stand-in models only, and not yet run on the real model. One pass per task, so a single flipped
   result on a local model may be noise; SL7 must account for that before comparing two versions.
+- **SL6a Make the answer key hard to fool (built 2026-12-10).** From Anthropic's agent-building guide, via a video.
+  In `src/eval/answer-key.ts`: a row may carry `holdout: true`, which scores it apart ("Held out: ...") and keeps its
+  failed checks out of the result entirely, so SL7, a learner or you can see only whether it passed. Each task runs
+  `--runs N` times (3 by default, 1 to 10; the loop samples at 0.2, so one pass flips on noise), and the report gives
+  passes out of N per task, a count per failed check, and failures grouped by kind across tasks, most common first.
+  The report names the model (`standard <LOCAL_MODEL>`, the configured name, not what the server actually loaded).
+  A row may carry `asOf` (YYYY-MM-DD, refused if it is not a real date); approved rows older than 90 days
+  (`STALE_AFTER_DAYS`, a guess) or undated are listed to re-check and still score. Tested against stand-in models
+  only. A full run is now three times as long as before: about 20 tasks x 3 on the standard tier.
 - **SL8 Version history and after-checks (built 2026-11-22).** `store.updateSchedule` saves the old and new task text
   in one transaction, so no route can change a job without a record (`schedule_versions`, newest 20 per job).
   `src/learn/versions.ts` compares tool calls per run and failed runs for 21 days on each side of a change, with at

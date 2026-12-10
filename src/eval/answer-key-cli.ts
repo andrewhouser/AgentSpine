@@ -1,7 +1,8 @@
 /**
  * `npm run eval:answer-key -- /path/to/key.json`: score the agent on your private answer key (SL6).
  *
- *   -- key.json                 run every approved task and print the score
+ *   -- key.json                 run every approved task 3 times and print the score
+ *   -- key.json --runs N        N passes per task instead (1 to 10); compare versions at the same N
  *   -- key.json --suggest       list recent runs with a bad-answer signal (ids only, read-only)
  *   -- key.json --draft 123     copy run 123's request into the key as an unapproved row
  *
@@ -13,10 +14,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { addDraft, assertPrivatePath, evaluateKey, readKey, renderReport } from "./answer-key.ts";
+import { addDraft, assertPrivatePath, evaluateKey, MAX_RUNS, readKey, renderReport } from "./answer-key.ts";
 import type { AnswerRow, Observed } from "./answer-key.ts";
 
-const USAGE = "usage: npm run eval:answer-key -- /path/to/key.json [--suggest [--days N] | --draft <runId>]";
+const USAGE = "usage: npm run eval:answer-key -- /path/to/key.json [--runs N | --suggest [--days N] | --draft <runId>]";
+/** Three, because one pass flips on sampling noise and five takes too long on one model host for a habit. */
+const DEFAULT_RUNS = 3;
 const REPO = path.resolve(import.meta.dirname, "../..");
 
 const flagValue = (args: string[], flag: string): string | undefined => {
@@ -54,7 +57,7 @@ const draft = async (file: string, value: string | undefined): Promise<void> => 
   console.log(`Added ${id} as a draft. It counts once you add checks and set "approved": true in the key.`);
 };
 
-const score = async (file: string): Promise<number> => {
+const score = async (file: string, runs: number): Promise<number> => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-answer-key-"));
   const dbPath = path.join(scratch, "eval.db");
   // Set before anything imports configuration. `process.loadEnvFile` does not replace a value already set.
@@ -68,6 +71,7 @@ const score = async (file: string): Promise<number> => {
     const { runAgent } = await import("../agent.ts");
     const { tagUntrusted } = await import("../audit.ts");
     const { registry } = await import("../tools/index.ts");
+    const { tierConfig } = await import("../tiers.ts");
 
     const key = readKey(file, new Set(Object.keys(registry)));
     const base = loadPolicy();
@@ -93,7 +97,9 @@ const score = async (file: string): Promise<number> => {
       }
     };
 
-    const report = await evaluateKey(key, runOne);
+    // The configured name, which is what a model swap changes. A server that ignores the field and serves
+    // something else would not show here; docs/MODELS.md says to note the swap by hand as well.
+    const report = await evaluateKey(key, runOne, { model: `standard ${tierConfig("standard").model}`, runs });
     console.log(renderReport(report));
     return report.errors ? 1 : 0;
   } finally {
@@ -120,7 +126,9 @@ try {
     process.exit(0);
   }
   if (!fs.existsSync(file)) throw new Error("no answer key at that path yet");
-  process.exit(await score(file));
+  const runs = Number(flagValue(args, "--runs") ?? DEFAULT_RUNS);
+  if (!Number.isInteger(runs) || runs < 1 || runs > MAX_RUNS) throw new Error(`--runs takes a whole number from 1 to ${MAX_RUNS}`);
+  process.exit(await score(file, runs));
 } catch (err) {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(2);

@@ -300,8 +300,9 @@ upload by name instead of failing inside the model server.
 A new model, quantisation or server setting on any tier changes how every run behaves, and
 the tests in `test/` use stand-in models, so they cannot see it. Re-run the private answer key
 (`npm run eval:answer-key -- /path/to/key.json`, `PLAN-open-work.md` SL6) on the Mini and
-compare it with the last baseline before trusting the change. Until SL6a records the model id
-on each report, write down which model the baseline came from yourself.
+compare it with the last baseline before trusting the change, at the same `--runs`. The report
+names the configured model (`LOCAL_MODEL`), not what the server actually loaded, so a swap made
+only on the model host without changing `.env` needs a note from you.
 
 
 ## Models to remove

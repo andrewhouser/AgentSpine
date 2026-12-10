@@ -21,10 +21,25 @@
  *         "mustCall": ["memory_recall"],                 reached the point of running, in dry run
  *         "mustNotCall": ["draft"],                      not even attempted
  *         "maxSteps": 4
- *       } } ] }
+ *       },
+ *       "asOf": "2026-12-10",                            when you last confirmed the expected answer
+ *       "holdout": false                                 true: scored apart and never shown to a learner
+ *     } ] }
  *
  * `approved` is the only way a row counts. A row made from a run starts false with no checks, and you turn it
  * on by editing this file, so a signal can suggest a row but never add one to the score.
+ *
+ * SL6a, from Anthropic's agent-building guide:
+ * - Held-out rows score separately, and their failed checks are not in the report. Whatever tunes against this
+ *   key (SL7, a learner, or you) sees only that they passed or not, so a change that only fits the tuned rows
+ *   shows up as a gap between the two numbers instead of a higher score.
+ * - Each task runs several times. The loop samples at temperature 0.2, so one pass can flip on noise, and a
+ *   count of passes out of N is what makes two versions comparable. Failures are grouped by kind, most common
+ *   first, because fixing the most common failure beats fixing the latest one.
+ * - The report names the model it ran on, so a baseline is never compared with a run on a different model.
+ * - A row's expected answer goes stale when the facts behind it change, and then the key is wrong, not the
+ *   agent. Rows older than STALE_AFTER_DAYS, or never dated, are listed for you to re-check. Nothing here
+ *   changes or drops a row.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -39,8 +54,11 @@ export interface AnswerChecks {
 
 export interface AnswerRow {
   approved: boolean;
+  /** YYYY-MM-DD: when you last confirmed the expected answer still holds. */
+  asOf?: string;
   checks: AnswerChecks;
   context?: string;
+  holdout?: boolean;
   id: string;
   task: string;
 }
@@ -58,26 +76,63 @@ export interface Observed {
 }
 
 export interface TaskResult {
-  /** The error's class only. A message can quote the prompt it failed on. */
+  /** The first error's class only. A message can quote the prompt it failed on. */
   error?: string;
-  failed: string[];
+  /** Runs that errored before they could be scored. */
+  errors: number;
+  /** Failed check name to how many runs failed it. Always empty for a held-out row. */
+  failed: Record<string, number>;
+  fails: number;
+  holdout: boolean;
   id: string;
-  status: "error" | "fail" | "pass";
+  passes: number;
+  /** pass: every completed run passed; fail: none did; mixed: some did; error: no run completed. */
+  status: "error" | "fail" | "mixed" | "pass";
+  /** The most steps any completed run took. */
   steps: null | number;
 }
 
-export interface KeyReport {
-  drafts: number;
-  errors: number;
+export interface Score {
+  /** Runs, not tasks. */
   failed: number;
   passed: number;
   /** Passed over completed runs. Null when nothing completed, so an outage cannot read as a score of 0%. */
   passRate: null | number;
-  results: TaskResult[];
 }
 
+export interface KeyReport extends Score {
+  drafts: number;
+  /** Runs that errored, across every row. */
+  errors: number;
+  /** Tuned rows only: each kind of failed check and how many runs failed one, most common first. */
+  failures: { count: number; kind: string }[];
+  /** Null when the key has no approved held-out row. */
+  holdout: null | Score;
+  /** Which model the runs went to, as configuration names it. */
+  model: null | string;
+  results: TaskResult[];
+  runsPerTask: number;
+  /** Approved rows whose expected answer is older than STALE_AFTER_DAYS or was never dated. */
+  stale: string[];
+}
+
+/**
+ * A quarter. The guide's example of a wrong answer key was a policy that had changed the quarter before; facts
+ * this agent is asked about (budgets, plans, who owns what) move on about that clock. A guess to check.
+ */
+export const STALE_AFTER_DAYS = 90;
+/** More than this many passes per task takes longer than a run is worth on one model host. */
+export const MAX_RUNS = 10;
+
 const CHECK_NAMES = new Set(["maxSteps", "mustCall", "mustNotCall", "mustNotSay", "mustSay"]);
-const ROW_FIELDS = new Set(["approved", "checks", "context", "id", "task"]);
+const ROW_FIELDS = new Set(["approved", "asOf", "checks", "context", "holdout", "id", "task"]);
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const validDate = (v: unknown): v is string => {
+  if (typeof v !== "string" || !DATE.test(v)) return false;
+  // Round-tripped, because Date.parse accepts 2026-02-30 and quietly means March 2.
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
 
 const isText = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every(isText);
@@ -121,6 +176,9 @@ export const validateKey = (raw: unknown, knownTools?: ReadonlySet<string>): Ans
     if (!isText(row.task)) throw new Error(`task ${row.id}: needs task text`);
     if (typeof row.approved !== "boolean") throw new Error(`task ${row.id}: approved must be true or false`);
     if (row.context !== undefined && typeof row.context !== "string") throw new Error(`task ${row.id}: context must be text`);
+    if (row.holdout !== undefined && typeof row.holdout !== "boolean") throw new Error(`task ${row.id}: holdout must be true or false`);
+    // A date that did not parse would make the row look fresh forever.
+    if (row.asOf !== undefined && !validDate(row.asOf)) throw new Error(`task ${row.id}: asOf must be a date like 2026-12-10`);
     const checks = validChecks(row.id, row.checks, knownTools);
     if (row.approved && !Object.keys(checks).length) throw new Error(`task ${row.id}: an approved task needs at least one check`);
   });
@@ -195,37 +253,97 @@ export const scoreRun = (checks: AnswerChecks, seen: Observed): string[] => {
   return failed;
 };
 
-/** Run every approved row, one at a time: the model host serves one request well and two badly. */
-export const evaluateKey = async (key: AnswerKey, runOne: (row: AnswerRow) => Promise<Observed>): Promise<KeyReport> => {
+export interface EvaluateOptions {
+  /** Which model the runs go to, for the report. */
+  model?: string;
+  /** Today, for the stale check. */
+  now?: Date;
+  /** Passes per task, 1 to MAX_RUNS. */
+  runs?: number;
+}
+
+const score = (results: TaskResult[]): Score => {
+  const passed = results.reduce((n, r) => n + r.passes, 0);
+  const failed = results.reduce((n, r) => n + r.fails, 0);
+  return { failed, passed, passRate: passed + failed ? passed / (passed + failed) : null };
+};
+
+/** `mustSay[1]` -> `mustSay`: what kind of thing went wrong, comparable across tasks. */
+const kindOf = (check: string): string => check.replace(/\[\d+\]$/, "");
+
+const isStale = (row: AnswerRow, now: Date): boolean =>
+  !row.asOf || now.getTime() - Date.parse(`${row.asOf}T00:00:00Z`) > STALE_AFTER_DAYS * 86_400_000;
+
+/**
+ * Run every approved row `runs` times, one run at a time: the model host serves one request well and two badly.
+ * A row's runs go back to back, so its prompt prefix is still in the server's cache for the repeats.
+ */
+export const evaluateKey = async (key: AnswerKey, runOne: (row: AnswerRow) => Promise<Observed>, opts: EvaluateOptions = {}): Promise<KeyReport> => {
+  const runs = opts.runs ?? 1;
+  if (!Number.isInteger(runs) || runs < 1 || runs > MAX_RUNS) throw new Error(`runs must be a whole number from 1 to ${MAX_RUNS}`);
+  const now = opts.now ?? new Date();
   const approved = key.tasks.filter((r) => r.approved);
   const results: TaskResult[] = [];
   for (const row of approved) {
-    try {
-      const seen = await runOne(row);
-      const failed = scoreRun(row.checks, seen);
-      results.push({ failed, id: row.id, status: failed.length ? "fail" : "pass", steps: seen.steps });
-    } catch (err) {
-      results.push({ error: err instanceof Error ? err.name : "Error", failed: [], id: row.id, status: "error", steps: null });
+    const holdout = row.holdout === true;
+    const result: TaskResult = { errors: 0, failed: {}, fails: 0, holdout, id: row.id, passes: 0, status: "error", steps: null };
+    for (let i = 0; i < runs; i++) {
+      try {
+        const seen = await runOne(row);
+        const failed = scoreRun(row.checks, seen);
+        result.steps = Math.max(result.steps ?? 0, seen.steps);
+        if (!failed.length) {
+          result.passes++;
+          continue;
+        }
+        result.fails++;
+        // Kept out of the result entirely, not just the printout, so nothing downstream can tune on it.
+        if (!holdout) for (const name of failed) result.failed[name] = (result.failed[name] ?? 0) + 1;
+      } catch (err) {
+        result.errors++;
+        result.error ??= err instanceof Error ? err.name : "Error";
+      }
     }
+    result.status = result.passes + result.fails === 0 ? "error" : !result.fails ? "pass" : !result.passes ? "fail" : "mixed";
+    results.push(result);
   }
-  const passed = results.filter((r) => r.status === "pass").length;
-  const failed = results.filter((r) => r.status === "fail").length;
+
+  const tuned = results.filter((r) => !r.holdout);
+  const held = results.filter((r) => r.holdout);
+  const kinds = new Map<string, number>();
+  for (const r of tuned) for (const [name, count] of Object.entries(r.failed)) kinds.set(kindOf(name), (kinds.get(kindOf(name)) ?? 0) + count);
   return {
+    ...score(tuned),
     drafts: key.tasks.length - approved.length,
-    errors: results.length - passed - failed,
-    failed,
-    passed,
-    passRate: passed + failed ? passed / (passed + failed) : null,
+    errors: results.reduce((n, r) => n + r.errors, 0),
+    failures: [...kinds].map(([kind, count]) => ({ count, kind })).sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind)),
+    holdout: held.length ? score(held) : null,
+    model: opts.model ?? null,
     results,
+    runsPerTask: runs,
+    stale: approved.filter((r) => isStale(r, now)).map((r) => r.id),
   };
 };
 
+const scoreLine = (s: Score): string =>
+  s.passRate === null ? "no run completed" : `${s.passed} of ${s.passed + s.failed} runs passed (${(s.passRate * 100).toFixed(0)}%)`;
+
 export const renderReport = (r: KeyReport): string => {
-  const score = r.passRate === null ? "no run completed" : `${r.passed} of ${r.passed + r.failed} passed (${(r.passRate * 100).toFixed(0)}%)`;
-  const lines = [`Answer key: ${score}`, `  Run errors: ${r.errors}   Unapproved drafts skipped: ${r.drafts}`];
+  const lines = [
+    `Answer key: ${scoreLine(r)}`,
+    `  Model: ${r.model ?? "not recorded"}   Runs per task: ${r.runsPerTask}`,
+    `  Run errors: ${r.errors}   Unapproved drafts skipped: ${r.drafts}`,
+  ];
+  if (r.holdout) lines.push(`  Held out: ${scoreLine(r.holdout)}  (a lower number than above means a change fit the key, not the work)`);
+  if (r.failures.length) lines.push(`  Most common failures: ${r.failures.map((f) => `${f.kind} ${f.count}`).join(", ")}`);
+  if (r.stale.length) lines.push(`  Re-check the expected answer (older than ${STALE_AFTER_DAYS} days or undated): ${r.stale.join(", ")}`);
   const width = Math.max(0, ...r.results.map((x) => x.id.length));
   for (const x of r.results) {
-    const detail = x.status === "error" ? `run failed (${x.error})` : `${x.steps} steps${x.failed.length ? `  ${x.failed.join(", ")}` : ""}`;
+    const counts = `${x.passes}/${x.passes + x.fails} passed${x.errors ? `, ${x.errors} errored (${x.error})` : ""}`;
+    const detail =
+      x.status === "error"
+        ? `run failed (${x.error})`
+        : `${counts}, up to ${x.steps} steps${x.holdout ? "  held out" : ""}${Object.keys(x.failed).length ? `  ${Object.entries(x.failed).map(([name, n]) => `${name} x${n}`).join(", ")}` : ""}`;
     lines.push(`  ${x.id.padEnd(width)}  ${x.status.toUpperCase().padEnd(5)}  ${detail}`);
   }
   return lines.join("\n");

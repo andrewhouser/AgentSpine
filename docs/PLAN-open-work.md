@@ -491,23 +491,10 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
   delete", after four weeks of SL1. Delete a learner whose output you never accept.
 - **SL6 A small private answer key (runner built 2026-11-22; You write the tasks).** `npm run eval:answer-key --
   /path/to/key.json` (`src/eval/answer-key.ts`). You: write the tasks on the Mini and record a first baseline.
-  Tested against stand-in models only, and not yet run on the real model. One pass per task, so a single flipped
-  result on a local model may be noise; SL7 must account for that before comparing two versions.
-- **SL6a Make the answer key hard to fool (Code, not started; before SL7).** Four small changes to
-  `src/eval/answer-key.ts`, from Anthropic's agent-building guide (via a video, 2026-12-10):
-  - *Held-out rows.* An optional `holdout: true` on a row. SL7 and any learner may not see these rows' checks, and the
-    report scores them apart from the rest, so a rewrite that only fits the tuned rows shows up as a gap between the
-    two numbers.
-  - *Repeat runs.* A `--runs N` flag (default 3) that runs each task N times and reports a pass count per task, with
-    failures listed by check name (`mustSay[1]`, `maxSteps`) and the most common first. This closes SL6's one-pass
-    noise problem, and fixing the most common failure first beats fixing the latest one.
-  - *Model id on every report.* Record which model and tier produced each report, so a baseline is tied to a model.
-    `docs/MODELS.md` says to re-run the key after any model swap on the model host and compare it with the last
-    baseline.
-  - *An "as of" date per row.* A row's expected answer can go stale when the facts behind it change, and then the
-    key, not the agent, is wrong. The report lists rows older than a limit set in code, for you to re-check, and
-    never changes or drops them itself.
-- **SL7 Test a candidate before asking (Code, not started; needs SL6 and SL6a).** Replay the current and proposed
+  Tested against stand-in models only, and not yet run on the real model. Since SL6a (built 2026-12-10, in the done
+  file) each task runs 3 times by default; when you write the tasks, give each an `asOf` date and mark two or three
+  `holdout: true`.
+- **SL7 Test a candidate before asking (Code, not started; needs SL6).** Replay the current and proposed
   versions on recent inputs and show the score beside the diff, one change per candidate, held-out rows scored
   separately and each version run the same number of times. Start with watcher rewrites
   (`src/learn/rewrite.ts`). Replays run pinned local and must be unable to send, write or publish. A better score
@@ -519,7 +506,7 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 
 Order: SL1 (nearest to done, and N2 gates the rest); LP1, LP2 and LP5; SC2, SC4, SC5 and SC6, then SC1's
 three-change measurement; SL2 feeding SC5; LP3, LP4 and LP6; the CP items as each decision is made. Within SL, the
-answer key (SL6, then SL6a) comes first because candidate testing (SL7) depends on it. SL8 can follow in either order.
+answer key (SL6) comes first because candidate testing (SL7) depends on it. SL8 can follow in either order.
 
 Decided 2026-11-25:
 

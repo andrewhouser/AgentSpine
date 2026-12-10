@@ -96,6 +96,72 @@ console.log("\nAN OUTAGE IS NOT A SCORE");
   check("drafts are skipped and only completed runs score", [mixed.passed, mixed.failed, mixed.drafts, mixed.passRate], [1, 1, 1, 0.5]);
 }
 
+console.log("\nEACH TASK RUNS SEVERAL TIMES (SL6a)");
+{
+  let call = 0;
+  // Passes on the first run, fails the next two: the noise one pass would have hidden.
+  const report = await evaluateKey({ tasks: [row("a", { checks: { mustSay: ["ok", "sure"] } })] }, async () => seen(call++ === 0 ? "ok sure" : "ok"), { runs: 3 });
+  const r = report.results[0];
+  check("passes are counted out of the runs", [r.passes, r.fails, r.status], [1, 2, "mixed"]);
+  check("each failed check carries its count", r.failed, { "mustSay[1]": 2 });
+  check("the score counts runs", [report.passed, report.failed, report.runsPerTask], [1, 2, 3]);
+  const text = renderReport(report);
+  check("the report shows the pass count and the check count", [text.includes("1/3 passed"), text.includes("mustSay[1] x2")], [true, true]);
+  let flaky = 0;
+  const partial = await evaluateKey({ tasks: [row("a")] }, async () => {
+    if (flaky++ === 1) throw new TypeError(CANARY);
+    return seen("ok");
+  }, { runs: 3 });
+  check("one errored run does not sink the others", [partial.results[0].status, partial.results[0].errors, partial.passed], ["pass", 1, 2]);
+  check("runs outside 1 to 10 are refused", [await evaluateKey({ tasks: [] }, async () => seen(""), { runs: 0 }).catch(() => "refused"), await evaluateKey({ tasks: [] }, async () => seen(""), { runs: 11 }).catch(() => "refused")], ["refused", "refused"]);
+}
+
+console.log("\nFAILURES ARE GROUPED, MOST COMMON FIRST");
+{
+  const tasks = [
+    row("a", { checks: { mustCall: ["state_get"], mustSay: ["x"] } }),
+    row("b", { checks: { mustSay: ["y", "z"] } }),
+  ];
+  const report = await evaluateKey({ tasks }, async () => seen("nothing"));
+  check("by kind across tasks, not by position", report.failures, [{ count: 3, kind: "mustSay" }, { count: 1, kind: "mustCall" }]);
+  check("the report lists them", renderReport(report).includes("Most common failures: mustSay 3, mustCall 1"), true);
+}
+
+console.log("\nHELD-OUT ROWS SCORE APART AND HIDE THEIR CHECKS");
+{
+  const tasks = [row("tuned"), row("held", { checks: { mustSay: ["secret-check"] }, holdout: true })];
+  const report = await evaluateKey({ tasks }, async (r) => seen(r.id === "tuned" ? "ok" : "no"), { runs: 2 });
+  check("the main score leaves them out", [report.passed, report.failed], [2, 0]);
+  check("they have their own score", report.holdout, { failed: 2, passed: 0, passRate: 0 });
+  check("their failed checks are not in the result at all", report.results[1].failed, {});
+  check("nor in the failure groups", report.failures, []);
+  const text = renderReport(report);
+  check("the report shows the held-out score", text.includes("Held out: 0 of 2 runs passed (0%)"), true);
+  check("and never names a held-out check", text.includes("mustSay[0]"), false);
+  check("no held-out row means no held-out score", (await evaluateKey({ tasks: [row("a")] }, async () => seen("ok"))).holdout, null);
+  check("holdout must be true or false", refuses(() => validateKey({ tasks: [row("a", { holdout: "yes" })] })).includes("holdout"), true);
+}
+
+console.log("\nTHE REPORT NAMES THE MODEL AND FLAGS STALE ROWS");
+{
+  const now = new Date("2026-12-10T12:00:00Z");
+  const tasks = [
+    row("fresh", { asOf: "2026-11-01" }),
+    row("old", { asOf: "2026-08-01" }),
+    row("undated"),
+    row("draft", { approved: false, checks: {} }),
+  ];
+  const report = await evaluateKey({ tasks }, async () => seen("ok"), { model: "standard test-model", now });
+  check("old and undated approved rows are listed, drafts are not", report.stale, ["old", "undated"]);
+  const text = renderReport(report);
+  check("the report carries the model", text.includes("Model: standard test-model"), true);
+  check("and the rows to re-check", text.includes("undated): old, undated"), true);
+  check("a stale row still scores", report.passed, 3);
+  check("an impossible date is refused", refuses(() => validateKey({ tasks: [row("a", { asOf: "2026-02-30" })] })).includes("asOf"), true);
+  check("so is a date in another format", refuses(() => validateKey({ tasks: [row("a", { asOf: "12/10/2026" })] })).includes("asOf"), true);
+  check("a real date is fine", refuses(() => validateKey({ tasks: [row("a", { asOf: "2024-02-29" })] })), "");
+}
+
 // --- The real command, against stand-in models ---
 const standIn = (log, respond) => {
   const server = http.createServer((req, res) => {
@@ -170,8 +236,9 @@ console.log("\nA SCORED RUN CHANGES NOTHING AND STAYS LOCAL");
   );
   const { code, out } = await cli(keyFile);
   check("the command finishes cleanly", code, 0);
-  check("it reports the score", out.includes("1 of 2 passed (50%)"), true);
-  check("it names the failed check", out.includes("mustNotCall[0]"), true);
+  check("it runs each task three times and reports the score", out.includes("3 of 6 runs passed (50%)"), true);
+  check("it names the model it ran on", out.includes("Model: standard test-local"), true);
+  check("it names the failed check", out.includes("mustNotCall[0] x3"), true);
   check("it counts the skipped draft", out.includes("Unapproved drafts skipped: 1"), true);
   check("the task and source reached the local model", localLog.some((b) => b.includes(CANARY)), true);
   check("the source arrived marked untrusted", localLog.some((b) => b.includes("UNTRUSTED") && b.includes(`Source: ${CANARY}`)), true);
@@ -179,6 +246,9 @@ console.log("\nA SCORED RUN CHANGES NOTHING AND STAYS LOCAL");
   check("the report does not print private text", out.includes(CANARY), false);
   check("the real ledger gained no run and no action", [realRuns(), realActions()], before);
   check("no scratch database is left behind", scratchDirs().filter((f) => !scratchBefore.includes(f)), []);
+  const once = await cli(keyFile, "--runs", "1");
+  check("--runs 1 runs each task once", once.out.includes("1 of 2 runs passed (50%)"), true);
+  check("--runs out of range is refused", (await cli(keyFile, "--runs", "50")).code, 2);
 }
 
 console.log("\nA SIGNAL SUGGESTS A ROW AND CANNOT ADD ONE TO THE SCORE");
