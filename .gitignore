@@ -85,3 +85,10 @@ services/diarize/.venv/
 # Python bytecode (the MFLUX and TTS services). Generated on each machine, never committed.
 __pycache__/
 *.pyc
+
+# ESP32 device firmware (firmware/). secrets.h holds Wi-Fi and the dashboard token.
+firmware/main/secrets.h
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old

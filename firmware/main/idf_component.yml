@@ -1,0 +1,6 @@
+dependencies:
+  # cJSON ships inside ESP-IDF 5.x and left it in 6.0, so 6.x needs a small change here first.
+  idf: ">=5.5,<6.0"
+  # Waveshare's own board package: display, touch, both codecs, the pin map.
+  waveshare/esp32_s3_touch_amoled_1_75: "^3.0.1"
+  lvgl/lvgl: "^9"

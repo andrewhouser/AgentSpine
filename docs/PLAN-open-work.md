@@ -27,10 +27,11 @@ the meeting sidecar offers a connection or a next move unasked) is proposed and 
 behaviour; it was built on 2026-11-29 at your word and is off until switched to Watch. Section 19 (harness fit, from Anthropic's
 harness write-up) is built at your word; what is left is measuring it on the local model. Section 20 (voiceprints: a voice you
 named is suggested in later meetings) is built at your word and off by default; what is left is measuring it on real
-meetings.
+meetings. Section 21 (a desk device: AgentSpine on a small ESP32 round screen) was started at your word on 2026-12-10;
+the first version compiles and has never run on the board.
 
 Section numbers are stable on purpose, because code comments and other docs point at them: 0, 8, 9, 10, 11, 12,
-13, 14, 15, 16, 17, 18, 19 and 20 are new, and 1 to 7 and 4a are as before.
+13, 14, 15, 16, 17, 18, 19, 20 and 21 are new, and 1 to 7 and 4a are as before.
 
 How to read the labels: **You** means it needs the Mini, a device, a real account or your decision. **Code**
 means it can be done in the repo and tested there. **Both** means code first, then a check by you.
@@ -1260,6 +1261,37 @@ screens (both build; web was checked against a seeded throwaway server).
   sharpen close pairs; wait for VP1 to show they are the problem.
 - Recurring meetings are matched by title with the digits taken out. A calendar series id would be sturdier, and
   the meeting does not keep one today.
+
+---
+
+## 21. A desk device: AgentSpine on a small round screen (added 2026-12-10)
+
+You bought a Waveshare ESP32-S3-Touch-AMOLED-1.75 (466 x 466 round touch screen, two microphones, a speaker
+connector, a card slot, Wi-Fi) to talk to AgentSpine without a phone or a Mac, and later to record meetings. The
+code is in `firmware/` and `firmware/README.md` is the guide. The device is only a microphone, a speaker and a
+screen: speech-to-text, the model and speech all stay on the server, and a device turn is an ordinary chat run, so
+the private-material rules and the approval queue apply unchanged. It cannot approve anything.
+
+- **ED1 (Both): tap-to-talk voice.** Written 2026-12-10, before the board arrived, against Waveshare's board package
+  and the routes the web hands-free mode already uses (`/api/voice`, `/api/voice/listen`, `/api/conversations`,
+  `/api/runs/:id/stream`, `/api/voice/plan`, `/api/voice/speak`). The server needed no change. It **compiles**
+  (ESP-IDF v5.5.6 on the MacBook, board package 3.0.2, LVGL 9; a 1.5 MB image) and has **never run on the
+  board**. What is left, in order: flash it; then check on the board the things marked UNVERIFIED in
+  `firmware/main/audio.c` and the starting numbers in `firmware/main/config.h` (microphone gain, speaker volume,
+  which microphone slot is used, whether opening one codec disturbs the other). The server must listen beyond
+  localhost with `DASHBOARD_TOKEN` set.
+- **ED2 (Decision, then Code): what the device holds.** It carries the full `DASHBOARD_TOKEN`, which opens every
+  route, in its flash, unencrypted. Fine on your desk; not fine in a bag. Before it leaves the house, either give
+  devices a narrow token of their own (voice and meeting upload only) or turn on flash encryption. Not designed.
+- **ED3 (Code, after ED1 works): record a meeting.** Two routes exist already. Live: `POST /api/meetings/remote`
+  with a source named in `policy.audio.remoteSources`, then 16 kHz mono PCM to `/api/meetings/:id/chunks`, numbered,
+  resumable (the device records at 24 kHz, so it resamples 3 to 2). Away from the LAN: record to the card and send
+  the file to `POST /api/meetings/import` when home. Open question first: whether two small microphones transcribe
+  a room well enough. Measure that with one real meeting before building either path.
+- **ED4 (Code, only if you want it): a wake word.** Espressif's ESP-SR runs on this chip, but a custom word needs
+  training or a stock substitute, and an always-on microphone costs battery. It also needs the speaker's signal as
+  an echo reference, which the published board package (3.0.2) does not expose; the newer board code in
+  Waveshare's own repo does (a four-slot microphone stream). Tap-to-talk may be enough.
 
 ---
 
