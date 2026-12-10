@@ -165,6 +165,15 @@ when rungs 1 to 5 pass and 6 to 8 pass or are consciously skipped. A4 confirm ea
 - **N1 memory provenance.** Built 2026-11-21: a friction note now records the run that first met the error
   (`recordFriction` takes the run id from the broker). Nothing uses `origin` to change recall or pruning, by design.
 
+### 4a. Leftovers from the reference docs
+
+- **The proposers' weekly trigger (built 2026-12-10).** `src/learn/weekly.ts`, called from the server's review sweep,
+  runs `runProposer` and then `runRewriter` once a week at the review's moment (Sunday from `REVIEW_HOUR`, outside
+  quiet hours), off until `PROPOSE_WEEKLY=true`. It marks the week before running, so a model host that is down costs
+  one week rather than a request every sweep, and a failed rewriter does not hide the proposals already queued.
+  Nothing new can be applied: the proposer queues disabled `schedule_create` cards and the rewriter `schedule_update`
+  diffs, and the rewriter still needs `REWRITE_ENABLED`. Suite: `test/learn-weekly.test.mjs`. Never run on the Mini.
+
 ---
 
 ## 5. Native apps and UI (`docs/archive/PLAN-native-apps-and-ui-refresh.md`)

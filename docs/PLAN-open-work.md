@@ -170,10 +170,9 @@ Section 0 is the priority in this area. What is left of the Nod items:
   the grace window; trigger from the daily prune tick with `CONSOLIDATE_EVERY_DAYS`, default 0). Three open
   questions to settle before building are listed in `LEARNING.md`. Section 13 H3 proposes lifecycle rules for
   6.2 taken from Hermes Agent's curator.
-- **The proposers have no trigger (decision).** Nothing in `src/` calls `runProposer` (`npm run propose`) or
-  `runRewriter` (`npm run rewrite`) except their own command lines, so they run only when you run them
-  (rechecked 2026-11-21). Decide whether a weekly trigger is wanted before turning on anything that depends on
-  them (ROLLOUT steps 3 and 5).
+- **The proposers' weekly trigger (built 2026-12-10, off until `PROPOSE_WEEKLY=true`).** You: switch it on in the
+  Mini's `.env` once ROLLOUT step 3 is done; the rewriter half also needs `REWRITE_ENABLED` (step 5). Never run on
+  the Mini.
 - **Meetings, `SPEC.md` section 15 note of 2026-07-30 (You).** Not rechecked since. Index something into a
   project so the sidecar and coach have a corpus; one dashboard Record, Stop, extract run against live speech;
   re-run the Phase 2 numbers against a real multi-person meeting (neither sample so far measures **recall**);
@@ -473,7 +472,8 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 ### SL. Self-learning: reflect on the work and propose what you had not asked for
 
 - **SL1 Switch on what is built (You).** In order: N2 live half, ROLLOUT step 3, then step 5. This settles the
-  open decision in 4a: yes to a weekly trigger for `runProposer`, and for `runRewriter` once step 5 is done.
+  open decision in 4a: yes to a weekly trigger for `runProposer`, and for `runRewriter` once step 5 is done. The
+  trigger is built (`PROPOSE_WEEKLY`, 4a); setting it is part of step 3.
   Run consolidation 6.0 on the Mini as 4a says.
 - **SL2 A weekly retrospective (built 2026-11-22, off until `RETRO_ENABLED=true`).** You: run N2's live eval, add
   this surface to it, then switch it on. Not yet run against the real model or a real week. The step cap is
@@ -481,7 +481,7 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 - **SL3 Signals of a bad answer (built 2026-11-22).** Nothing consumes them until SL2. The re-ask window and
   overlap are guesses to check on real weeks.
 - **SL4 Proposals that learn from their own outcomes (built 2026-11-22).** It takes effect only when the proposers
-  run, and they still have no trigger (SL1).
+  run, which is weekly once `PROPOSE_WEEKLY` is on (4a).
 - **SL4a Lessons wait for review (built 2026-11-22).** Not yet seen on a running app or against the Mini's real
   data.
 - **SL4b Recipes wait for review, and learned memory stays local (built 2026-11-22).** Older rows count as private,
@@ -498,7 +498,7 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
   versions on recent inputs and show the score beside the diff, one change per candidate, held-out rows scored
   separately and each version run the same number of times. Start with watcher rewrites
   (`src/learn/rewrite.ts`). Replays run pinned local and must be unable to send, write or publish. A better score
-  informs your decision and never approves a change. It has nothing to test until `runRewriter` has its trigger (SL1).
+  informs your decision and never approves a change. It has nothing to test until `PROPOSE_WEEKLY` and `REWRITE_ENABLED` are on and a watcher has run over budget.
 - **SL8 Version history and after-checks (built 2026-11-22).** All the thresholds are guesses to check on real
   weeks. History starts with the first change after this shipped, so a job has no earlier versions until then.
 

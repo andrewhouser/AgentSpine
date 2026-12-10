@@ -99,6 +99,7 @@ import { proposeSchedulesOff } from "./outbox-learn.ts";
 import { answerMessage, buildReview, recordWish, sendWeeklyReview } from "./outbox-review.ts";
 import { answerLesson, openLessons } from "./learn/lessons.ts";
 import { answerRetro, openRetroProposals, runRetro } from "./learn/retro.ts";
+import { runWeeklyLearners } from "./learn/weekly.ts";
 import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from "./learn/versions.ts";
 import { tick as instagramTick } from "./instagram/index.ts";
 import * as igQueue from "./instagram/queue.ts";
@@ -2886,6 +2887,9 @@ const sweepReview = (): Promise<boolean> => {
   proposeSchedulesOff();
   // Not awaited: a slow local model must not delay the review's own push. A no-op unless RETRO_ENABLED.
   void runRetro((t, b, o) => notify(t, b, o));
+  // The job proposer and the watcher rewriter, once a week at the same moment. Not awaited, for the same reason.
+  // A no-op unless PROPOSE_WEEKLY; the rewriter also needs REWRITE_ENABLED (src/learn/weekly.ts).
+  void runWeeklyLearners();
   return sendWeeklyReview((t, b, o) => notify(t, b, o));
 };
 setInterval(() => void sweepReview(), 5 * 60_000).unref();

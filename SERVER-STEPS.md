@@ -134,6 +134,7 @@ npm run checkin preview
 | `OUTGOING_ENFORCE` | `false` | Records first; decide in 6.5 |
 | `INBOX_SORT_MODE` | `off` | Must wait for the safety test in Part 4 |
 | `RETRO_ENABLED` | `false` | Needs its own safety test, which isn't built yet |
+| `PROPOSE_WEEKLY` | `false` | Runs the proposer (and the rewriter, if `REWRITE_ENABLED`) weekly; after ROLLOUT step 3 |
 | `CHECKIN_MODE` | `off` | Starts in 6.1 |
 | `HEADSUP_ENABLED` | `false` | Starts in 6.2. **If the line is missing, Heads-up is on** |
 

@@ -81,6 +81,8 @@ npm run digest 168           # "Auto-approval proposals" and "Worth deciding" bl
 
 - [ ] Reviewed proposed schedules. A proposed job is created **disabled** — approving it still
       runs nothing until you enable it, so approving is safe.
+- [ ] Once the dry run looks sensible, set `PROPOSE_WEEKLY=true` and restart, so the proposer runs by
+      itself every Sunday evening with the weekly review. Reversal: `PROPOSE_WEEKLY=false`.
 - [ ] Reviewed auto-approval proposals (Phase 2). Each is falsifiable: it lists the exact past
       confirmations the rule would have auto-run. Approve one only if that list is all things you
       would have said yes to anyway.
@@ -187,7 +189,8 @@ When ready to let it *propose* rewrites:
 REWRITE_ENABLED=true
 ```
 
-Even then it installs nothing: a rewrite lands in the confirmation queue as a **diff** you approve
+With `PROPOSE_WEEKLY=true` (step 3) the rewriter then runs every Sunday evening too; without it, only when you
+run `npm run rewrite`. Even then it installs nothing: a rewrite lands in the confirmation queue as a **diff** you approve
 or reject. This is the injection-persistence surface — a poisoned page reaching a task rewrite
 would become a standing instruction — so it ships last and stays diff-gated.
 

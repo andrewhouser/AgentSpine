@@ -706,7 +706,10 @@ nullable column. Un-retiring a row is a click in Settings → Memory during the 
 **Gap worth knowing (confirmed 2026-11-21).** `propose.ts` says it is "meant for a weekly schedule", but nothing
 in `src/` calls `runProposer` or `runRewriter` except their own command-line entry points
 (grep of all of `src/`, 2026-11-21), so today those two run only when someone runs the CLI. Phase 6 should not copy
-that: a learner with no trigger is a learner that never runs.
+that: a learner with no trigger is a learner that never runs. **Closed 2026-12-10:** `src/learn/weekly.ts` runs both
+once a week at the review's Sunday-evening moment, from the server's review sweep, off until `PROPOSE_WEEKLY=true`.
+It adds no power: both still only queue cards, and the rewriter still needs `REWRITE_ENABLED`. One try a week,
+marked before it runs.
 
 **Config knobs:** built with 6.0: `CONSOLIDATE_SIMILARITY` (0.75) and
 `CONSOLIDATE_GROUP_MAX` (6), both in `config.ts`. **Not yet `.env.example`**: the file was

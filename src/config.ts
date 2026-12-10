@@ -370,6 +370,12 @@ export const REWRITE_ENABLED = (env.REWRITE_ENABLED ?? "false") === "true";
 // off until N2's live injection eval has a baseline, like every other learner that reads a trace.
 export const RETRO_ENABLED = (env.RETRO_ENABLED ?? "false") === "true";
 
+// The weekly trigger for the job proposer and the watcher rewriter (src/learn/weekly.ts). Until this existed they ran
+// only from `npm run propose` and `npm run rewrite`. Off by default, like the retro beside it: the proposer reads your
+// requests and the rewriter is a model call over a watcher's task, so N2's live eval comes first. The rewriter still
+// needs REWRITE_ENABLED as well, so this alone never calls a model.
+export const PROPOSE_WEEKLY = (env.PROPOSE_WEEKLY ?? "false") === "true";
+
 // --- Memory consolidation (docs/LEARNING.md Phase 6) ---
 // Two memories whose stored embeddings score at or above this are CANDIDATES for being a
 // duplicate, a rephrasing, or an older version of one another. It sits below
