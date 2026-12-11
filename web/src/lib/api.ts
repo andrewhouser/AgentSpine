@@ -557,21 +557,21 @@ export const api = {
   removeInstagram: (id: string) => post<{ ok: boolean }>(`/api/instagram/queue/${encodeURIComponent(id)}/remove`),
   removeProjectSource: (projectId: number, sourceId: number) =>
     request<{ ok: boolean }>(`/api/projects/${projectId}/sources/${sourceId}`, { method: "DELETE" }),
-
   renameBoard: (id: number, name: string) => patch<Board>(`/api/boards/${id}`, { name }),
 
   renameConversation: (id: number, title: string) =>
     request<Conversation>(`/api/conversations/${id}`, { body: JSON.stringify({ title }), method: "PATCH" }),
+
   /** Re-make the final transcript from kept audio; `speakers` pins the head count (omit to detect). */
   reprocessMeeting: (id: number, speakers?: number) =>
     post<{ started: boolean }>(`/api/meetings/${id}/reprocess`, speakers ? { speakers } : {}),
   researchHeadsup: (id: number) => post<{ cards: number; error?: string; status: string }>(`/api/headsups/${id}/research`),
-
   /** Queue a job's earlier text for approval. It changes nothing by itself. */
   restoreScheduleVersion: (id: number, versionId: number) =>
     post<{ confirmationId: number; message: string }>(`/api/schedules/${id}/versions/${versionId}/restore`),
 
   retention: () => request<RetentionRule[]>("/api/retention"),
+
   /**
    * Grade a recall and reschedule the card, exactly as `study_cards review` does in chat. An
    * empty answer counts as forgotten. A 503 means the model gave no usable grade; the card is
@@ -579,24 +579,23 @@ export const api = {
    */
   reviewStudyCard: (id: number, answer: string) => post<StudyReview>(`/api/study/cards/${id}/review`, { answer }),
   revokeInstagram: (id: string) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/revoke`),
-
   run: (id: number) => request<{ actions: unknown[]; notes?: RunNote[]; run: Run; trace: unknown[] }>(`/api/runs/${id}`),
+
   runCheckin: () => post<CheckinResult>("/api/checkin/run"),
-
   runHeadsups: () => post<HeadsupRun>("/api/headsups/run"),
-  runSchedule: (id: number) => post<unknown>(`/api/schedules/${id}/run`),
 
+  runSchedule: (id: number) => post<unknown>(`/api/schedules/${id}/run`),
   /** Save the close-out, all of it or none. */
   saveMeetingCloseout: (id: number, plan: CloseoutPlan & { keepTranscript: boolean }) =>
     request<CloseoutSaved>(`/api/meetings/${id}/closeout`, { body: JSON.stringify(plan), method: "POST" }),
 
   saveReplyAsFile: (runId: number, name: string, projectId?: null | number) =>
     post<{ message: string; path: string }>("/api/files/save", { name, projectId, runId }),
+
   saveStyle: (name: string, body: { appliesTo: StyleAppliesTo; note: string }) =>
     request<WritingStyle>(`/api/styles/${encodeURIComponent(name)}`, { body: JSON.stringify(body), method: "PUT" }),
   /** A job's task changes, newest first. */
   scheduleVersions: (id: number) => request<{ versions: ScheduleVersion[] }>(`/api/schedules/${id}/versions`),
-
   search: (q: string) => request<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`),
 
   /**
@@ -627,25 +626,25 @@ export const api = {
       attachmentIds,
       task,
     }),
+
   /** "Something I wish I'd been told", stored as a preference memory. */
   sendOutboxWish: (text: string) => post<{ remembered: boolean }>("/api/outbox/wish", { text }),
   /** Switch check-in sources on or off; the server keeps the rest as they were and returns all of them. */
   setCheckinSources: (change: Partial<Record<CheckinSource, boolean>>) => post<Record<CheckinSource, boolean>>("/api/checkin/sources", change),
-
   /** Put a client in a project, or take it out with null. The server refuses a project that does not exist. */
   setClientProject: (id: number, projectId: null | number) => post<Client>(`/api/clients/${id}/project`, { projectId }),
 
   setConversationTier: (id: number, tier: null | string) =>
     request<Conversation>(`/api/conversations/${id}`, { body: JSON.stringify({ tier }), method: "PATCH" }),
-  setDefaultStyle: (name: string) => request<{ defaultStyle: string }>("/api/style-default", { body: JSON.stringify({ name }), method: "PUT" }),
 
+  setDefaultStyle: (name: string) => request<{ defaultStyle: string }>("/api/style-default", { body: JSON.stringify({ name }), method: "PUT" }),
   setDial: (feature: string, mode: DialLevel) => post<Dial>(`/api/modes/${encodeURIComponent(feature)}`, { mode }),
 
   setHeadsupPrefs: (patch: Record<string, unknown>) => post<HeadsupPrefs>("/api/headsups/prefs", patch),
+
   /** Change what a filed meeting keeps in its project: the full transcript, or only the summary. */
   setMeetingKeep: (id: number, keepTranscript: boolean) =>
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ keepTranscript }), method: "PATCH" }),
-
   /** File a finished meeting under a project, and say whether its full transcript stays searchable there. */
   setMeetingProject: (id: number, projectId: null | number, keepTranscript?: boolean) =>
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ keepTranscript, projectId }), method: "PATCH" }),
@@ -658,10 +657,10 @@ export const api = {
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ title }), method: "PATCH" }),
 
   setOnTeam: (id: number, on: boolean) => post<Person>(`/api/people/${id}/team`, { on }),
+
   /** Name a speaker in a finished meeting; an empty name goes back to "Speaker N". */
   setSpeakerName: (id: number, index: number, name: string) =>
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),
-
   /** Synthesise `text`. Resolves to WAV audio; rejects with the service's own reason. */
   speak: async (text: string): Promise<Blob> => {
     const token = getToken();
@@ -677,20 +676,20 @@ export const api = {
     }
     return res.blob();
   },
+
   /** Today plus what is ahead (section 15, R1). Seen and Later stay on the Today routes. */
   spine: () => request<Spine>("/api/spine"),
-
   starRun: (runId: number, starred: boolean) => post<{ ok: boolean }>(`/api/runs/${runId}/star`, { starred }),
 
   startDictation: () => post<{ device: string }>("/api/dictate/start"),
+
   startMeeting: (device: string, projectId: null | number, title?: string) =>
     post<{ meetingId: number }>("/api/meetings", { device, projectId, title }),
-
   status: () =>
     request<{ cloud?: { configured: boolean; host: null | string; model: null | string }; inbox?: null | number; lastRun?: FinishedRun | null; queue: { depth: number; running: boolean }; quiet?: boolean; schedules: number }>("/api/status"),
+
   stopDictation: () => post<{ text: string }>("/api/dictate/stop"),
   stopMeeting: () => post<{ meetingId: number }>("/api/meetings/stop"),
-
   /** Stop a running turn. It ends at its next safe point; the stream's run_end says "stopped". */
   stopRun: (runId: number) => post<{ ok: boolean }>(`/api/runs/${runId}/stop`),
 
@@ -708,8 +707,8 @@ export const api = {
   today: () => request<Today>("/api/today"),
 
   todayLater: (key: string, undo = false) => post<Today>("/api/today/later", { key, undo }),
-  todayLaterClear: () => post<Today>("/api/today/later", { all: true, undo: true }),
 
+  todayLaterClear: () => post<Today>("/api/today/later", { all: true, undo: true }),
   todaySeen: () => post<Today>("/api/today/seen"),
 
   toggleSchedule: (id: number, enabled: boolean) =>
@@ -722,6 +721,7 @@ export const api = {
     patch<BoardNote>(`/api/boards/notes/${id}`, fields),
 
   updateHeadsupDate: (id: number, edit: HeadsupDateEdit) => patch<HeadsupDates & { withdrawn: number }>(`/api/headsups/dates/${id}`, edit),
+
   updateProject: (id: number, fields: { instructions?: string; instructionsFile?: null | string; name?: string; transcriptRetentionDays?: null | number }) =>
     request<Project>(`/api/projects/${id}`, { body: JSON.stringify(fields), method: "PATCH" }),
   /**
@@ -755,6 +755,13 @@ export const api = {
       method: "POST",
     });
   },
+  /** Host a JPEG chosen in the post editor and get back its public address (src/instagram/media.ts). */
+  uploadInstagramImage: (file: Blob, surface: "feed" | "story") =>
+    request<{ sha256: string; url: string }>(`/api/instagram/upload?${new URLSearchParams({ surface })}`, {
+      body: file,
+      headers: { "Content-Type": "image/jpeg" },
+      method: "POST",
+    }),
   upsertClient: (fields: {
     email?: string;
     name: string;

@@ -170,6 +170,8 @@ check("the Gmail and Calendar APIs are called only from src/google and config", 
 // module is able to ask Meta for.
 
 console.log("\nTHE INSTAGRAM TOKEN: WHO CAN NAME IT");
+check("only config and media.ts name MEDIA_STORE_PATH", filesMatching(/\bMEDIA_STORE_PATH\b/), ["src/config.ts", "src/instagram/media.ts"]);
+check("only the dashboard's server can host a picture: no tool, no runner, no CLI", filesMatching(/instagram\/media(\.ts)?"/).concat(filesMatching(/"\.\/media\.ts"/).filter((f) => f.startsWith("src/instagram/"))).sort(), ["src/server.ts"]);
 check("only config and token.ts name INSTAGRAM_TOKEN_PATH", filesMatching(/\bINSTAGRAM_TOKEN_PATH\b/), ["src/config.ts", "src/instagram/token.ts"]);
 check("the token's file name appears only where config sets it", filesMatching(/instagram-token/), ["src/config.ts"]);
 check("token.ts is imported only inside src/instagram", filesMatching(/from\s+"[^"]*\/token(\.ts)?"/).filter((f) => /instagram/.test(sources[f])), ["src/instagram/index.ts", "src/instagram/insights.ts", "src/instagram/runner.ts"]);

@@ -1207,6 +1207,8 @@ export interface InstagramPostFields {
 }
 
 export interface InstagramQueue {
+  /** This server has somewhere to host a picture, so the editor can take a file as well as an address. */
+  canUpload?: boolean;
   enabled: boolean;
   live: boolean;
   rows: InstagramQueueRow[];

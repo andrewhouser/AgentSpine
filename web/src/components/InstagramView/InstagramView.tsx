@@ -26,6 +26,8 @@ const STATUS_WORDS: Record<string, string> = {
 };
 
 interface EditorProps {
+  /** The server can host a picture, so offer a file picker beside the address. */
+  canUpload: boolean;
   onClose: () => void;
   onSaved: () => void;
   /** The post being changed, or null for a new one. */
@@ -37,7 +39,7 @@ interface EditorProps {
  * (account, zone, window). Saving a change to the caption, image, time or live gate ends the post's approval, so the
  * card has to be read and approved again: what is approved is always the exact content.
  */
-const Editor = ({ onClose, onSaved, row }: EditorProps) => {
+const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
   const [surface, setSurface] = useState<"feed" | "story">(row?.surface === "story" ? "story" : "feed");
   const [title, setTitle] = useState(row?.titleSet ? row.title : "");
   const [when, setWhen] = useState(row ? row.publishLocal.replace(" ", "T") : "");
@@ -45,8 +47,23 @@ const Editor = ({ onClose, onSaved, row }: EditorProps) => {
   const [imageUrl, setImageUrl] = useState(row?.imageUrl ?? "");
   const [requireLive, setRequireLive] = useState(row?.requireLive ?? false);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState("");
   const story = surface === "story";
+
+  // The picture is hosted first and the post is saved second, so a failed save leaves the address in the field.
+  const upload = async (file: File | undefined): Promise<void> => {
+    if (!file) return;
+    setUploading(true);
+    setProblem("");
+    try {
+      setImageUrl((await api.uploadInstagramImage(file, surface)).url);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const save = async (): Promise<void> => {
     setBusy(true);
@@ -78,7 +95,7 @@ const Editor = ({ onClose, onSaved, row }: EditorProps) => {
           <button className={dialog.secondary} disabled={busy} onClick={onClose} type="button">
             Cancel
           </button>
-          <button className={dialog.primary} disabled={busy || !when || !imageUrl.trim()} onClick={() => void save()} type="button">
+          <button className={dialog.primary} disabled={busy || uploading || !when || !imageUrl.trim()} onClick={() => void save()} type="button">
             {row ? "Save changes" : "Add to the queue"}
           </button>
         </>
@@ -126,6 +143,15 @@ const Editor = ({ onClose, onSaved, row }: EditorProps) => {
         </span>
         {/^https:\/\//.test(imageUrl.trim()) && <img alt="" className={own.preview} src={imageUrl.trim()} />}
       </label>
+      {canUpload && (
+        <label className={own.field}>
+          <span className={own.label}>Or choose a JPEG from this computer</span>
+          <input accept="image/jpeg" className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0])} type="file" />
+          <span className={own.hint}>
+            {uploading ? "Uploading…" : "It is uploaded to your image host and its address is filled in above. The picture is public as soon as it uploads."}
+          </span>
+        </label>
+      )}
       <label className={own.checkRow}>
         <input checked={requireLive} onChange={(e) => setRequireLive(e.target.checked)} type="checkbox" />
         Hold it until the stream is live
@@ -321,7 +347,7 @@ export const InstagramView = () => {
           {showClosed ? "Hide posted and skipped" : `Show posted and skipped (${closed.length})`}
         </button>
       )}
-      {editing && <Editor onClose={() => setEditing(null)} onSaved={reload} row={editing === "new" ? null : editing} />}
+      {editing && <Editor canUpload={queue.canUpload === true} onClose={() => setEditing(null)} onSaved={reload} row={editing === "new" ? null : editing} />}
       {removing && (
         <ConfirmDialog
           confirmLabel="Delete"

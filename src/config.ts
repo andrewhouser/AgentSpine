@@ -1191,6 +1191,10 @@ export const GOOGLE_WRITE_SCOPES = [
 // the repo and 0600, like the Google tokens, and named by src/instagram/token.ts alone (pinned in
 // test/architecture.test.mjs). It never goes in policy.json, the database or a log line.
 export const INSTAGRAM_TOKEN_PATH = env.INSTAGRAM_TOKEN_PATH ?? path.join(CONFIG_DIR, "instagram-token.json");
+// Where a picture chosen in the dashboard's post editor is hosted: the key, bucket and public address of one
+// object store bucket that holds nothing else. Same handling as the token above, and named by
+// src/instagram/media.ts alone. Absent, the editor takes an address and offers no file picker.
+export const MEDIA_STORE_PATH = env.MEDIA_STORE_PATH ?? path.join(CONFIG_DIR, "r2-upload.json");
 
 /** Load OAuth client id/secret from env, or from a client_secret_*.json in CONFIG_DIR. */
 export const loadGoogleCreds = (): { clientId: string; clientSecret: string } | null => {

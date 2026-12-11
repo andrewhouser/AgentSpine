@@ -92,6 +92,31 @@ that keep that inside the original decision:
 - **Delete (`remove` in the CLI) deletes a queue row, never a post.** Only a waiting, skipped or failed row can go. A
   published row is the record of a public post, and the API client still has no delete call.
 
+### 2026-12-11: the editor may host a picture
+
+The editor took an image by address only, so a picture had to be put on a public host by hand
+before a post could be written. The owner asked for a file picker. This is a second public write
+and a second credential, so it is recorded here (`src/instagram/media.ts`):
+
+- **It writes to one bucket that holds nothing else.** The key is an object read and write key
+  for that bucket alone. It was tested on the day: a write to its own bucket succeeded and a
+  write to each of two other buckets in the same account was refused (403). It is deliberately
+  not the bucket the kit's images are served from, because an object key can also overwrite.
+- **An object is named by its content**, `uploads/<sha256>.jpg`. The same bytes land on the same
+  name and nothing is replaced by different bytes, so a cached copy is never stale and an
+  approved post's picture cannot change under it. (The same day, twelve kit images were
+  overwritten in place and the CDN served the old copies for up to four hours.)
+- **Only a picture the queue would accept is uploaded.** `imageFactsOf` runs first. The address
+  then goes through the editor's ordinary path, which fetches and hashes the hosted copy.
+- **Only the dashboard's server reaches it.** No tool, runner or CLI imports `media.ts`, and it
+  alone names the credential file; `test/architecture.test.mjs` pins both.
+- **A picture is public as soon as it uploads**, before any approval. That is the person at the
+  dashboard choosing to publish a file. Nobody is told its address until a post uses it.
+- **There is no delete.** Deleting a post leaves its picture in the bucket.
+- **No new dependency.** The request is signed (AWS Signature Version 4) with `node:crypto`.
+- **Off unless the file exists.** Without `r2-upload.json` in the config directory the editor
+  offers the address field alone.
+
 ## How it works
 
 | Piece | File | What it does |
@@ -237,6 +262,22 @@ rather than approved unread. Posted and skipped rows are folded away until asked
 Each week after that: render the new dated flyer in djlive, add its occurrences to
 `instagram-plan.json`, upload the image, seed again, approve.
 
+**Optional: let the editor host pictures.** Make a bucket that holds only these pictures and give
+it a public address. Create an S3-style key for it with object read and write on that bucket and
+nothing else. Then write `~/.config/agentspine/r2-upload.json`, mode 0600:
+
+```json
+{
+  "access_key_id": "...",
+  "secret_access_key": "...",
+  "endpoint": "https://<account id>.r2.cloudflarestorage.com",
+  "bucket": "example-media",
+  "public_base": "https://media.example.com/"
+}
+```
+
+Restart the dashboard and New post and Edit show a file picker under the image address.
+
 ## A carousel kit for a gig (files only)
 
 `npm run carousel -- <facts.json>` (`src/carousel/`, section 14 U10 of the plan) draws a set of
@@ -308,9 +349,11 @@ Not verified, because nothing has been published through the API yet:
 
 ## Known gaps
 
-- The dashboard's editor (2026-12-11) takes an image by address only. There is no upload: the picture has to be on
-  a public host first. A new post gets the default 12 hour window, which the editor cannot change, and a row's id
-  keeps its original slot when its time is edited.
+- A new post gets the default 12 hour window, which the editor cannot change, and a row's id keeps its original
+  slot when its time is edited.
+- Pictures hosted from the editor are never cleaned up. A post that is deleted, or a picture that is replaced
+  before saving, leaves its object in the bucket.
+- The image host was written for and tested against Cloudflare R2 only (region `auto`, path-style address).
 - The iPhone and Mac queue screens cannot edit, add or remove, and do not show the new title or picture.
 
 - The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, with the hash of the

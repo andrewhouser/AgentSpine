@@ -17,6 +17,7 @@ export const isolate = (name) => {
   process.env.MODES_PATH = path.join(root, "modes.json");
   process.env.AGENTSPINE_CONFIG_DIR = path.join(root, "config");
   process.env.INSTAGRAM_TOKEN_PATH = path.join(root, "config", "instagram-token.json");
+  process.env.MEDIA_STORE_PATH = path.join(root, "config", "r2-upload.json");
   process.env.EMBEDDINGS_URL = "";
   return root;
 };
