@@ -89,7 +89,7 @@ that keep that inside the original decision:
   runner compares that digest again before publishing, as before.
 - **A seed leaves a hand-edited row alone** (`edited_at`), or the next import would undo the
   edit. It also no longer adds a slot whose window has already passed.
-- **Remove deletes a queue row, never a post.** Only a waiting, skipped or failed row can go. A
+- **Delete (`remove` in the CLI) deletes a queue row, never a post.** Only a waiting, skipped or failed row can go. A
   published row is the record of a public post, and the API client still has no delete call.
 
 ## How it works
@@ -230,7 +230,7 @@ In order. Steps 1 to 7 were done once on 2026-12-11; 8 and 9 have not been.
 
 The dashboard has the same queue under **Instagram** (in the sidebar's More): one card per post with its
 picture, where and when it goes, a title and the caption word for word, and the ids and fingerprints under
-Details. Each card has Approve or Take the approval back, Edit and Remove, and New post adds one that is in no
+Details. Each card has Approve or Take the approval back, Edit and Delete, and New post adds one that is in no
 kit. Approve sends the content hash that was on screen, so a row that changed after the page loaded is refused
 rather than approved unread. Posted and skipped rows are folded away until asked for.
 

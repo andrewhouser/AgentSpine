@@ -203,7 +203,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
           )}
           {(waiting || r.status === "skipped" || r.status === "failed") && (
             <button className={styles.button} disabled={busy} onClick={onRemove} type="button">
-              Remove
+              Delete
             </button>
           )}
           {r.permalink && (
@@ -324,16 +324,16 @@ export const InstagramView = () => {
       {editing && <Editor onClose={() => setEditing(null)} onSaved={reload} row={editing === "new" ? null : editing} />}
       {removing && (
         <ConfirmDialog
-          confirmLabel="Remove"
+          confirmLabel="Delete"
           danger
-          message={`Remove "${removing.title}" (${removing.dueLabel}) from the queue? This deletes the queue entry only. Nothing on Instagram is touched.`}
+          message={`Delete "${removing.title}" (${removing.dueLabel}) from the queue? This deletes the queue entry only. Nothing on Instagram is touched.`}
           onClose={() => setRemoving(null)}
           onConfirm={async () => {
             await api.removeInstagram(removing.id);
             setRemoving(null);
             reload();
           }}
-          title="Remove this post"
+          title="Delete from the queue"
         />
       )}
     </div>
