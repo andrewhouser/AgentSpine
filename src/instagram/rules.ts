@@ -6,8 +6,12 @@
  * these are the values most likely to be wrong the next time someone opens this file.
  */
 
-/** Instagram API with Instagram Login. "The latest version is: v27.0" (media insights reference). */
-export const GRAPH_HOST = "https://graph.instagram.com";
+/**
+ * Instagram API with Unified Login, which is served from the Facebook Graph host. It was
+ * graph.instagram.com until 2026-12-11 (docs/INSTAGRAM.md, decisions). "The latest version is:
+ * v27.0" (media insights reference).
+ */
+export const GRAPH_HOST = "https://graph.facebook.com";
 export const GRAPH_VERSION = "v27.0";
 
 /**
@@ -67,16 +71,17 @@ export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 export const FEED_ASPECT_MIN = 4 / 5;
 export const FEED_ASPECT_MAX = 1.91;
 
+/** A row's title is a private label on the queue screen, so its length is only about the layout. */
+export const TITLE_MAX_CHARS = 80;
+
 /** Request timeout. A slow answer from Meta is treated as an unknown outcome, not as a failure. */
 export const API_TIMEOUT_MS = 30_000;
 
 /**
- * Tokens last 60 days and can be refreshed once they are 24 hours old (refresh_access_token
- * reference). Refreshing at 30 days leaves a month of slack for a Mini that was switched off.
+ * The digest starts warning this many days before the token dies. That only applies to a token
+ * stored with an expiry: the Unified Login configuration this was set up with issues one that
+ * never expires, and nothing refreshes a token any more (there is no refresh call on this host).
  */
-export const TOKEN_MIN_AGE_MS = 24 * 3_600_000;
-export const TOKEN_REFRESH_AFTER_MS = 30 * 24 * 3_600_000;
-/** The digest starts warning this many days before the token dies. */
 export const TOKEN_WARN_DAYS = 10;
 
 /**

@@ -184,7 +184,8 @@ check("its request helper is typed to GET and POST only", /const call = async \(
 check("every call it makes uses GET or POST", [...new Set([...igApi.matchAll(/\bcall\(\s*"([A-Z]+)"/g)].map((m) => m[1]))].sort(), ["GET", "POST"]);
 check("it has exactly two writes: create a container, and publish one", [...igApi.matchAll(/\bcall\(\s*"POST",\s*"([^"]+)"/g)].map((m) => m[1]), ["create container", "publish"]);
 check("it has no delete, comment, message or profile call", /["'`]DELETE["'`]|\/comments\b|\/messages\b|\/replies\b|comment_enabled/.test(igApi), false);
-check("the API host is named in one place", filesMatching(/graph\.instagram\.com/), ["src/instagram/rules.ts"]);
+check("the API host is named in one place", filesMatching(/graph\.(facebook|instagram)\.com/), ["src/instagram/rules.ts"]);
+check("only the dashboard's server and the CLI can write, change or remove a post by hand: no tool, no runner", filesMatching(/instagram\/edit(\.ts)?"/).concat(filesMatching(/"\.\/edit\.ts"/).filter((f) => f.startsWith("src/instagram/"))).sort(), ["src/instagram/cli.ts", "src/server.ts"]);
 check("the client is built only inside src/instagram", filesMatching(/\bcreateClient\s*\(/), ["src/instagram/index.ts", "src/instagram/insights.ts", "src/instagram/runner.ts"]);
 
 console.log("\nTHE INSTAGRAM RUNNER: ONE PLACE PUBLISHES, AND IT CLAIMS FIRST");

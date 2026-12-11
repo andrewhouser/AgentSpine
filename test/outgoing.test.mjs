@@ -11,6 +11,8 @@ import path from "node:path";
 
 const enforcing = process.argv.includes("--enforce");
 process.env.SPINE_DB_PATH = path.join(os.tmpdir(), `agentspine-outgoing-${enforcing ? "e" : "l"}-${process.pid}-${Date.now()}.db`);
+// This machine's own modes.json must not reach the suite: a dial set to "on" there changes what is asserted here.
+process.env.MODES_PATH = path.join(os.tmpdir(), `agentspine-outgoing-no-modes-${process.pid}.json`);
 process.env.EMBEDDINGS_URL = "";
 process.env.NOTIFY_ON_CONFIRMATION = "false";
 process.env.OUTGOING_ENFORCE = enforcing ? "true" : "false";

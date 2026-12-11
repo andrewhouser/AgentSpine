@@ -11,6 +11,8 @@ import path from "node:path";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-hu-prefs-"));
 process.env.SPINE_DB_PATH = path.join(root, "t.db");
+// A machine whose .env has HEADSUP_ENABLED=false would answer "disabled" to everything asserted here.
+process.env.HEADSUP_ENABLED = "true";
 process.env.EMBEDDINGS_URL = "";
 process.env.AERODATABOX_RAPIDAPI_KEY = "k";
 process.env.POLICY_PATH = path.join(root, "policy.json");

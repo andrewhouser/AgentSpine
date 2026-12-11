@@ -1153,20 +1153,57 @@ export interface PlanStep {
 /** What a turn looks like while it is still running. */
 /** One post in the Instagram queue, as GET /api/instagram/queue gives it (src/instagram/queue.ts rowForClient). */
 export interface InstagramQueueRow {
+  account: string;
   approved: boolean;
+  approvedAt: null | string;
+  approvedBy: null | string;
   /** Approved once, but the content changed since, so the approval no longer counts. */
   approvedChanged: boolean;
   blockers: string[];
-  /** The post exactly as it will go out: the approval card's text. */
+  /** Exactly what will be posted. Empty for a Story, which takes no caption through the API. */
+  caption: string;
+  /** The post as the CLI and the approval card print it. */
   card: string;
+  condition: null | string;
+  /** When it is due, written out in the row's own zone. */
+  dueLabel: string;
+  /** Changed or made by hand on this screen, so a seed leaves it alone. */
+  edited: boolean;
+  expiresAt: string;
   /** The content digest an approval must name. */
   hash: string;
+  held: null | string;
   id: string;
+  /** The kit file the image came from, or null when it was set by URL. */
+  imageFile: null | string;
+  imageSha256: null | string;
+  /** The public address Meta fetches the image from. */
+  imageUrl: null | string;
   kind: string;
+  lastError: null | string;
+  note: null | string;
   permalink: null | string;
   publishAt: string;
+  /** "YYYY-MM-DD HH:mm" in the row's zone: what the editor's time field holds. */
+  publishLocal: string;
+  requireLive: boolean;
   status: string;
   surface: string;
+  /** A private label, never posted. Read off the image's file name when nobody has set one. */
+  title: string;
+  titleSet: boolean;
+  tz: string;
+  untilLabel: string;
+}
+
+/** What the queue screen may send when it changes a post or writes a new one (src/instagram/edit.ts). */
+export interface InstagramPostFields {
+  caption?: string;
+  imageUrl?: string;
+  publishLocal?: string;
+  requireLive?: boolean;
+  surface?: "feed" | "story";
+  title?: string;
 }
 
 export interface InstagramQueue {

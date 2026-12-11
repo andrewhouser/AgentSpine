@@ -105,6 +105,7 @@ import { deleteVoice, dismissSuggestion, listVoices } from "./meetings/voiceprin
 import { VOICEPRINTS_ENABLED } from "./config.ts";
 import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from "./learn/versions.ts";
 import { tick as instagramTick } from "./instagram/index.ts";
+import * as igEdit from "./instagram/edit.ts";
 import * as igQueue from "./instagram/queue.ts";
 import { INTERVAL_HOURS as CHECKIN_INTERVAL_HOURS } from "./checkin/rules.ts";
 import { shownLabels, sortInbox, sweepInboxSort } from "./checkin/buckets.ts";
@@ -1351,6 +1352,29 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         const b = seg[4] === "approve" ? await readBody(req) : {};
         const r = seg[4] === "approve" ? igQueue.approveIfUnchanged(id, String(b?.hash ?? ""), "dashboard") : igQueue.revoke(id);
         return r.ok ? sendJson(res, 200, igQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
+      }
+      // Writing, changing and removing a post by hand (src/instagram/edit.ts, decision of 2026-12-11). These are for
+      // the person at the dashboard: no tool reaches them. An edit ends the row's approval, the account is the
+      // policy's, and only the fields named here are read from the body.
+      const fields = (b: any): igEdit.Changes => ({
+        ...(typeof b?.caption === "string" ? { caption: b.caption } : {}),
+        ...(typeof b?.imageUrl === "string" ? { imageUrl: b.imageUrl } : {}),
+        ...(typeof b?.publishLocal === "string" ? { publishLocal: b.publishLocal } : {}),
+        ...(typeof b?.requireLive === "boolean" ? { requireLive: b.requireLive } : {}),
+        ...(typeof b?.title === "string" ? { title: b.title } : {}),
+      });
+      if (m === "POST" && seg.length === 3) {
+        const b = await readBody(req);
+        const r = await igEdit.createRow({ ...fields(b), surface: b?.surface === "story" ? "story" : "feed" }, loadPolicy().instagram?.account ?? "");
+        return r.ok ? sendJson(res, 200, igQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
+      }
+      if (m === "POST" && seg.length === 5 && seg[4] === "edit") {
+        const r = await igEdit.editRow(decodeURIComponent(seg[3]), fields(await readBody(req)));
+        return r.ok ? sendJson(res, 200, igQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
+      }
+      if (m === "POST" && seg.length === 5 && seg[4] === "remove") {
+        const r = igEdit.removeRow(decodeURIComponent(seg[3]));
+        return r.ok ? sendJson(res, 200, { ok: true }) : sendJson(res, 409, { error: r.reason });
       }
     }
 

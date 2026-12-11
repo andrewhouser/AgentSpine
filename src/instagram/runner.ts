@@ -29,7 +29,7 @@
 import { createHash } from "node:crypto";
 import type { NotifyOpts } from "../notify.ts";
 import type { Policy } from "../types.ts";
-import { ERR, InstagramApiError, createClient } from "./api.ts";
+import { ERR, InstagramApiError, accountNames, createClient, pickAccount } from "./api.ts";
 import type { FetchLike, InstagramClient } from "./api.ts";
 import * as q from "./queue.ts";
 import type { QueueRow } from "./queue.ts";
@@ -126,15 +126,14 @@ const makeContext = (deps: RunnerDeps) => {
 
   return {
     client,
-    /** The token's own account, and whether it is the one the policy names. */
+    /** Whether the token was given the account the policy names, and that account's id. */
     account: (): Promise<Check<{ userId: string }>> =>
       (account ??= (async () => {
         if (!want) return { ok: false as const, reason: 'policy.json names no "instagram.account"' };
         try {
-          const me = await client.me();
-          if (cleanAccount(me.username) !== want) {
-            return { ok: false as const, reason: `the stored token belongs to @${cleanAccount(me.username)}, not @${want}` };
-          }
+          const accounts = await client.accounts();
+          const me = pickAccount(accounts, want);
+          if (!me) return { ok: false as const, reason: `the stored token is for ${accountNames(accounts)}, not @${want}` };
           return { ok: true as const, userId: me.userId };
         } catch (e) {
           return { ok: false as const, reason: `could not verify the account (${errText(e)})` };

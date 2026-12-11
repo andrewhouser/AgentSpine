@@ -118,6 +118,8 @@ export interface QueueRow {
   container_created_at: null | string;
   container_id: null | string;
   created: string;
+  /** When a person last changed this row on the dashboard, or made it there. A seed leaves such a row alone. */
+  edited_at: null | string;
   expedite: number;
   expires_at: string;
   hold_notified: null | string;
@@ -142,8 +144,19 @@ export interface QueueRow {
   require_live: number;
   status: Status;
   surface: Surface;
+  /** A private label for the queue screen. Never posted, and not part of what is approved. */
+  title: null | string;
   tz: string;
   updated: string;
+}
+
+// Columns added after the table first shipped. CREATE TABLE IF NOT EXISTS leaves an existing table as it is, so each
+// is added once here. Neither is part of `contentHash`: a title is a private label and `edited_at` is bookkeeping, and
+// adding them must not void an approval that was given before they existed.
+{
+  const have = new Set((rawDb.prepare("PRAGMA table_info(instagram_posts)").all() as { name: string }[]).map((c) => c.name));
+  if (!have.has("title")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN title TEXT");
+  if (!have.has("edited_at")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN edited_at TEXT");
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -199,7 +212,7 @@ export const isApproved = (r: QueueRow): boolean => r.approved === 1 && r.approv
 export const blockers = (r: QueueRow): string[] => {
   const out: string[] = [];
   if (r.problem) out.push(r.problem);
-  if (!r.image_sha256) out.push("the image file was not found when the queue was seeded");
+  if (!r.image_sha256) out.push(r.image_path ? "the image file was not found when the queue was seeded" : "the row has no image yet");
   if (!r.image_url) out.push("the image has no public URL yet (seed again with the hosting base URL)");
   return out;
 };
@@ -319,7 +332,7 @@ export const describeRow = (r: QueueRow): string => {
     `  Due:       ${due}`,
     `  Window:    not published after ${until}${r.require_live ? "; held until the stream status is live" : ""}`,
     `  Image:     ${r.image_url ?? "(no public URL yet)"}`,
-    `             file ${r.image_path || "(none)"}, sha256 ${r.image_sha256 ?? "(not hashed)"}`,
+    `             ${r.image_path ? `file ${r.image_path}` : "no kit file (set by URL)"}, sha256 ${r.image_sha256 ?? "(not hashed)"}`,
     `  Approved:  ${isApproved(r) ? `yes, ${r.approved_at} by ${r.approved_by}` : r.approved ? "NO: the content changed after it was approved" : "no"}`,
   ];
   if (r.release_condition) lines.push(`  Condition: ${r.release_condition}`);
@@ -337,18 +350,50 @@ export const describeRow = (r: QueueRow): string => {
  * so the screen cannot approve a row that changed after it was shown.
  */
 export const rowForClient = (r: QueueRow) => ({
+  account: r.account,
   approved: isApproved(r),
+  approvedAt: isApproved(r) ? r.approved_at : null,
+  approvedBy: isApproved(r) ? r.approved_by : null,
   approvedChanged: r.approved === 1 && !isApproved(r),
   blockers: blockers(r),
+  caption: r.caption,
   card: describeRow(r),
+  condition: r.release_condition,
+  dueLabel: zonedLabel(new Date(r.publish_at), r.tz),
+  edited: r.edited_at != null,
+  expiresAt: r.expires_at,
   hash: contentHash(r),
+  held: r.hold_reason,
   id: r.id,
+  imageFile: r.image_path || null,
+  imageSha256: r.image_sha256,
+  imageUrl: r.image_url,
   kind: r.kind,
+  lastError: r.last_error,
+  note: r.note,
   permalink: r.permalink,
   publishAt: r.publish_at,
+  publishLocal: r.publish_local,
+  requireLive: r.require_live === 1,
   status: r.status,
   surface: r.surface,
+  title: rowTitle(r),
+  titleSet: Boolean(r.title),
+  tz: r.tz,
+  untilLabel: zonedLabel(new Date(r.expires_at), r.tz),
 });
+
+/**
+ * What to call a row on the queue screen: the title a person gave it, else one read off the image's file name
+ * ("S16-one-hour-out-story.jpg" is "One hour out"), else the post id. The kit has no name field, and a card headed
+ * by a slot id tells nobody which post it is.
+ */
+export const rowTitle = (r: Pick<QueueRow, "image_path" | "post_id" | "title">): string => {
+  if (r.title) return r.title;
+  const stem = path.basename(r.image_path || "", path.extname(r.image_path || ""));
+  const words = stem.replace(/^[A-Z]\d+[-_]/, "").replace(/[-_]story$/, "").replace(/[-_]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : r.post_id;
+};
 
 /**
  * Approve from the dashboard: only if the row still has the content the person read. A re-seed that changed the
@@ -392,9 +437,13 @@ export interface PlanFile {
 }
 
 export interface SeedReport {
+  /** Rows changed by hand on the dashboard. The import leaves them alone, or it would undo the edit. */
+  edited: string[];
   inserted: string[];
   /** Rows past `pending` that the import left alone. */
   locked: string[];
+  /** Slots not yet in the queue whose window had already passed. Not added: they could never be posted. */
+  past: string[];
   problems: string[];
   unchanged: string[];
   updated: string[];
@@ -434,6 +483,21 @@ const captionProblems = (caption: string): string[] => {
   return out;
 };
 
+/**
+ * What can be said about a caption before anyone approves it: Instagram's limits, and the outgoing-text check (D3)
+ * on text that will be public. Like every other surface that check only notes what it found until OUTGOING_ENFORCE
+ * is on; then it blocks approval, naming what matched and never the value. The seed and the dashboard's editor both
+ * call this, so a caption typed by hand is held to what an imported one is.
+ */
+export const captionCheck = (caption: string): { note: string; problems: string[] } => {
+  const problems = captionProblems(caption);
+  const found = caption ? scanOutgoing([caption]) : [];
+  const outgoing = found.length ? `the caption contains a ${describeFindings(found)}` : "";
+  const enforce = outgoingEnforce();
+  if (outgoing && enforce) problems.push(outgoing);
+  return { note: outgoing && !enforce ? `outgoing check, log only: ${outgoing}` : "", problems };
+};
+
 const imageFacts = (file: string, surface: Surface): { problems: string[]; sha256: null | string } => {
   let buf: Buffer;
   try {
@@ -441,6 +505,11 @@ const imageFacts = (file: string, surface: Surface): { problems: string[]; sha25
   } catch {
     return { problems: [], sha256: null };
   }
+  return imageFactsOf(buf, surface);
+};
+
+/** The same facts from bytes in hand: a kit file read from disk, or an image fetched from its public URL. */
+export const imageFactsOf = (buf: Uint8Array, surface: Surface): { problems: string[]; sha256: string } => {
   const problems: string[] = [];
   const size = jpegSize(buf);
   if (!size) problems.push("the image is not a JPEG, the only format Instagram accepts");
@@ -476,7 +545,7 @@ export const seed = (
   o: { baseUrl?: null | string; kitDir: string; now?: Date },
 ): SeedReport => {
   const now = o.now ?? new Date();
-  const report: SeedReport = { inserted: [], locked: [], problems: [], unchanged: [], updated: [], voided: [] };
+  const report: SeedReport = { edited: [], inserted: [], locked: [], past: [], problems: [], unchanged: [], updated: [], voided: [] };
   const account = String(file?.account ?? "").replace(/^@/, "").trim();
   const tz = String(file?.timezone ?? "").trim();
   if (!account) report.problems.push("the posts file names no account");
@@ -532,14 +601,9 @@ export const seed = (
     rowProblems.push(...facts.problems);
     // A Story carries no caption through the API, so none is stored: the row holds what will be sent.
     const caption = surface === "story" ? "" : String(post.caption ?? "");
-    rowProblems.push(...captionProblems(caption));
-    // The outgoing-text check (D3), on a caption that will be public. Like every other surface it only notes what it
-    // found until OUTGOING_ENFORCE is on; then it blocks approval, naming what matched and never the value.
-    const found = caption ? scanOutgoing([caption]) : [];
-    const outgoing = found.length ? `the caption contains a ${describeFindings(found)}` : "";
-    const enforce = outgoingEnforce();
-    if (outgoing && enforce) rowProblems.push(outgoing);
-    const outgoingNote = outgoing && !enforce ? `outgoing check, log only: ${outgoing}` : "";
+    const checked = captionCheck(caption);
+    rowProblems.push(...checked.problems);
+    const outgoingNote = checked.note;
 
     const next = {
       account,
@@ -561,12 +625,20 @@ export const seed = (
 
     const existing = getRow(id);
     if (!existing) {
+      if (expires.getTime() <= now.getTime()) {
+        report.past.push(id);
+        continue;
+      }
       insert.run(id, occ.post, surface, kind, account, next.caption, next.image_path, next.image_url, next.image_sha256, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem, iso(now), iso(now));
       report.inserted.push(id);
       continue;
     }
     if (existing.status !== "pending") {
       report.locked.push(id);
+      continue;
+    }
+    if (existing.edited_at) {
+      report.edited.push(id);
       continue;
     }
     const same =

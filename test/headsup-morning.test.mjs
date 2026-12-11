@@ -12,6 +12,8 @@ import path from "node:path";
 
 const dbPath = path.join(os.tmpdir(), `agentspine-headsup-morning-${process.pid}-${Date.now()}.db`);
 process.env.SPINE_DB_PATH = dbPath;
+// A machine whose .env has HEADSUP_ENABLED=false would answer "disabled" to everything asserted here.
+process.env.HEADSUP_ENABLED = "true";
 
 const { runMorningHeadsup, composeNotification, describeOffer, whenText } = await import("../src/headsup/morning.ts");
 const ledger = await import("../src/headsup/ledger.ts");

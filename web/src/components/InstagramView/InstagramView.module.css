@@ -1,11 +1,210 @@
-/* The post exactly as the approval card prints it: the caption's own line breaks kept, wrapped to fit a phone. */
-.card {
+/* One post: the picture on the left at the shape Instagram will show it, what will be posted on the right. */
+.post {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  margin-bottom: 12px;
+  padding: 14px;
+}
+
+.closed {
+  opacity: 0.7;
+}
+
+.thumb {
+  align-self: start;
+  aspect-ratio: 4 / 5;
   background: var(--bg-inset);
   border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
+  display: block;
+  overflow: hidden;
+  width: 100%;
+}
+
+.story {
+  aspect-ratio: 9 / 16;
+}
+
+.thumb img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.noImage {
+  align-items: center;
+  color: var(--text-faint);
+  display: flex;
   font-size: 0.75rem;
-  margin: 6px 0;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+}
+
+.main {
+  min-width: 0;
+}
+
+.chips {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.chip {
+  background: var(--bg-inset);
+  border-radius: 100px;
+  color: var(--text-dim);
+  font-size: 0.7188rem;
+  padding: 2px 9px;
+}
+
+.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.warn {
+  background: var(--attention-soft);
+  color: var(--attention);
+}
+
+.title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
   overflow-wrap: anywhere;
-  padding: 10px 12px;
+}
+
+.when {
+  color: var(--text-dim);
+  font-size: 0.8438rem;
+  margin: 2px 0 10px;
+}
+
+/* The caption exactly as it will be posted: its own line breaks, nothing cut. */
+.caption {
+  border-left: 2px solid var(--border-strong);
+  font-size: 0.875rem;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+  padding-left: 10px;
   white-space: pre-wrap;
+}
+
+.quiet {
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+  margin: 0 0 10px;
+}
+
+.problem {
+  color: var(--danger);
+  font-size: 0.8125rem;
+  margin: 0 0 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.details {
+  border-top: 1px solid var(--border);
+  grid-column: 1 / -1;
+  padding-top: 10px;
+}
+
+.details summary {
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: 0.75rem;
+}
+
+.facts {
+  display: grid;
+  font-size: 0.75rem;
+  gap: 4px 12px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 10px 0 0;
+}
+
+.facts dt {
+  color: var(--text-faint);
+}
+
+.facts dd {
+  font-family: var(--font-mono);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.status {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.live {
+  color: var(--danger);
+}
+
+.field {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.label {
+  color: var(--text-dim);
+  display: block;
+  font-size: 0.75rem;
+  margin-bottom: 4px;
+}
+
+.textarea {
+  min-height: 9rem;
+  resize: vertical;
+}
+
+.hint {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  margin: 4px 0 0;
+}
+
+.checkRow {
+  align-items: center;
+  display: flex;
+  font-size: 0.8438rem;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.preview {
+  border-radius: var(--radius-sm);
+  display: block;
+  margin-top: 8px;
+  max-height: 10rem;
+}
+
+@media (width <= 34rem) {
+  .post {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
 }

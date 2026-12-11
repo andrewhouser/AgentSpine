@@ -55,10 +55,10 @@ Nothing below has run against real systems yet.
    row's `would_be` column says what the rules would have done. Then decide on `OUTBOX_ENFORCE=true`.
 5. Work through `docs/ROLLOUT.md` (the learning-loop checklist). One box is ticked and 22 are not, and the repo
    cannot say how far you are: run `npm run digest 168` on the Mini and tick what is already on.
-6. Instagram publishing (`docs/INSTAGRAM.md`). It is off and has never called Meta. The nine setup steps in that doc are all yours: confirm the account type, create the Meta app, host the JPEGs (the DJLive R2 bucket), add the `instagram` section to `policy.json` without `publish`, store the token with `npm run instagram -- token`, seed the queue from the djlive kit, read `npm run instagram -- dry-run`, publish one approved test post, then approve a week at a time. The queue screens (web 2026-11-25, iPhone and Mac 2026-11-29) have not been used on a real queue, and the native ones have not been seen running.
+6. Instagram publishing (`docs/INSTAGRAM.md`). Set up on 2026-12-11 as a dry run and it has never published. Two setup steps are left and both are yours: publish one approved test post (approve a row, then set `"publish": true` in the `instagram` section), then approve a week at a time. The two writes and the runner's special error codes have only run against a mock until that test post goes out. The dashboard's queue screen became picture cards with Edit, Remove and New post on 2026-12-11; the iPhone and Mac screens do not have those yet, and the editor has no image upload (address only). The queue screens (web 2026-11-25, iPhone and Mac 2026-11-29) have not been used on a real queue, and the native ones have not been seen running.
 
 Never exercised against real services: Google Calendar reads, web search and retailer pages for Heads-up,
-AeroDataBox, TomTom, APNs delivery of the Heads-up categories, Gmail and Calendar writes, the Instagram API.
+AeroDataBox, TomTom, APNs delivery of the Heads-up categories, Gmail and Calendar writes, the Instagram API's two writes (its reads were exercised on 2026-12-11).
 
 ---
 

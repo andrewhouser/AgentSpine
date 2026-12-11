@@ -1,13 +1,18 @@
 /**
- * Meta's Instagram API with Instagram Login, the handful of calls this app needs.
+ * Meta's Instagram API with Unified Login, the handful of calls this app needs.
  *
- * Written against the documentation as read on 2026-11-22 (developers.facebook.com,
- * instagram-platform: content-publishing, reference/me, reference/instagram-media and its
- * insights edge, reference/refresh_access_token, and the ig-user and ig-container pages).
- * The host is graph.instagram.com, the version is pinned in rules.ts, and no Facebook Page is
- * involved. Scopes: instagram_business_basic for everything read here,
- * instagram_business_content_publish for the two writes, instagram_business_manage_insights
- * for insights.
+ * First written on 2026-11-22 against Instagram Login (graph.instagram.com). Moved on
+ * 2026-12-11 to Unified Login, because Meta no longer offers Instagram Login to a newly made
+ * app (docs/INSTAGRAM.md records the decision). The host is graph.facebook.com, the version
+ * is pinned in rules.ts, and the token is a Business Integration System User token made in the
+ * App Dashboard. Every call below was checked against the live API on that day. Permissions:
+ * instagram_basic for everything read here, instagram_content_publish for the two writes,
+ * instagram_manage_insights for insights.
+ *
+ * With this token `/me` is the system user, not the Instagram account, so there is no "whose
+ * token is this" call. `accounts` lists the Instagram accounts the token was given, and the
+ * caller picks the one the policy names with `pickAccount`. Every other call takes that
+ * account's id in its path.
  *
  * There are exactly two writes, `createImageContainer` and `publishContainer`, and there is no
  * delete, no comment, no message and no profile edit. The request helper is typed to GET and
@@ -20,9 +25,8 @@
  * runner must find out before it does anything else. A 4xx with Meta's error object is the
  * opposite: a definite no.
  *
- * The token goes in an Authorization header, so it is never part of a URL that could end up
- * in a log. The refresh call is the exception Meta documents (the token is a query parameter
- * there), and its URL is never put in an error message.
+ * The token goes in an Authorization header on every call, so it is never part of a URL that
+ * could end up in a log.
  */
 import { API_TIMEOUT_MS, GRAPH_HOST, GRAPH_VERSION } from "./rules.ts";
 
@@ -74,10 +78,24 @@ export type ContainerStatus = "ERROR" | "EXPIRED" | "FINISHED" | "IN_PROGRESS" |
 const CONTAINER_STATUSES: readonly string[] = ["ERROR", "EXPIRED", "FINISHED", "IN_PROGRESS", "PUBLISHED"];
 
 export interface Account {
-  accountType: null | string;
   userId: string;
   username: string;
 }
+
+const cleanName = (v: unknown): string => String(v ?? "").replace(/^@/, "").trim().toLowerCase();
+
+/**
+ * The account with this username among the ones a token was given, or null. A token can be
+ * given several accounts, so "the first one" is never an answer: no match means no account.
+ */
+export const pickAccount = (accounts: readonly Account[], want: string): Account | null => {
+  const name = cleanName(want);
+  return (name && accounts.find((a) => cleanName(a.username) === name)) || null;
+};
+
+/** The accounts as a person would read them, for a refusal message. */
+export const accountNames = (accounts: readonly Account[]): string =>
+  accounts.length ? accounts.map((a) => `@${cleanName(a.username)}`).join(", ") : "no Instagram account";
 export interface MediaItem {
   id: string;
   mediaType: null | string;
@@ -101,16 +119,16 @@ export interface ClientOptions {
 }
 
 export interface InstagramClient {
+  /** The Instagram accounts this token was given. Empty when it was given none. */
+  accounts(): Promise<Account[]>;
   containerStatus(containerId: string): Promise<{ detail: null | string; statusCode: ContainerStatus }>;
   createImageContainer(igUserId: string, o: { caption?: string; imageUrl: string; story?: boolean }): Promise<string>;
-  me(): Promise<Account>;
   media(mediaId: string): Promise<MediaItem>;
   mediaInsights(mediaId: string, metrics: readonly string[]): Promise<Record<string, null | number>>;
   publishContainer(igUserId: string, containerId: string): Promise<string>;
   publishingLimit(igUserId: string): Promise<PublishingLimit>;
   recentMedia(igUserId: string, sinceUnix: number): Promise<MediaItem[]>;
   recentStories(igUserId: string): Promise<MediaItem[]>;
-  refreshToken(): Promise<{ accessToken: string; expiresInSec: null | number }>;
 }
 
 const ID = /^[A-Za-z0-9_]+$/;
@@ -127,23 +145,17 @@ export const createClient = (opts: ClientOptions): InstagramClient => {
   const base = `${opts.host ?? GRAPH_HOST}/${opts.version ?? GRAPH_VERSION}`;
   const timeoutMs = opts.timeoutMs ?? API_TIMEOUT_MS;
 
-  /**
-   * One request. `what` names the call for error text, since the URL may not be shown.
-   * `tokenInQuery` exists for the refresh endpoint alone.
-   */
+  /** One request. `what` names the call for error text, since the URL may not be shown. */
   const call = async (
     method: "GET" | "POST",
     what: string,
     url: string,
     params: Record<string, string>,
-    o: { tokenInQuery?: boolean } = {},
   ): Promise<any> => {
     const token = opts.token();
     if (!token) throw new InstagramApiError(`${what}: no Instagram token is stored`, { ambiguous: false });
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     const query = new URLSearchParams(method === "GET" ? params : {});
-    if (o.tokenInQuery) query.set("access_token", token);
-    else headers.Authorization = `Bearer ${token}`;
     let body: string | undefined;
     if (method === "POST") {
       headers["Content-Type"] = "application/json";
@@ -214,12 +226,18 @@ export const createClient = (opts: ClientOptions): InstagramClient => {
   };
 
   const client: InstagramClient = {
-    me: async () => {
-      const j = one(await call("GET", "account check", `${base}/me`, { fields: "user_id,username,account_type" }));
-      const userId = str(j?.user_id) ?? (num(j?.user_id) != null ? String(j.user_id) : null);
-      const username = str(j?.username);
-      if (!userId || !username) throw new InstagramApiError("account check: the answer had no user_id or username", { ambiguous: false });
-      return { accountType: str(j?.account_type), userId, username };
+    accounts: async () => {
+      // One page. The limit is far above what one person's token is ever given, and an account
+      // that fell off the end would be refused as "not this token's", which is the safe side.
+      const j = await call("GET", "account check", `${base}/me/assigned_instagram_accounts`, { fields: "id,username", limit: "100" });
+      if (!Array.isArray(j?.data)) throw new InstagramApiError("account check: the answer had no list of accounts", { ambiguous: false });
+      const out: Account[] = [];
+      for (const a of j.data) {
+        const userId = str(a?.id);
+        const username = str(a?.username);
+        if (userId && ID.test(userId) && username) out.push({ userId, username });
+      }
+      return out;
     },
 
     createImageContainer: async (igUserId, o) => {
@@ -268,9 +286,8 @@ export const createClient = (opts: ClientOptions): InstagramClient => {
     recentMedia: (igUserId, sinceUnix) =>
       listing("recent media", `${base}/${needId("account id", igUserId)}/media`, { since: String(Math.floor(sinceUnix)) }),
 
-    // Documented for Facebook Login only as of 2026-11-22. Used solely to recover a story's media
-    // id after an unknown publish outcome, and a failure here is survivable: the row is still
-    // marked published, just without an id.
+    // Used solely to recover a story's media id after an unknown publish outcome, and a failure
+    // here is survivable: the row is still marked published, just without an id.
     recentStories: (igUserId) => listing("recent stories", `${base}/${needId("account id", igUserId)}/stories`, {}),
 
     mediaInsights: async (mediaId, metrics) => {
@@ -285,13 +302,6 @@ export const createClient = (opts: ClientOptions): InstagramClient => {
         out[name] = num(row?.values?.[0]?.value) ?? num(row?.total_value?.value);
       }
       return out;
-    },
-
-    refreshToken: async () => {
-      const j = await call("GET", "token refresh", `${opts.host ?? GRAPH_HOST}/refresh_access_token`, { grant_type: "ig_refresh_token" }, { tokenInQuery: true });
-      const accessToken = str(j?.access_token);
-      if (!accessToken) throw new InstagramApiError("token refresh: the answer had no token", { ambiguous: false });
-      return { accessToken, expiresInSec: num(j?.expires_in) };
     },
   };
   return client;

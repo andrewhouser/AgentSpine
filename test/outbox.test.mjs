@@ -15,6 +15,8 @@ import path from "node:path";
 
 const logOnly = process.argv[2] === "logonly";
 process.env.SPINE_DB_PATH = path.join(os.tmpdir(), `agentspine-outbox-${logOnly ? "log" : "enf"}-${process.pid}-${Date.now()}.db`);
+// This machine's own modes.json must not reach the suite: a dial set to "on" there changes what is asserted here.
+process.env.MODES_PATH = path.join(os.tmpdir(), `agentspine-outbox-no-modes-${process.pid}.json`);
 process.env.OUTBOX_ENFORCE = logOnly ? "false" : "true";
 
 const { admit, complete, judgeMessage, markOutcome, outcomeOf, pruneOutbox, releaseHeld, sentToday, tallyBySource } = await import("../src/outbox.ts");

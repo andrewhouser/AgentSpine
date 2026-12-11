@@ -82,8 +82,8 @@ export const instagramStatus: Tool = {
     ];
     if (a?.verify === true || a?.verify === "true") {
       try {
-        const v = await verifyAccount();
-        out.push(tagUntrusted("instagram", `token account: @${v.username} (${v.accountType ?? "type not given"}); posts in the last day: ${v.limitUsed} of ${v.limitTotal ?? "?"}`));
+        const v = await verifyAccount(ctx.policy.instagram?.account ?? "");
+        out.push(tagUntrusted("instagram", `token account: @${v.username}; posts in the last day: ${v.limitUsed} of ${v.limitTotal ?? "?"}`));
       } catch (e) {
         out.push(`Verify:  failed (${e instanceof Error ? e.message : String(e)})`);
       }

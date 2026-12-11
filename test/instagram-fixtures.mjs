@@ -13,6 +13,8 @@ import path from "node:path";
 export const isolate = (name) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `agentspine-${name}-`));
   process.env.SPINE_DB_PATH = path.join(root, "t.db");
+  // This machine's own modes.json must not reach a suite: "outgoing": "on" there turns a logged note into a block.
+  process.env.MODES_PATH = path.join(root, "modes.json");
   process.env.AGENTSPINE_CONFIG_DIR = path.join(root, "config");
   process.env.INSTAGRAM_TOKEN_PATH = path.join(root, "config", "instagram-token.json");
   process.env.EMBEDDINGS_URL = "";
@@ -121,14 +123,13 @@ export const fakeClient = (over = {}) => {
   const base = {
     containerStatus: async () => ({ detail: null, statusCode: "FINISHED" }),
     createImageContainer: async () => `C${++n}`,
-    me: async () => ({ accountType: "Business", userId: "1784", username: ACCOUNT }),
+    accounts: async () => [{ userId: "1784", username: ACCOUNT }],
     media: async (id) => ({ id, mediaType: "IMAGE", permalink: `https://www.instagram.com/p/${id}/`, timestamp: null }),
     mediaInsights: async (_id, metrics) => Object.fromEntries(metrics.map((m) => [m, 1])),
     publishContainer: async () => `M${++n}`,
     publishingLimit: async () => ({ durationSec: 86400, total: 50, used: 0 }),
     recentMedia: async () => [],
     recentStories: async () => [],
-    refreshToken: async () => ({ accessToken: "refreshed-token", expiresInSec: 5183944 }),
   };
   const client = { calls, count: (name) => calls.filter((c) => c.name === name).length };
   for (const name of Object.keys(base)) {

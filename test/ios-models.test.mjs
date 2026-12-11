@@ -66,6 +66,8 @@ if (!swiftc) {
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-ios-")));
 process.env.SPINE_DB_PATH = path.join(root, "t.db");
+// A machine whose .env has HEADSUP_ENABLED=false would answer "disabled" to everything asserted here.
+process.env.HEADSUP_ENABLED = "true";
 process.env.AGENTSPINE_BACKUP_DIR = path.join(root, "backups");
 
 // --- a repository with a branch, a commit, and an untracked file ---

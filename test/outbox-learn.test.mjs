@@ -18,6 +18,8 @@ import path from "node:path";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-outbox-learn-"));
 process.env.SPINE_DB_PATH = path.join(root, "t.db");
+// This machine's own modes.json must not reach the suite: a dial set to "on" there changes what is asserted here.
+process.env.MODES_PATH = path.join(root, "modes.json");
 process.env.EMBEDDINGS_URL = "";
 
 const store = await import("../src/memory/store.ts");

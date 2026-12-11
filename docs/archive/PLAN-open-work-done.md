@@ -89,7 +89,12 @@ Nothing below has run against real systems yet. F3 and F4 from section 0 are fix
    `POST /api/instagram/queue/:id/approve`, which names the content hash that was on screen and is refused (409) if
    the row changed since (`approveIfUnchanged`). It also takes an approval back. It says whether the queue is off,
    a dry run or live. Suite: the dashboard section of `test/instagram-queue.test.mjs`; checked in a browser. Not
-   done: the same screen on iPhone and Mac.
+   done: the same screen on iPhone and Mac. Setup steps 1 to 7 (done 2026-12-11): the account went into a
+   business portfolio, a Meta app with a Unified Login configuration was made, the JPEGs were hosted, `policy.json`
+   got its `instagram` section without `publish`, the token was stored and verified, the queue was seeded, and the
+   dry run was read. Meta no longer offers Instagram Login to a new app, so the client moved to Unified Login the
+   same day: host `graph.facebook.com`, a system user token that does not expire, the account picked from
+   `GET /me/assigned_instagram_accounts`, and no token refresh (`docs/INSTAGRAM.md`, decisions).
 
 ---
 

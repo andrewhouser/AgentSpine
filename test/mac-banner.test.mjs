@@ -12,6 +12,8 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.SPINE_DB_PATH = path.join(os.tmpdir(), `agentspine-macbanner-${process.pid}-${Date.now()}.db`);
+// A machine with APNs set up in .env would try the phone first and say so in the note asserted below.
+for (const k of ["APNS_KEY_PATH", "APNS_KEY_ID", "APNS_TEAM_ID", "APNS_BUNDLE_ID"]) process.env[k] = "";
 // No push transports, so notify() falls through to the Mac banner.
 delete process.env.APNS_KEY_PATH;
 delete process.env.MAC_BANNER;

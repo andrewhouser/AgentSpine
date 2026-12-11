@@ -99,7 +99,7 @@ console.log("\nlive: the ordinary path");
   check("six minutes early: nothing yet", [row().status, w.client.calls.length], ["pending", 0]);
   await w.run("2026-12-01 11:56");
   check("inside the five minute lead: a container is made", [row().status, row().container_id], ["container", "C1"]);
-  check("after the account, the quota and the image were checked", w.client.calls.map((c) => c.name), ["me", "publishingLimit", "createImageContainer"]);
+  check("after the account, the quota and the image were checked", w.client.calls.map((c) => c.name), ["accounts", "publishingLimit", "createImageContainer"]);
   check("the hosted image was fetched once, to compare its bytes", w.f.calls, [`${BASE_URL}images/evergreen.jpg`]);
   check("the container carries the row's own caption and URL", w.client.calls[2].args, ["1784", { caption: row().caption, imageUrl: row().image_url, story: false }]);
   check("nothing is published before the slot", w.client.count("publishContainer"), 0);
@@ -174,13 +174,13 @@ console.log("\nlive: the checks before a container");
   check("image served as text/html: held", /not image\/jpeg/.test(row().hold_reason), true);
 
   fresh();
-  const wrong = world({ me: async () => ({ accountType: "Business", userId: "999", username: "someone_else" }) });
+  const wrong = world({ accounts: async () => [{ userId: "999", username: "someone_else" }] });
   await wrong.run("2026-12-01 11:56");
   await wrong.run("2026-12-01 12:00");
-  check("token belongs to another account: held, nothing created or published", [row().status, row().hold_reason, wrong.client.count("createImageContainer"), wrong.client.count("publishContainer")], ["pending", `the stored token belongs to @someone_else, not @${ACCOUNT}`, 0, 0]);
+  check("token belongs to another account: held, nothing created or published", [row().status, row().hold_reason, wrong.client.count("createImageContainer"), wrong.client.count("publishContainer")], ["pending", `the stored token is for @someone_else, not @${ACCOUNT}`, 0, 0]);
 
   fresh();
-  const noToken = world({ me: async () => { throw new InstagramApiError("account check: no Instagram token is stored", { ambiguous: false }); } });
+  const noToken = world({ accounts: async () => { throw new InstagramApiError("account check: no Instagram token is stored", { ambiguous: false }); } });
   await noToken.run("2026-12-01 11:56");
   check("no token: held with the reason", /no Instagram token is stored/.test(row().hold_reason), true);
 
@@ -271,7 +271,7 @@ console.log("\nTHE RULE: an unknown publish outcome is reconciled, never blindly
   q.transition(ID, "container", "publishing", { publish_attempted_at: at(SLOT).toISOString() }, at(SLOT));
   const restarted = world({ containerStatus: async () => ({ detail: null, statusCode: "PUBLISHED" }), recentMedia: async () => [{ id: "M5", mediaType: "IMAGE", permalink: null, timestamp: "2026-12-01T17:00:02+0000" }] });
   await restarted.run("2026-12-01 12:04");
-  check("after a restart the first thing asked is the container's status", restarted.client.calls.map((c) => c.name).slice(0, 2), ["me", "containerStatus"]);
+  check("after a restart the first thing asked is the container's status", restarted.client.calls.map((c) => c.name).slice(0, 2), ["accounts", "containerStatus"]);
   check("and nothing is published a second time", [row().status, row().published_media_id, restarted.client.count("publishContainer")], ["published", "M5", 0]);
 
   // The container died without publishing: only now may a new one be made.
@@ -367,7 +367,7 @@ console.log("\npublishNow: one approved row, ahead of its slot");
   const w = world();
   const out = await publishNow(ID, { client: w.client, fetch: w.f, notify: w.notify, now: at("2026-11-30 15:00"), policy: LIVE });
   check("container and publish in one go", [row().status, /published \(media M2\)/.test(out)], ["published", true]);
-  check("with the same checks as the sweep", w.client.calls.map((c) => c.name).slice(0, 3), ["me", "publishingLimit", "createImageContainer"]);
+  check("with the same checks as the sweep", w.client.calls.map((c) => c.name).slice(0, 3), ["accounts", "publishingLimit", "createImageContainer"]);
   fresh([{ at: SLOT, post: "E1" }], []);
   const u = world();
   const refusedOut = await publishNow(ID, { client: u.client, fetch: u.f, now: at("2026-11-30 15:00"), policy: LIVE });

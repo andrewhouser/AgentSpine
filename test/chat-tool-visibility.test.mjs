@@ -23,6 +23,8 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.SPINE_DB_PATH = path.join(os.tmpdir(), `agentspine-visibility-${process.pid}-${Date.now()}.db`);
+// The counts below assume every description is shown in full. A machine whose .env says TOOL_DOCS_MODE=core keeps tool_help.
+process.env.TOOL_DOCS_MODE = "all";
 
 const { __test } = await import("../src/agent.ts");
 const { registry } = await import("../src/tools/index.ts");

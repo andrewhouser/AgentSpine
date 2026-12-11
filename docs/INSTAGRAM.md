@@ -4,10 +4,12 @@ Scheduled image posts to one Instagram professional account, with results report
 Built 2026-11-22 for one show's account (written here as @exampleshow). The content comes from a
 marketing kit you keep in your own repo (a folder of images plus a weekly plan).
 
-**Status: built and tested against a mocked API. It has never called Meta.** No Meta app exists,
-no token is stored, no image is hosted, and nothing has been published. It is off until
-`policy.json` gains an `instagram` section, and even then it is a dry run until that section says
-`"publish": true`.
+**Status: set up on 2026-12-11 and read from the live API. It has never published.** On that day
+a Meta app, a stored token, hosted images and a seeded queue existed for the first time, and the
+account check, the quota, the media and Story listings and the insights calls all answered. The
+two writes (create a container, publish it) have still only run against a mocked API. It is off
+until `policy.json` gains an `instagram` section, and even then it is a dry run until that section
+says `"publish": true`.
 
 ## The decision this records
 
@@ -37,6 +39,59 @@ saw it. So:
 
 `test/architecture.test.mjs` pins the token, the two writes and the claim-before-publish order.
 
+### 2026-12-11: Unified Login, because Meta gave no other choice
+
+The client was written for Instagram API with Instagram Login (host `graph.instagram.com`, a
+60-day token the runner refreshed, `/me` to prove whose token it was). The first real setup found
+that a Meta app made today cannot use it: the App Dashboard says "API setup with Instagram login
+is not available for newer apps" and offers Unified Login only. So the client moved. What changed
+and why:
+
+- **Host `graph.facebook.com`.** The paths and parameters of every call the runner makes are the
+  same on both hosts. Only the account check differs.
+- **The token is a Business Integration System User token**, generated in the App Dashboard from
+  a Facebook Login for Business configuration. With the configuration set to "never" it does not
+  expire, so the refresh call and the 30-day refresh in the tick were deleted (this host has no
+  refresh endpoint). `expires_at` is stored as null. The digest's expiry warning stays for a token
+  file that does carry a date.
+- **The account check lists, then picks.** With this token `/me` is the system user, not the
+  Instagram account. `GET /me/assigned_instagram_accounts` lists the accounts the token was
+  given, and the code picks the one `policy.json` names. A token can be given several accounts,
+  so "the first one" is never used: no match means no account id, and nothing can be published.
+- **Permissions are the `instagram_*` family**: `instagram_basic`, `instagram_content_publish`,
+  `instagram_manage_insights`. Meta's documentation lists `instagram_manage_messages` as required
+  for Unified Login, but the configuration saved without it and the token works without it, so it
+  was left out. The token cannot read or send messages or touch comments, and the client still has
+  no call for either.
+- **Not changed:** the two writes, the approval rule, where the token lives, and the dry-run
+  default.
+
+### 2026-12-11: a person may write and change posts on the dashboard
+
+Until now content entered the queue one way, a file import, and the queue screen could only
+approve. On the first day of real use that was the wrong shape: fixing a caption meant editing the
+kit's JSON and seeding again. The screen can now change a waiting post (title, time, caption,
+image address, live gate), write a new one, and remove one (`src/instagram/edit.ts`). The rules
+that keep that inside the original decision:
+
+- **The model still chooses no content.** Only `server.ts` and the CLI import `edit.ts`; no tool
+  does, and the tools still take a row id (`test/architecture.test.mjs` pins the importers).
+- **An edit ends the approval.** A change to anything in the content hash clears the approval
+  fields outright, so changing it back does not revive an approval of something nobody re-read.
+  The title is a private label, is not in the hash, and can change without that.
+- **Only a waiting row changes**, by the same conditional update the seed uses.
+- **Code owns the rest.** The account is the policy's, a new post's zone is the queue's and its
+  window is `DEFAULT_WINDOW_MINUTES`. A hand-typed caption and a pasted image go through the
+  checks an import does (`captionCheck`, `imageFactsOf`).
+- **The image is still a public URL.** Meta fetches the image itself and AgentSpine hosts
+  nothing, so the editor takes an https address. It is fetched once through the guarded fetch
+  (`src/headsup/research/net.ts`: public addresses only, 8 MB cap) and its sha256 recorded; the
+  runner compares that digest again before publishing, as before.
+- **A seed leaves a hand-edited row alone** (`edited_at`), or the next import would undo the
+  edit. It also no longer adds a slot whose window has already passed.
+- **Remove deletes a queue row, never a post.** Only a waiting, skipped or failed row can go. A
+  published row is the record of a public post, and the API client still has no delete call.
+
 ## How it works
 
 | Piece | File | What it does |
@@ -47,7 +102,7 @@ saw it. So:
 | Queue | `src/instagram/queue.ts` | Tables, seeding, approval, compare-and-set status changes |
 | Runner | `src/instagram/runner.ts` | The publish pipeline and the reconcile rule |
 | Results | `src/instagram/insights.ts` | Insight pulls and the weekly digest |
-| Clock | `src/instagram/index.ts` | What `server.ts` calls each minute; token refresh and storing |
+| Clock | `src/instagram/index.ts` | What `server.ts` calls each minute; storing and verifying the token |
 | CLI | `src/instagram/cli.ts` | `npm run instagram -- <command>` |
 | Tools | `src/tools/instagram.ts` | `instagram_status`, `instagram_approve`, `instagram_publish`, `instagram_insights` |
 
@@ -108,20 +163,28 @@ A Story is sampled once at about 20 hours (reach, views, shares), because Meta k
 for 24 hours only. Each snapshot stores the age it was really taken at. A value Meta does not
 return is stored as null and shown as `n/a`, never as 0. One digest goes out through `notify` on
 Sunday at 5pm (the server's local time): what was posted with its numbers, what was not and why,
-what next week still needs approved, and a warning when the token is within 10 days of expiring.
+what next week still needs approved, and a warning when a token stored with an expiry is within
+10 days of it (the token from the setup below has none).
 
 ## Setup: what is left for you
 
-Nothing below has been done. In order:
+In order. Steps 1 to 7 were done once on 2026-12-11; 8 and 9 have not been.
 
-1. **Confirm the account type.** @exampleshow (your account) must be a professional account (Business or
-   Creator). No Facebook Page is needed for this API.
-2. **Create the Meta app.** At developers.facebook.com create an app of type Business, add the
-   Instagram product, and open "API setup with Instagram business login". Add your account to
-   the app there (the Dashboard walks through it). Permissions:
-   `instagram_business_basic`, `instagram_business_content_publish`,
-   `instagram_business_manage_insights`. Standard Access covers an account you own, so no App
-   Review.
+1. **Confirm the account and put it in a business portfolio.** @exampleshow (your account) must
+   be a professional account (Business or Creator), and it must belong to a Meta business
+   portfolio: in Meta Business Suite, Settings, Instagram accounts, Add. Unified Login only offers
+   accounts that are in the portfolio you pick, and an account that is not there simply does not
+   appear. No Facebook Page is needed.
+2. **Create the Meta app and its login configuration.** At developers.facebook.com create an app
+   with the Instagram use case, owned by the same business portfolio. Open "API setup with Unified
+   login" and create a configuration: token type "System-user access token", expiration "Never",
+   assets "Instagram accounts" only (untick Ad accounts, or the login will offer to create an ad
+   account), permissions `instagram_basic`, `instagram_content_publish` and
+   `instagram_manage_insights` and nothing else. Give your account the Instagram Tester role
+   (App roles, Roles) and accept the invitation on Instagram (Settings, Apps and websites, Tester
+   invites), then add the account under "Generate access tokens".
+   Standard Access covers an account you own, so no App Review. "API setup with Instagram login"
+   is not offered to a new app.
 3. **Host the images.** Upload the JPEGs to a public https location, keeping the kit's paths
    under one base URL, so that `<base>/images/show/S01-new-here.jpg` resolves. The R2 bucket
    DJLive already uses is the obvious place, under its own prefix. Serve them as `image/jpeg`
@@ -140,11 +203,14 @@ Nothing below has been done. In order:
    ```
 
    The policy is read each minute, so no restart is needed for this edit.
-5. **Store the token.** In the App Dashboard press "Generate token" next to the account, copy it,
-   and on the Mini run `pbpaste | npm run instagram -- token`. It checks the token is for the
-   account in `policy.json` before writing it, and refuses otherwise. Then
-   `npm run instagram -- verify`. The token lasts 60 days and is refreshed by the runner at 30
-   as long as the service is running.
+5. **Store the token.** In the App Dashboard press "Generate token" next to the account. In the
+   window that opens continue with Facebook, pick the business portfolio from step 1 (it may not
+   be the one preselected), pick the account, and confirm. The review screen should list three
+   things: read the profile and posts, create posts, read insights. The Dashboard then shows the
+   token once. Copy it, and on the Mini run `pbpaste | npm run instagram -- token`. It checks the
+   token was given the account in `policy.json` before writing it, and refuses otherwise. Then
+   `npm run instagram -- verify`. This token does not expire. It stops working if the app's
+   access is removed in the business portfolio, and then you generate a new one the same way.
 6. **Seed the queue** from the djlive checkout:
 
    ```
@@ -162,9 +228,11 @@ Nothing below has been done. In order:
    publishing never makes an unread draft publishable. To stop everything at once, remove
    `"publish": true`.
 
-The dashboard has the same queue under **Instagram** (in the sidebar's More): every row as the approval
-card prints it, with Approve and Take the approval back. Approve sends the content hash that was on
-screen, so a row re-seeded with a new caption after the page loaded is refused rather than approved unread.
+The dashboard has the same queue under **Instagram** (in the sidebar's More): one card per post with its
+picture, where and when it goes, a title and the caption word for word, and the ids and fingerprints under
+Details. Each card has Approve or Take the approval back, Edit and Remove, and New post adds one that is in no
+kit. Approve sends the content hash that was on screen, so a row that changed after the page loaded is refused
+rather than approved unread. Posted and skipped rows are folded away until asked for.
 
 Each week after that: render the new dated flyer in djlive, add its occurrences to
 `instagram-plan.json`, upload the image, seed again, approve.
@@ -191,24 +259,25 @@ it and seed as in the setup steps above; it arrives as a pending row you approve
 npm run instagram -- dry-run [--limit N] [--at "YYYY-MM-DD HH:mm"]
 npm run instagram -- seed --posts <file> --plan <file> [--base-url https://...]
 npm run instagram -- list | show <id> | approve <id...> | revoke <id...> | skip <id> [reason]
+npm run instagram -- remove <id...> | remove --before YYYY-MM-DD   (queue rows only, never a post)
 npm run instagram -- token      (reads the token from stdin)
 npm run instagram -- verify
-node test/instagram-api.test.mjs      (also -queue, -runner, -insights, -tool)
+node test/instagram-api.test.mjs      (also -queue, -edit, -runner, -insights, -tool)
 ```
 
-## What Meta's documentation said (read 2026-11-22)
+## What Meta's documentation said (read 2026-11-22, Unified Login pages 2026-12-11)
 
-Host `graph.instagram.com`, version `v27.0`.
+Host `graph.facebook.com`, version `v27.0`. The token goes in an `Authorization: Bearer` header on
+every call.
 
 | Call | Request |
 |---|---|
-| Verify account | `GET /me?fields=user_id,username,account_type` |
+| Accounts the token was given | `GET /me/assigned_instagram_accounts?fields=id,username` |
 | Create container | `POST /{ig-id}/media` with `image_url`, `caption`; a Story adds `media_type=STORIES` and takes no caption |
 | Container status | `GET /{container-id}?fields=status_code,status`: `EXPIRED`, `ERROR`, `FINISHED`, `IN_PROGRESS`, `PUBLISHED` |
 | Publish | `POST /{ig-id}/media_publish` with `creation_id` |
 | Quota | `GET /{ig-id}/content_publishing_limit?fields=quota_usage,config` |
 | Insights | `GET /{media-id}/insights?metric=reach,views,saved,shares,comments` |
-| Refresh token | `GET /refresh_access_token?grant_type=ig_refresh_token` (token at least 24 hours old) |
 
 Things to know:
 
@@ -216,23 +285,33 @@ Things to know:
 - Stories cannot carry link, poll or location stickers through the API. The calendar's "Live now
   with a link sticker" therefore stays a by-hand post unless you accept it without the sticker.
 - The docs disagree with themselves on the publishing limit (50 in three places, 100 in one). The
-  runner reads the live `quota_total` and also has its own ceiling.
+  live answer on 2026-12-11 was 100 in 24 hours. The runner reads the live `quota_total` and also
+  has its own ceiling.
 - `impressions` is deprecated for media made after 2 July 2024; `views` replaces it.
 - Insight data can lag by up to 48 hours. A Story with fewer than five viewers returns error 10
   in place of numbers; that is stored as "too few viewers".
 
-## Not verified against the live API
+## Verified against the live API, and not
 
-These could not be settled from the documentation and only matter for one thing: recovering a
-media id after a publish whose answer was lost. Each fails safe (the post is still recorded as
-published, without an id, and so without insights).
+Read-only calls made on 2026-12-11 with the stored token, all of which answered as the client
+expects: the assigned accounts, the publishing limit, `GET /{ig-id}/media` (it accepts `fields=`
+inline and `limit`), `GET /{ig-id}/stories` (it works with this token), `GET /{media-id}` with
+fields, and insights for a feed post and for a Story with the metric lists in `rules.ts`.
 
-- Whether `GET /{ig-id}/media` accepts `fields=` inline. If it returns bare ids the client reads
-  each one separately.
-- `GET /{ig-id}/stories` is documented for Facebook Login only.
-- Whether `/me` answers bare or wrapped in `data`. The client accepts both.
+Not verified, because nothing has been published through the API yet:
+
+- Creating a container, reading its status, and publishing it.
+- The error codes the runner treats specially (container not ready, container gone, quota).
+- Whether `GET /{ig-id}/media` honours `since`, which is only used to find a post after a publish
+  whose answer was lost. That path fails safe: the post is still recorded as published, without
+  an id, and so without insights.
 
 ## Known gaps
+
+- The dashboard's editor (2026-12-11) takes an image by address only. There is no upload: the picture has to be on
+  a public host first. A new post gets the default 12 hour window, which the editor cannot change, and a row's id
+  keeps its original slot when its time is edited.
+- The iPhone and Mac queue screens cannot edit, add or remove, and do not show the new title or picture.
 
 - The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, with the hash of the
   card on screen. They show the image as its URL, file and sha256, not as a picture, as the dashboard does. They

@@ -6,7 +6,7 @@
  *   2. What Meta does not return is stored as null. It is never turned into a zero.
  *   3. There is one digest a week, on Sunday evening, and no notification per post.
  *   4. The token is stored only after it is shown to belong to the account in the policy, is
- *      kept 0600, and is refreshed before it can lapse.
+ *      kept 0600, and is never handed out once an expiry stored with it has passed.
  *   5. With Instagram off, or on with nothing to do, the tick makes no call at all.
  *
  * Run with `node test/instagram-insights.test.mjs`. No network.
@@ -19,7 +19,7 @@ const { rawDb } = await import("../src/memory/store.ts");
 const q = await import("../src/instagram/queue.ts");
 const { InstagramApiError } = await import("../src/instagram/api.ts");
 const { buildDigest, duePulls, pullInsights, sendWeeklyDigest } = await import("../src/instagram/insights.ts");
-const { refreshTokenIfDue, storeToken, tick, tokenLine } = await import("../src/instagram/index.ts");
+const { storeToken, tick, tokenLine, verifyAccount } = await import("../src/instagram/index.ts");
 const { bearer, readToken, tokenState } = await import("../src/instagram/token.ts");
 const { zonedToUtc } = await import("../src/instagram/time.ts");
 const { check, done } = checker(70);
@@ -152,8 +152,8 @@ console.log("\nthe token");
   check("nothing is stored to begin with", [readToken(), bearer(now), tokenState(now).present], [null, null, false]);
   check("the status line says so without inventing one", /none stored/.test(tokenLine(now)), true);
 
-  const other = await storeToken("IGAA-other", ACCOUNT, { client: fakeClient({ me: async () => ({ accountType: "Business", userId: "9", username: "someone_else" }) }), now });
-  check("a token for another account is refused", [other.ok, /belongs to @someone_else, not @exampleshow/.test(other.reason)], [false, true]);
+  const other = await storeToken("IGAA-other", ACCOUNT, { client: fakeClient({ accounts: async () => [{ userId: "9", username: "someone_else" }] }), now });
+  check("a token for another account is refused", [other.ok, /is for @someone_else, not @exampleshow/.test(other.reason)], [false, true]);
   check("and nothing is written", fs.existsSync(tokenPath), false);
   check("the refusal does not repeat the token", other.reason.includes("IGAA-other"), false);
   const blank = await storeToken("  ", ACCOUNT, { client: fakeClient(), now });
@@ -165,18 +165,24 @@ console.log("\nthe token");
   check("a token for the right account is stored", [good.ok, good.username], [true, ACCOUNT]);
   check("the file is 0600", (fs.statSync(tokenPath).mode & 0o777).toString(8), "600");
   check("it holds the token and the verified account", [readToken().access_token, readToken().username, readToken().user_id], ["IGAA-good", ACCOUNT, "1784"]);
-  check("the status line names the account and the days left, not the token", [/stored for @exampleshow, 5[89] day/.test(tokenLine(now)), tokenLine(now).includes("IGAA")], [true, false]);
+  check("a system user token has no expiry, and none is invented", [readToken().expires_at, tokenState(now).daysLeft, tokenState(now).expired], [null, null, false]);
+  check("the status line names the account and says so, not the token", [/stored for @exampleshow, does not expire/.test(tokenLine(now)), tokenLine(now).includes("IGAA")], [true, false]);
+  check("it is still handed out years later", bearer(hours(now, 3 * 365 * 24)), "IGAA-good");
 
-  const client = fakeClient();
-  check("a day-old token is not refreshed", [await refreshTokenIfDue(client, hours(now, 30)), client.count("refreshToken")], [false, 0]);
-  const later = hours(now, 31 * 24);
-  check("at 31 days it is", [await refreshTokenIfDue(client, later), client.count("refreshToken")], [true, 1]);
-  check("the new token replaces the old, with Meta's own expiry", [readToken().access_token, readToken().expires_at, readToken().username], ["refreshed-token", new Date(later.getTime() + 5183944 * 1000).toISOString(), ACCOUNT]);
-  check("the refreshed file is still 0600", (fs.statSync(tokenPath).mode & 0o777).toString(8), "600");
-  const failing = fakeClient({ refreshToken: async () => { throw new Error("down"); } });
-  check("a failed refresh leaves the token as it was", [await refreshTokenIfDue(failing, hours(later, 31 * 24)), readToken().access_token], [false, "refreshed-token"]);
-  const dead = hours(later, 61 * 24);
-  check("an expired token is not handed out", [bearer(dead), tokenState(dead).expired, tokenState(dead).refreshDue], [null, true, false]);
+  const none = await storeToken("IGAA-none", ACCOUNT, { client: fakeClient({ accounts: async () => [] }), now });
+  check("a token that was given no account is refused, and the stored one is kept", [none.ok, /is for no Instagram account, not @exampleshow/.test(none.reason), readToken().access_token], [false, true, "IGAA-good"]);
+  const two = fakeClient({ accounts: async () => [{ userId: "9", username: "someone_else" }, { userId: "1784", username: ACCOUNT }] });
+  const v = await verifyAccount(`@${ACCOUNT}`, two);
+  check("verify picks the policy's account from several and asks for its limit", [v.username, v.userId, v.limitTotal, two.calls.find((c) => c.name === "publishingLimit")?.args[0]], [ACCOUNT, "1784", 50, "1784"]);
+  const refused = await verifyAccount("not_assigned", two).catch((e) => e);
+  check("verify refuses an account the token was not given", [refused instanceof Error, /is for @someone_else, @exampleshow, not @not_assigned/.test(refused.message), two.count("publishingLimit")], [true, true, 1]);
+
+  // Nothing stores an expiry now, but a file that has one (a configuration set to 60 days,
+  // recorded by hand) is still honoured.
+  fs.writeFileSync(tokenPath, JSON.stringify({ ...readToken(), expires_at: hours(now, 59 * 24).toISOString() }), { mode: 0o600 });
+  check("a stored expiry is counted down", /stored for @exampleshow, 5[89] day/.test(tokenLine(now)), true);
+  const dead = hours(now, 61 * 24);
+  check("an expired token is not handed out", [bearer(dead), tokenState(dead).expired], [null, true]);
   check("and the status line says EXPIRED", /EXPIRED/.test(tokenLine(dead)), true);
   fs.rmSync(tokenPath);
 }
