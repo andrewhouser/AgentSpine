@@ -105,6 +105,11 @@ import { deleteVoice, dismissSuggestion, listVoices } from "./meetings/voiceprin
 import { VOICEPRINTS_ENABLED } from "./config.ts";
 import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from "./learn/versions.ts";
 import { tick as instagramTick } from "./instagram/index.ts";
+import { credentialLine as socialCredentialLine, tick as socialTick } from "./social/index.ts";
+import * as socialQueue from "./social/queue.ts";
+import { PLATFORMS as SOCIAL_PLATFORMS } from "./social/rules.ts";
+import type { Platform as SocialPlatform } from "./social/rules.ts";
+import { modeOf as socialModeOf } from "./social/runner.ts";
 import * as igEdit from "./instagram/edit.ts";
 import * as igMedia from "./instagram/media.ts";
 import { IMAGE_MAX_BYTES } from "./instagram/rules.ts";
@@ -1391,6 +1396,31 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
       if (m === "POST" && seg.length === 5 && seg[4] === "remove") {
         const r = igEdit.removeRow(decodeURIComponent(seg[3]));
         return r.ok ? sendJson(res, 200, { ok: true }) : sendJson(res, 409, { error: r.reason });
+      }
+    }
+
+    // /api/social/<bluesky|threads>/queue — the Bluesky and Threads queues for the Social Media screen
+    // (docs/SOCIAL.md). The same rule as Instagram: approval is of the exact content the page loaded (the hash).
+    if (seg[1] === "social" && SOCIAL_PLATFORMS.includes(seg[2] as SocialPlatform) && seg[3] === "queue") {
+      const platform = seg[2] as SocialPlatform;
+      if (m === "GET" && seg.length === 4) {
+        const policy = loadPolicy();
+        const rows = socialQueue.listRows(platform, { limit: Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || 100)) });
+        return sendJson(res, 200, {
+          account: policy[platform]?.account ?? "",
+          credential: socialCredentialLine(platform),
+          enabled: policy[platform]?.enabled === true,
+          live: socialModeOf(policy, platform) === "live",
+          rows: rows.map(socialQueue.rowForClient),
+        });
+      }
+      if (m === "POST" && seg.length === 6 && (seg[5] === "approve" || seg[5] === "revoke")) {
+        const id = decodeURIComponent(seg[4]);
+        const row = socialQueue.getRow(id);
+        if (!row || row.platform !== platform) return sendJson(res, 404, { error: `no ${platform} row "${id}"` });
+        const b = seg[5] === "approve" ? await readBody(req) : {};
+        const r = seg[5] === "approve" ? socialQueue.approveIfUnchanged(id, String(b?.hash ?? ""), "dashboard") : socialQueue.revoke(id);
+        return r.ok ? sendJson(res, 200, socialQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
       }
     }
 
@@ -2992,6 +3022,16 @@ const sweepInstagram = async (): Promise<void> => {
   }
 };
 setInterval(() => void sweepInstagram(), 60_000).unref();
+// Bluesky and Threads (docs/SOCIAL.md): the same rules, its own queue. A no-op unless policy.json has an enabled
+// `bluesky` or `threads` section, and a dry run until that section's `publish` is exactly true.
+const sweepSocial = async (): Promise<void> => {
+  try {
+    await socialTick({ notify: (t, b, o) => notify(t, b, o), policy: loadPolicy() });
+  } catch (err) {
+    console.error("social sweep error:", err instanceof Error ? err.message : err);
+  }
+};
+setInterval(() => void sweepSocial(), 60_000).unref();
 // Flash cards that have come due earn one nudge a day.
 void sweepDueCards();
 setInterval(() => void sweepDueCards(), 10 * 60_000).unref();

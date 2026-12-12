@@ -1191,6 +1191,13 @@ export const GOOGLE_WRITE_SCOPES = [
 // the repo and 0600, like the Google tokens, and named by src/instagram/token.ts alone (pinned in
 // test/architecture.test.mjs). It never goes in policy.json, the database or a log line.
 export const INSTAGRAM_TOKEN_PATH = env.INSTAGRAM_TOKEN_PATH ?? path.join(CONFIG_DIR, "instagram-token.json");
+// --- Bluesky and Threads (docs/SOCIAL.md) ---
+// Each platform's credentials, outside the repo and 0600, each named by its own token module alone
+// (src/bluesky/token.ts, src/threads/token.ts; pinned in test/architecture.test.mjs). The Bluesky file
+// holds an app password, never the account password, plus the session it opens; the Threads file a
+// long-lived token. Neither goes in policy.json, the database or a log line.
+export const BLUESKY_TOKEN_PATH = env.BLUESKY_TOKEN_PATH ?? path.join(CONFIG_DIR, "bluesky-session.json");
+export const THREADS_TOKEN_PATH = env.THREADS_TOKEN_PATH ?? path.join(CONFIG_DIR, "threads-token.json");
 // Where a picture chosen in the dashboard's post editor is hosted: the key, bucket and public address of one
 // object store bucket that holds nothing else. Same handling as the token above, and named by
 // src/instagram/media.ts alone. Absent, the editor takes an address and offers no file picker.

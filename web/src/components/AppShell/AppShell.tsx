@@ -33,6 +33,7 @@ import { PromptDialog } from "../PromptDialog/PromptDialog.tsx";
 import { SchedulesView } from "../SchedulesView/SchedulesView.tsx";
 import { SettingsView } from "../SettingsView/SettingsView.tsx";
 import { Sidebar } from "../Sidebar/Sidebar.tsx";
+import { SocialChannelView } from "../SocialChannelView/SocialChannelView.tsx";
 import { StudyView } from "../StudyView/StudyView.tsx";
 import { TabbedPlace } from "../TabbedPlace/TabbedPlace.tsx";
 import { TasksView } from "../TasksView/TasksView.tsx";
@@ -311,7 +312,18 @@ export const AppShell = () => {
         {route.view === "overview" && <OverviewView />}
         {route.view === "files" && <FilesView />}
         {route.view === "clients" && <ClientsView onOpenConversation={(id) => go({ conversationId: id, view: "chat" })} />}
-        {route.view === "instagram" && <InstagramView />}
+        {route.view === "instagram" && (
+          // Still keyed "instagram", so saved menu orders and old links keep working; it holds every channel now.
+          <TabbedPlace
+            subtitle="Posts waiting for their slot on each channel. What you approve is exactly what goes out."
+            tabs={[
+              { content: <InstagramView embedded />, id: "instagram", label: "Instagram" },
+              { content: <SocialChannelView embedded platform="bluesky" />, id: "bluesky", label: "Bluesky" },
+              { content: <SocialChannelView embedded platform="threads" />, id: "threads", label: "Threads" },
+            ]}
+            title="Social Media"
+          />
+        )}
         {route.view === "knowledge" && (
           <TabbedPlace
             subtitle="What your meetings and documents say, once you have reviewed it, and the files you add for it to read."

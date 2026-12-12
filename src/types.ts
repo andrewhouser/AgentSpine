@@ -233,6 +233,16 @@ export interface Policy {
    */
   instagram?: { account: string; enabled: boolean; liveStatusUrl?: string; publish?: boolean };
   /**
+   * Bluesky and Threads publishing (docs/SOCIAL.md), the same shape and the same defaults as
+   * `instagram`: off unless `enabled`, a dry run unless `publish` is exactly true. `account` is the
+   * one handle this install may post as (a Bluesky handle such as name.bsky.social, a Threads
+   * username). `liveStatusUrl` gates the "live now" rows, which also wait out a replay. The
+   * credentials are never here: they live 0600 outside the repo, held by src/bluesky/token.ts and
+   * src/threads/token.ts.
+   */
+  bluesky?: { account: string; enabled: boolean; liveStatusUrl?: string; publish?: boolean };
+  threads?: { account: string; enabled: boolean; liveStatusUrl?: string; publish?: boolean };
+  /**
    * MCP servers whose tools the agent may call (docs/MCP.md). Absent = denied, like every
    * other optional surface. The URL and the allowlist live here, written by a human; nothing
    * the model can call edits policy.json, so it cannot add a server.

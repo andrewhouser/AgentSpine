@@ -289,7 +289,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
  * (decision of 2026-12-11); either leaves it unapproved. Publishing is still the runner's alone, at the row's slot,
  * and only when policy says `publish: true`.
  */
-export const InstagramView = () => {
+export const InstagramView = ({ embedded = false }: { embedded?: boolean }) => {
   const load = useCallback(() => api.instagramQueue().catch(() => EMPTY), []);
   const [queue, reload] = useResource<InstagramQueue>(load, EMPTY);
   const [error, setError] = useState("");
@@ -315,8 +315,8 @@ export const InstagramView = () => {
   const shown = showClosed ? queue.rows : queue.rows.filter((r) => !isClosed(r));
 
   return (
-    <div className={styles.page}>
-      <PageHeader subtitle="Posts waiting for their slot. What you approve is exactly the picture, caption and time on the card." title="Instagram" />
+    <div className={embedded ? undefined : styles.page}>
+      <PageHeader compact={embedded} subtitle="Posts waiting for their slot. What you approve is exactly the picture, caption and time on the card." title="Instagram" />
       <div className={own.toolbar}>
         <p className={`${own.status} ${queue.live ? own.live : ""}`}>
           {!queue.enabled

@@ -14,6 +14,7 @@ records live in `docs/`; finished plans are in `docs/archive/` (history, not a t
 | Build loop (`run_command`, `git_write`, builder) | `docs/archive/PLAN-build-loop.md` (design record; all phases shipped) |
 | MCP client (remote MCP server tools) | `docs/MCP.md` |
 | Instagram publishing (queue, runner, insights, digest) | `docs/INSTAGRAM.md`: the design record and the setup steps. Dry run unless `policy.instagram.publish` is exactly `true` |
+| Bluesky and Threads publishing (queue, runner, text rule, credentials) | `docs/SOCIAL.md`. Its own table and modules (`src/social`, `src/bluesky`, `src/threads`); dry run unless `policy.<platform>.publish` is exactly `true` |
 | **What is left to do** (the only plan doc) | `docs/PLAN-open-work.md`. Update it in the same change as any work it lists. Do not start another PLAN doc. It holds only unfinished work: when an item is done, move its paragraph to `docs/archive/PLAN-open-work-done.md` (same section and label) |
 | Native Mac app, design system, the "spine" identity | `docs/archive/PLAN-native-apps-and-ui-refresh.md` (design record; built, leftovers are in `PLAN-open-work.md` section 5) |
 | Notifications: quiet hours, caps, weekly "what I sent you" review | `docs/archive/PLAN-outbox.md` (design record; phases 0-2 built, log-only until `OUTBOX_ENFORCE`; remaining phases in `PLAN-open-work.md` section 2. |
@@ -76,7 +77,9 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   container's status before anything is sent again, never retried blind. Approval is of the exact
   content, the tools take a row id and no content, and the token is named only by
   `src/instagram/token.ts`. Don't add a third write (delete, comment, message) to
-  `src/instagram/api.ts` without a new recorded decision.
+  `src/instagram/api.ts` without a new recorded decision. Bluesky and Threads follow the same rules
+  (`docs/SOCIAL.md`): Bluesky retries only under the record key stored before the first try, and
+  `src/bluesky/api.ts` and `src/threads/api.ts` get no third kind of write without a decision.
 - **No tool may write** `policy.json`, `profile.md`, `goals.md`, `modes.json`, `meeting-moves.md` or `agents/*.md`. That's on
   purpose (LEARNING invariant 1; `modes.json` holds the trust dials, `src/modes.ts`, where `.env` is a
   feature's ceiling and a guard's floor).

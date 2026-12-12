@@ -1196,6 +1196,49 @@ export interface InstagramQueueRow {
   untilLabel: string;
 }
 
+/** The channels besides Instagram that AgentSpine can post to (docs/SOCIAL.md). */
+export type SocialPlatform = "bluesky" | "threads";
+
+/** One post in a Bluesky or Threads queue, as GET /api/social/<platform>/queue gives it (src/social/queue.ts rowForClient). */
+export interface SocialQueueRow {
+  account: string;
+  altText: string;
+  approved: boolean;
+  blockers: string[];
+  dueLabel: string;
+  expiresLabel: string;
+  /** The content digest an approval must name. */
+  hash: string;
+  holdReason: null | string;
+  id: string;
+  imageSha256: null | string;
+  imageUrl: null | string;
+  lastError: null | string;
+  /** Where the post's links go (Bluesky tags each with ?src=bluesky). */
+  links: string[];
+  note: null | string;
+  permalink: null | string;
+  platform: SocialPlatform;
+  postId: string;
+  publishAt: string;
+  /** What the stream must be playing for this post to go out: a live show, a replay, or null for any time. */
+  requireLive: "live" | "replay" | null;
+  /** Approved once, but the content changed since, so the approval no longer counts. */
+  staleApproval: boolean;
+  status: string;
+  /** Exactly what will be posted. */
+  text: string;
+}
+
+export interface SocialQueue {
+  account: string;
+  /** The stored credentials in one line, never the secret. */
+  credential: string;
+  enabled: boolean;
+  live: boolean;
+  rows: SocialQueueRow[];
+}
+
 /** What the queue screen may send when it changes a post or writes a new one (src/instagram/edit.ts). */
 export interface InstagramPostFields {
   caption?: string;

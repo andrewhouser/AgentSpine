@@ -1,0 +1,184 @@
+import { useCallback, useState } from "react";
+
+import type { SocialPlatform, SocialQueue, SocialQueueRow } from "../../lib/types.ts";
+
+import { useResource } from "../../hooks/useResource.ts";
+import { api } from "../../lib/api.ts";
+// The same post cards as the Instagram queue, so the three channels read alike.
+import own from "../InstagramView/InstagramView.module.css";
+import styles from "../ListPage/ListPage.module.css";
+import { PageHeader } from "../PageHeader/PageHeader.tsx";
+
+const EMPTY: SocialQueue = { account: "", credential: "", enabled: false, live: false, rows: [] };
+
+const LABEL: Record<SocialPlatform, string> = { bluesky: "Bluesky", threads: "Threads" };
+
+const STATUS_WORDS: Record<string, string> = {
+  container: "being prepared",
+  failed: "failed",
+  pending: "waiting for its slot",
+  published: "posted",
+  publishing: "posting, outcome being checked",
+  skipped: "skipped",
+};
+
+const isClosed = (r: SocialQueueRow): boolean => r.status === "published" || r.status === "skipped";
+
+/** The card's picture, asked for by fingerprint, so a kit image replaced at the same address is not shown stale. */
+const thumbSrc = (r: SocialQueueRow): string =>
+  r.imageUrl && r.imageSha256 ? `${r.imageUrl}${r.imageUrl.includes("?") ? "&" : "?"}v=${r.imageSha256.slice(0, 12)}` : (r.imageUrl ?? "");
+
+interface PostCardProps {
+  busy: boolean;
+  label: string;
+  onApprove: () => void;
+  onRevoke: () => void;
+  row: SocialQueueRow;
+}
+
+/** One post: the picture, when it goes, and the text word for word, because Approve means "exactly this". */
+const PostCard = ({ busy, label, onApprove, onRevoke, row: r }: PostCardProps) => {
+  const waiting = r.status === "pending";
+  return (
+    <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
+      {r.imageUrl ? (
+        <a className={own.thumb} href={r.imageUrl} rel="noreferrer" target="_blank" title="Open the full picture">
+          <img alt={r.altText} loading="lazy" src={thumbSrc(r)} />
+        </a>
+      ) : (
+        <div className={`${own.thumb} ${own.noImage}`}>No picture yet</div>
+      )}
+      <div className={own.main}>
+        <div className={own.chips}>
+          <span className={own.chip}>{STATUS_WORDS[r.status] ?? r.status}</span>
+          {waiting && (
+            <span className={`${own.chip} ${r.approved ? own.ok : own.warn}`}>
+              {r.approved ? "approved" : r.staleApproval ? "approval no longer matches: the post changed" : "not approved"}
+            </span>
+          )}
+          {r.requireLive === "live" && <span className={own.chip}>waits for the live show, not a replay</span>}
+          {r.requireLive === "replay" && <span className={own.chip}>waits for the replay to start</span>}
+        </div>
+        <h3 className={own.title}>{r.postId}</h3>
+        <p className={own.when}>{r.dueLabel}</p>
+        <p className={own.caption}>{r.text || "(no text)"}</p>
+        {r.blockers.length > 0 && <p className={own.problem}>Cannot be approved: {r.blockers.join("; ")}</p>}
+        {r.holdReason && <p className={own.problem}>Held: {r.holdReason}</p>}
+        <div className={own.actions}>
+          {waiting && !r.approved && (
+            <button
+              className={`${styles.button} ${styles.primary}`}
+              disabled={busy || r.blockers.length > 0}
+              onClick={onApprove}
+              title={r.blockers.length ? r.blockers.join("; ") : "Approve exactly this picture, text and time"}
+              type="button"
+            >
+              Approve this post
+            </button>
+          )}
+          {waiting && r.approved && (
+            <button className={styles.button} disabled={busy} onClick={onRevoke} type="button">
+              Take the approval back
+            </button>
+          )}
+          {r.permalink && (
+            <a className={styles.button} href={r.permalink} rel="noreferrer" target="_blank">
+              View on {label}
+            </a>
+          )}
+        </div>
+      </div>
+      <details className={own.details}>
+        <summary>Details</summary>
+        <dl className={own.facts}>
+          <dt>Queue id</dt>
+          <dd>{r.id}</dd>
+          <dt>Account</dt>
+          <dd>@{r.account}</dd>
+          <dt>Not posted after</dt>
+          <dd>{r.expiresLabel}</dd>
+          <dt>Alt text</dt>
+          <dd>{r.altText}</dd>
+          {r.links.length > 0 && (
+            <>
+              <dt>Links</dt>
+              <dd>{r.links.join(", ")}</dd>
+            </>
+          )}
+          {r.note && (
+            <>
+              <dt>Note</dt>
+              <dd>{r.note}</dd>
+            </>
+          )}
+          {r.lastError && (
+            <>
+              <dt>Last result</dt>
+              <dd>{r.lastError}</dd>
+            </>
+          )}
+          <dt>Picture address</dt>
+          <dd>{r.imageUrl ?? "(none yet)"}</dd>
+          <dt>Picture fingerprint</dt>
+          <dd>{r.imageSha256 ?? "(none)"}</dd>
+        </dl>
+      </details>
+    </article>
+  );
+};
+
+/**
+ * A Bluesky or Threads posting queue (docs/SOCIAL.md), one tab of Social Media. Approve sends the content hash that
+ * was on screen, so a post that changed after the page loaded is refused rather than approved unread. Posts come
+ * from the marketing kit (`npm run bluesky -- seed`); writing and editing posts here is not built yet.
+ */
+export const SocialChannelView = ({ embedded = false, platform }: { embedded?: boolean; platform: SocialPlatform }) => {
+  const label = LABEL[platform];
+  const load = useCallback(() => api.socialQueue(platform).catch(() => EMPTY), [platform]);
+  const [queue, reload] = useResource<SocialQueue>(load, EMPTY);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [showClosed, setShowClosed] = useState(false);
+
+  const act = async (row: SocialQueueRow, action: "approve" | "revoke"): Promise<void> => {
+    setBusy(row.id);
+    setError("");
+    try {
+      await (action === "approve" ? api.approveSocial(platform, row.id, row.hash) : api.revokeSocial(platform, row.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy("");
+      reload();
+    }
+  };
+
+  const closed = queue.rows.filter(isClosed);
+  const shown = showClosed ? queue.rows : queue.rows.filter((r) => !isClosed(r));
+
+  return (
+    <div className={embedded ? undefined : styles.page}>
+      <PageHeader compact={embedded} subtitle="Posts waiting for their slot. What you approve is exactly the picture, text and time on the card." title={label} />
+      <div className={own.toolbar}>
+        <p className={`${own.status} ${queue.live ? own.live : ""}`}>
+          {!queue.enabled
+            ? `${label} is off in policy.json, so nothing is posted. You can still read and approve the queue.`
+            : queue.live
+              ? `Live: approved posts go out at their slot as @${queue.account}.`
+              : `Dry run: nothing is posted until policy.json sets ${platform}.publish to true.`}{" "}
+          Sign-in: {queue.credential || "unknown"}.
+        </p>
+      </div>
+      {error && <p className={styles.error}>{error}</p>}
+      {shown.length === 0 && <p className={styles.empty}>Nothing is waiting. Seed the queue from the marketing kit with npm run {platform} -- seed.</p>}
+      {shown.map((r) => (
+        <PostCard busy={busy !== ""} key={r.id} label={label} onApprove={() => void act(r, "approve")} onRevoke={() => void act(r, "revoke")} row={r} />
+      ))}
+      {closed.length > 0 && (
+        <button className={styles.button} onClick={() => setShowClosed(!showClosed)} type="button">
+          {showClosed ? "Hide posted and skipped" : `Show posted and skipped (${closed.length})`}
+        </button>
+      )}
+    </div>
+  );
+};

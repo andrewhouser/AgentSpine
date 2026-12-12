@@ -82,6 +82,9 @@ import type {
   Schedule,
   ScheduleVersion,
   SearchHit,
+  SocialPlatform,
+  SocialQueue,
+  SocialQueueRow,
   Spine,
   StudyDueCard,
   StudyOverview,
@@ -235,6 +238,9 @@ export const api = {
     post<{ message: string; ok: boolean }>(`/api/confirmations/${id}/approve`, answer),
   /** Approve one queued post, naming the content hash that was on screen; a changed post is refused (409). */
   approveInstagram: (id: string, hash: string) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/approve`, { hash }),
+  /** Approve a Bluesky or Threads post, naming the content hash the page showed (docs/SOCIAL.md). */
+  approveSocial: (platform: SocialPlatform, id: string, hash: string) =>
+    post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/approve`, { hash }),
   archiveConversation: (id: number) =>
     request<Conversation>(`/api/conversations/${id}`, {
       body: JSON.stringify({ archived: true }),
@@ -579,6 +585,7 @@ export const api = {
    */
   reviewStudyCard: (id: number, answer: string) => post<StudyReview>(`/api/study/cards/${id}/review`, { answer }),
   revokeInstagram: (id: string) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/revoke`),
+  revokeSocial: (platform: SocialPlatform, id: string) => post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/revoke`),
   run: (id: number) => request<{ actions: unknown[]; notes?: RunNote[]; run: Run; trace: unknown[] }>(`/api/runs/${id}`),
 
   runCheckin: () => post<CheckinResult>("/api/checkin/run"),
@@ -661,6 +668,7 @@ export const api = {
   /** Name a speaker in a finished meeting; an empty name goes back to "Speaker N". */
   setSpeakerName: (id: number, index: number, name: string) =>
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),
+  socialQueue: (platform: SocialPlatform) => request<SocialQueue>(`/api/social/${platform}/queue`),
   /** Synthesise `text`. Resolves to WAV audio; rejects with the service's own reason. */
   speak: async (text: string): Promise<Blob> => {
     const token = getToken();

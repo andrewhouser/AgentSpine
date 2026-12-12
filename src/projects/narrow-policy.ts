@@ -36,7 +36,9 @@ export type PolicyOverlay = {
   fs?: { readableDirs?: string[]; writableDirs?: string[] };
   git?: { repoDirs?: string[] };
   google?: { enabled?: boolean };
+  bluesky?: { enabled?: boolean; publish?: boolean };
   instagram?: { enabled?: boolean; publish?: boolean };
+  threads?: { enabled?: boolean; publish?: boolean };
   schedules?: { enabled?: boolean };
   subagents?: { enabled?: boolean };
   weather?: { enabled?: boolean };
@@ -156,6 +158,25 @@ export const narrowPolicy = (base: Policy, overlay?: null | PolicyOverlay): Poli
             ...base.instagram,
             enabled: Boolean(base.instagram.enabled) && overlay.instagram?.enabled === true,
             publish: base.instagram.publish === true && overlay.instagram?.publish === true,
+          },
+        }
+      : {}),
+    // Bluesky and Threads write to public accounts too, so the same rule: only when the overlay says so.
+    ...(base.bluesky
+      ? {
+          bluesky: {
+            ...base.bluesky,
+            enabled: Boolean(base.bluesky.enabled) && overlay.bluesky?.enabled === true,
+            publish: base.bluesky.publish === true && overlay.bluesky?.publish === true,
+          },
+        }
+      : {}),
+    ...(base.threads
+      ? {
+          threads: {
+            ...base.threads,
+            enabled: Boolean(base.threads.enabled) && overlay.threads?.enabled === true,
+            publish: base.threads.publish === true && overlay.threads?.publish === true,
           },
         }
       : {}),

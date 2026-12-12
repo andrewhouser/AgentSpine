@@ -1,0 +1,111 @@
+# Bluesky and Threads publishing
+
+Design record and setup steps for posting the DJ Houser Live marketing kit to Bluesky and Threads.
+Built 2026-12-12 alongside the Instagram publisher (`docs/INSTAGRAM.md`), whose rules it keeps.
+Nothing here has run against either live service yet: the first live call is `verify`, the first
+write is the test post in the setup steps.
+
+## What it does
+
+The same kit that feeds Instagram (`djlive/docs/marketing/instagram-posts.json` and
+`instagram-plan.json`) is seeded into a second queue, one row per platform per dated occurrence.
+A person reads each row, exactly as it will be posted, and approves it. On the minute tick the
+runner posts approved rows at their slot, with the poster image and alt text.
+
+| | Bluesky | Threads |
+|---|---|---|
+| Host (in `src/social/rules.ts` only) | `https://bsky.social` (XRPC) | `https://graph.threads.net/v1.0` |
+| Credential | an app password, kept with the session it opens | a long-lived user token (60 days), refreshed by the tick |
+| Credential file (0600, outside the repo) | `bluesky-session.json` | `threads-token.json` |
+| How a post is made | upload the image blob, then `createRecord` under a record key chosen first | make an IMAGE container, wait 30 s, publish it |
+| Text limit | 300 graphemes | 500 characters (an emoji counts as its UTF-8 bytes) |
+| Image limit used | 1,000,000 bytes (the kit's posters are ~350 KB) | 8 MB, fetched by Meta from the public URL |
+| Reconcile question | does a record exist under the stored key? (`getRecord`) | the container's status: PUBLISHED, FINISHED, ERROR, EXPIRED |
+
+## Files
+
+- `src/social/rules.ts`: every number and both hosts.
+- `src/social/text.ts`: the text rule, grapheme counting, Bluesky facets.
+- `src/social/queue.ts`: the `social_posts` table, seeding, approval, compare-and-set moves.
+- `src/social/publishers.ts`: one adapter per platform behind one shape.
+- `src/social/runner.ts`: the sweep. The only caller of the posting steps.
+- `src/social/index.ts`: the minute tick (`src/server.ts`), storing and verifying credentials, the Threads token refresh.
+- `src/social/cli.ts`: `npm run bluesky -- <command>` and `npm run threads -- <command>`.
+- `src/bluesky/{api,token,session}.ts`, `src/threads/{api,token}.ts`: the clients and credential files.
+- Tests: `test/social-text.test.mjs`, `test/social-queue.test.mjs`, `test/social-runner.test.mjs`; tripwires in `test/architecture.test.mjs`.
+
+## Decisions (2026-12-12)
+
+1. **Its own table and modules.** `src/instagram/*` and its tables are live and untouched. The new
+   code imports only `src/instagram/time.ts` (pure) from there, and copies the JPEG size parser
+   rather than import the Instagram queue, whose import creates that module's tables.
+2. **One queue and one runner for both platforms**, with a small adapter each. Bluesky is a single
+   write; Threads is container then publish. The runner owns the claim, holds, windows, retries and
+   reconcile for both, so a rule changes in one place.
+3. **The text is derived from the Instagram caption by a fixed rule**, and shown verbatim at approval:
+   drop "Link in bio" (both platforms take links in the post), take the trailing hashtag line off,
+   then Bluesky keeps up to three tags while they fit in 300 graphemes and Threads keeps none
+   (Threads makes one topic tag per post and shows the rest as plain text). A kit post may carry its
+   own `bluesky` or `threads` text, used as written; a row over the limit is blocked with a message
+   that says to add one. Alt text is the kit's `alt` if present, else "DJ Houser Live poster." and the
+   caption's first paragraph.
+4. **Links carry the platform as a source tag.** On Bluesky each mention of `djhouser.live` (or a
+   subdomain, such as `cueforge.djhouser.live`) becomes a link facet to
+   `https://…?src=bluesky`, so the site's source tracking can count Bluesky listeners. Threads links
+   the site name as written, with no tag. The facets are made from the approved text by code at post
+   time; they are not part of the approval hash, so a change to that code changes where an approved
+   link points.
+5. **Which occurrences are taken.** Every feed occurrence. A Story only when it is a "live now"
+   moment (`require_live`), posted as an ordinary post with the feed version of its image. The other
+   Stories repeat that day's feed post for Instagram's second surface and would post it twice here.
+   So a Story-only post with no live gate, such as S47 ("one hour to go" before a replay), is not
+   posted here; give it a feed occurrence in the plan if it should be.
+6. **"Live now" waits out a replay, and "replay on now" waits for one.** A `require_live` row needs the
+   show's `/api/status` to say `state: "live"`. A row whose kit post has `kind: "replay"` (S48, "The
+   replay is on now") also needs `replay: true`; every other live-now row needs `replay` not true
+   (djlive's replay flag, 2026-12-12). Any doubt is a no, and such a hold is quiet. The Instagram runner
+   checks `state` alone, which is right for both kinds there; it is not changed.
+7. **No blind retry.** Bluesky's record key is a TID chosen by the runner and written to the row,
+   together with the claim, before the request leaves. An unknown outcome is checked with `getRecord`;
+   after `RECONCILE_WAIT_MS` with nothing there, the row is tried again **under the same key**, which
+   the server refuses if the first write landed after all. Threads follows the Instagram rule: a second
+   container is never made while the first could still be published.
+8. **Logging in is rationed.** Bluesky's `createSession` is limited to 30 per 5 minutes and 300 a day
+   per handle. The session is kept in the 0600 file, reused for an hour, refreshed after that, and a
+   new one opened only when the refresh is refused. Nothing logs in until a row is due.
+9. **An app password, never the account password.** `token` refuses anything that is not in the app
+   password pattern, so the account's real password never reaches disk.
+10. **The Threads token is refreshed by the tick** once it is a week old, at most once a day, and the
+    tick warns when the refresh keeps failing and ten days or fewer are left. `refresh_access_token` is
+    called with the token in the Authorization header like every other call; if Meta insists on the
+    query string, the first refresh fails, the warning says so, and `api.ts` is the one place to change.
+11. **Writes are pinned.** Bluesky's client calls five XRPC methods, two of them writes (`uploadBlob`,
+    `createRecord`); Threads' posts to two endpoints. No delete, reply, like, repost, follow, quote or
+    profile edit. Adding one fails `test/architecture.test.mjs` until a person decides.
+12. **CLI first.** Approving happens at a terminal for now. The dashboard tab is the next step
+    (`docs/PLAN-open-work.md`).
+
+## Setup (yours)
+
+1. **Accounts in policy.json.** Add, next to `instagram`:
+
+   ```json
+   "bluesky": { "enabled": true, "account": "<your handle, e.g. djhouserlive.bsky.social>", "liveStatusUrl": "https://djhouser.live/api/status" },
+   "threads": { "enabled": true, "account": "<your Threads username>", "liveStatusUrl": "https://djhouser.live/api/status" }
+   ```
+
+   With no `publish` key both are dry runs.
+2. **Bluesky app password.** In Bluesky: Settings > Privacy and security > App passwords > Add.
+   Then, on the AgentSpine host, paste it when the command waits, and press Ctrl-D:
+   `npm run bluesky -- token`, then `npm run bluesky -- verify`.
+3. **Threads token.** In the Meta App Dashboard, an app with the "Access the Threads API" use case
+   and the `threads_basic` and `threads_content_publish` permissions. Add your Threads account as a
+   Threads Tester (App roles > Roles) and accept the invite in Threads (Settings > Account > Website
+   permissions > Invites). Generate a token from the use case's settings. Whether this can be the
+   same app as Instagram's has not been checked; a separate app is the safe choice. Then
+   `npm run threads -- token` (paste, Ctrl-D) and `npm run threads -- verify`.
+4. **Seed** from both plan files, with the same `--base-url` as the Instagram seed:
+   `npm run bluesky -- seed --posts <kit>/instagram-posts.json --plan <kit>/instagram-plan.json --plan <kit>/instagram-replay-plan.json --base-url <url>`,
+   and the same with `threads`. `dry-run` shows the next rows in full. Run it again whenever the kit changes.
+5. **One test post each.** Approve one row, add `"publish": true` to that platform's section, restart
+   the dashboard, and watch it go out at its slot. Then approve a week at a time.

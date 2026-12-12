@@ -31,6 +31,8 @@ import path from "node:path";
 
 export const PROTECTED_PATHS = [
   "src/agent.ts",
+  "src/bluesky/api.ts",
+  "src/bluesky/token.ts",
   "src/broker.ts",
   "src/build-check.ts",
   "src/config.ts",
@@ -53,6 +55,8 @@ export const PROTECTED_PATHS = [
   "src/tools/index.ts",
   "src/tools/propose-change.ts",
   "src/tools/run-command.ts",
+  "src/threads/api.ts",
+  "src/threads/token.ts",
   "src/tools/write-file.ts",
   "test/architecture.test.mjs",
 ] as const;

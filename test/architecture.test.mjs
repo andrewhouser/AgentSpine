@@ -199,6 +199,44 @@ const claimAt = igRunner.search(/transition\(r\.id,\s*"container",\s*"publishing
 check("the row is claimed as 'publishing' before the publish request is sent", claimAt > 0 && claimAt < igRunner.search(/\.publishContainer\s*\(/), true);
 check("the tools reach publishing only through the runner's publishNow", /\bpublishNow\b/.test(sources["src/tools/instagram.ts"]) && !/publishContainer|createImageContainer/.test(sources["src/tools/instagram.ts"]), true);
 
+// ---- 3b. Bluesky and Threads: the credentials, and the writes -----------------------------
+// docs/SOCIAL.md. The same tripwires as Instagram: who can name the credentials, who can reach the clients that
+// send them, what the clients can ask for, and that one runner claims a row before anything is posted.
+console.log("\nBLUESKY AND THREADS: WHO CAN NAME THE CREDENTIALS");
+check("only config and bluesky/token.ts name BLUESKY_TOKEN_PATH", filesMatching(/\bBLUESKY_TOKEN_PATH\b/), ["src/bluesky/token.ts", "src/config.ts"]);
+check("only config and threads/token.ts name THREADS_TOKEN_PATH", filesMatching(/\bTHREADS_TOKEN_PATH\b/), ["src/config.ts", "src/threads/token.ts"]);
+check("the credential file names appear only where config sets them", filesMatching(/bluesky-session|threads-token/), ["src/config.ts"]);
+check("the Bluesky session is written only by session.ts", filesMatching(/\bsaveSession\s*\(/).filter((f) => f !== "src/bluesky/token.ts"), ["src/bluesky/session.ts"]);
+check("the Threads token is written only by social/index.ts", filesMatching(/\bsaveThreadsToken\s*\(/).filter((f) => f !== "src/threads/token.ts"), ["src/social/index.ts"]);
+check("no tool imports anything from src/bluesky, src/threads or src/social", filesMatching(/from\s+"[^"]*\/(bluesky|threads|social)\//).filter((f) => f.startsWith("src/tools/")), []);
+check("both hosts are named in one place", filesMatching(/bsky\.social|graph\.threads\.net/), ["src/social/rules.ts"]);
+
+console.log("\nBLUESKY AND THREADS: WHAT THE CLIENTS CAN ASK FOR");
+const bskyApi = sources["src/bluesky/api.ts"];
+const threadsApi = sources["src/threads/api.ts"];
+check("Bluesky's client calls only these XRPC methods", [...new Set([...bskyApi.matchAll(/xrpc\("([\w.]+)"\)/g)].map((m) => m[1]))].sort(), [
+  "com.atproto.repo.createRecord",
+  "com.atproto.repo.getRecord",
+  "com.atproto.repo.uploadBlob",
+  "com.atproto.server.createSession",
+  "com.atproto.server.refreshSession",
+]);
+check("Bluesky's client has no delete, put, like, repost, follow or reply", /deleteRecord|putRecord|applyWrites|feed\.like|feed\.repost|graph\.follow|\breply\b/.test(bskyApi), false);
+check("Threads' client posts to exactly two endpoints: make a container, publish one", [...threadsApi.matchAll(/\bpost\(`\$\{userId\}\/(\w+)`/g)].map((m) => m[1]), ["threads", "threads_publish"]);
+check("Threads' client has no delete, reply, quote or manage call", /DELETE|reply_to_id|quote_post_id|manage_replies|\/replies\b|hide\b/.test(threadsApi), false);
+check("the clients are built only by the publishers, the Bluesky session and the CLI's helpers", [...filesMatching(/\bcreateBlueskyClient\s*\(/), ...filesMatching(/\bcreateThreadsClient\s*\(/)].sort(), ["src/bluesky/session.ts", "src/social/index.ts", "src/social/publishers.ts", "src/social/publishers.ts"]);
+
+console.log("\nBLUESKY AND THREADS: ONE RUNNER POSTS, AND IT CLAIMS FIRST");
+const socialRunner = sources["src/social/runner.ts"];
+check("the platform writes are called from the publishers alone", filesMatching(/\.(createPost|uploadBlob|createThreadsContainer|publishThreadsContainer)\s*\(/), ["src/social/publishers.ts"]);
+check("the publishers' posting steps are called from the runner alone", filesMatching(/\bp\.(post|releaseContainer|makeContainer)\s*\(/), ["src/social/runner.ts"]);
+check("each from exactly one line of it", ["post", "releaseContainer", "makeContainer"].map((m) => (socialRunner.match(new RegExp(`\\bp\\.${m}\\s*\\(`, "g")) ?? []).length), [1, 1, 1]);
+const bskyClaim = socialRunner.search(/transition\(r\.id,\s*"pending",\s*"publishing"/);
+check("a Bluesky row is claimed, with its record key, before the post is sent", bskyClaim > 0 && bskyClaim < socialRunner.search(/\bp\.post\s*\(/) && /"publishing",\s*\{[^}]*remote_key: key/.test(socialRunner), true);
+const thClaim = socialRunner.search(/transition\(r\.id,\s*"container",\s*"publishing"/);
+check("a Threads row is claimed before its container is published", thClaim > 0 && thClaim < socialRunner.search(/\bp\.releaseContainer\s*\(/), true);
+check("a live-now row waits out a replay, and a replay row waits for one", /status\?\.replay === true/.test(socialRunner) && /r\.kind === "replay" && !s\.replay/.test(socialRunner) && /r\.kind !== "replay" && s\.replay/.test(socialRunner), true);
+
 console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
 // A builder that cannot write policy.json could still edit the code that reads it. These files queue with the change
 // shown (src/protected-paths.ts). The list is pinned here, so shortening it means editing this file, which is itself on it.
@@ -208,6 +246,8 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
   // model's call to the broker, and the tools that can change a checkout (the write tools enforce this very list).
   const PINNED = [
     "src/agent.ts",
+    "src/bluesky/api.ts",
+    "src/bluesky/token.ts",
     "src/broker.ts",
     "src/build-check.ts",
     "src/config.ts",
@@ -232,6 +272,8 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/tools/index.ts",
     "src/tools/propose-change.ts",
     "src/tools/run-command.ts",
+    "src/threads/api.ts",
+    "src/threads/token.ts",
     "src/tools/write-file.ts",
     "test/architecture.test.mjs",
   ];
