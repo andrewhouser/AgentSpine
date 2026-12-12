@@ -16,6 +16,14 @@ const EMPTY: InstagramQueue = { enabled: false, live: false, rows: [] };
 /** A row that is finished one way or the other. Kept out of the way unless asked for. */
 const isClosed = (r: InstagramQueueRow): boolean => r.status === "published" || r.status === "skipped";
 
+/**
+ * The card's picture, asked for by fingerprint. A kit image is replaced in place at the same address, and a browser
+ * keeps the old copy for hours, so the card showed a picture the queue no longer held. The query changes when the
+ * fingerprint does. It is for this page only: what is posted is still `imageUrl` exactly.
+ */
+const thumbSrc = (r: InstagramQueueRow): string =>
+  r.imageUrl && r.imageSha256 ? `${r.imageUrl}${r.imageUrl.includes("?") ? "&" : "?"}v=${r.imageSha256.slice(0, 12)}` : (r.imageUrl ?? "");
+
 const STATUS_WORDS: Record<string, string> = {
   container: "being prepared",
   failed: "failed",
@@ -183,7 +191,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
     <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
       {r.imageUrl ? (
         <a className={`${own.thumb} ${story ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title="Open the full picture">
-          <img alt={`The picture for ${r.title}`} loading="lazy" src={r.imageUrl} />
+          <img alt={`The picture for ${r.title}`} loading="lazy" src={thumbSrc(r)} />
         </a>
       ) : (
         <div className={`${own.thumb} ${own.noImage} ${story ? own.story : ""}`}>No picture yet</div>
