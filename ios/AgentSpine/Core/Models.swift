@@ -2473,12 +2473,16 @@ struct TodayTask: Codable, Hashable, Identifiable {
     let waitingOn: String?
 }
 
-/// A scheduled run that finished, failed, stalled, was stopped or was skipped since you last looked.
+/// A scheduled run that needs a look: it failed, stalled, was stopped or skipped, left an approval
+/// waiting, told you something, or (kind "overdue") has not started. A clean run with nothing to
+/// say has no row; `TodayBrief.Done.quiet` counts those.
 struct TodaySince: Codable, Hashable, Identifiable {
     let at: String
     let detail: String
+    /// What the run told you (its last `notify`), or empty. Nil from an older server.
+    let finding: String?
     let key: String
-    /// "ok", "failed", "stalled", "stopped" or "skipped".
+    /// "ok", "failed", "stalled", "stopped", "skipped" or "overdue".
     let kind: String
     let runId: Int?
     let scheduleId: Int?
@@ -2508,7 +2512,11 @@ struct TodayMail: Codable, Hashable, Identifiable {
 struct TodayBrief: Codable, Hashable {
     struct Done: Codable, Hashable {
         let failed: Int
+        /// Runs that told you something, jobs past their slot, and clean runs with no row. Nil from an older server.
+        var found: Int? = nil
         let ok: Int
+        var overdue: Int? = nil
+        var quiet: Int? = nil
         let skipped: Int
         let stalled: Int
     }
@@ -2556,26 +2564,38 @@ enum TodayWords {
         n > 0 ? "\(count(n, "approval")) waiting on you" : ""
     }
 
-    /// Line one of the brief: what happened while you were away.
-    static func doneLine(_ done: TodayBrief.Done) -> String {
-        let parts = [
-            done.ok > 0 ? "\(done.ok) finished" : "",
+    /// What the scheduled jobs did that is worth saying. Mirrors `jobParts` in `web/src/lib/today.ts`:
+    /// a job that ran clean and had nothing for you is not in it.
+    private static func jobParts(_ done: TodayBrief.Done) -> [String] {
+        let found = done.found ?? 0
+        let overdue = done.overdue ?? 0
+        return [
+            found > 0 ? "\(found) found something" : "",
             done.failed > 0 ? "\(done.failed) failed" : "",
             done.stalled > 0 ? "\(done.stalled) stalled" : "",
+            overdue > 0 ? "\(overdue) overdue" : "",
             done.skipped > 0 ? "\(done.skipped) skipped" : "",
         ].filter { !$0.isEmpty }
-        return parts.isEmpty
-            ? "No scheduled job has run since you last looked."
-            : "Scheduled jobs since you last looked: \(parts.joined(separator: ", "))."
     }
 
-    /// The redesign's one-line summary under the greeting. Mirrors `todaySummaryLine` on the web.
+    /// Line one of the brief: what happened while you were away.
+    static func doneLine(_ done: TodayBrief.Done) -> String {
+        let parts = jobParts(done)
+        if !parts.isEmpty { return "Scheduled jobs: \(parts.joined(separator: ", "))." }
+        return done.ok > 0 ? "Every scheduled job ran clean." : "No scheduled job has run since you last looked."
+    }
+
+    /// The one-line summary under the greeting. Mirrors `todaySummaryLine` on the web.
     static func summaryLine(done: TodayBrief.Done, waiting: TodayBrief.Waiting) -> String {
-        let ran = done.ok == 0
-            ? "Nothing finished since you last looked."
-            : "\(done.ok) \(done.ok == 1 ? "job" : "jobs") finished\(done.failed > 0 ? ", \(done.failed) failed" : "")."
         let need = waiting.approvals + waiting.tasks + waiting.headsups + waiting.threads
-        return "\(ran) \(need == 0 ? "Nothing needs you." : "\(need) \(need == 1 ? "thing needs" : "things need") you.")"
+        let parts = jobParts(done)
+        let needs = need == 0 ? "Nothing needs you." : "\(need) \(need == 1 ? "thing needs" : "things need") you."
+        return parts.isEmpty ? needs : "\(needs) Scheduled jobs: \(parts.joined(separator: ", "))."
+    }
+
+    /// Behind's quiet line: the runs that have no row because they had nothing for you.
+    static func quietLine(_ quiet: Int) -> String {
+        quiet > 0 ? "\(count(quiet, "job")) ran clean." : ""
     }
 
     /// Line two: what is waiting.
@@ -2640,6 +2660,7 @@ enum TodayWords {
     static func sinceLabel(_ kind: String) -> String {
         switch kind {
         case "failed": return "failed"
+        case "overdue": return "overdue"
         case "skipped": return "skipped"
         case "stalled": return "stalled"
         case "stopped": return "stopped"

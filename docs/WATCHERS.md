@@ -91,6 +91,13 @@ a watcher only in being a schedule, and it needs the separate Google write token
 emailed, never starred or sent mail, and a cap on changes per run (SPEC §5, amendment of 2026-11-21).
 Read its first summary by hand before trusting it. The cost note below does not apply to it.
 
+**A watcher's `notify` is also its row on Today** (2026-12-12). Behind lists a clean run only when
+it called `notify`, and shows that message; a run that stayed silent is counted, not listed
+(`src/today.ts`). So a brief should notify only when there is something to act on. `inbox-cleanup`
+used to notify with its counts on every run that did anything; it now notifies only when its
+"Needs your attention" list is not empty. A schedule stores its task text when it is added, so an
+existing one keeps the old rule until it is removed and added again.
+
 ### The `niche-watch` starter: a weekly look at pages you name
 
 `niche-watch` (Mondays at 9am) is the pattern over several pages at once: competitors, venues,

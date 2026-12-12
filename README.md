@@ -101,7 +101,10 @@ otherwise push code out, change what the build runs, or erase study history.
 start pane show one screen of what is waiting: approvals (a row opens the whole proposed action
 and the Approve button is only there, never on the row or behind a swipe), tasks overdue or due
 today, open Heads-up offers, replies you have not read, and what your scheduled jobs did since
-you last pressed **Seen**: finished, failed, stalled or skipped. Three lines at the top say the
+you last pressed **Seen** that is worth a look: a run that failed, stalled or was skipped, one that
+left an approval waiting, one that told you something (it called `notify`, and the row shows that
+message), and a job more than 15 minutes past its slot that has not started. A run that finished
+with nothing for you has no row; one line counts them ("5 jobs ran clean"). Three lines at the top say the
 same thing shorter: what ran, what is waiting, and what to do first, chosen by a fixed order in
 code (an approval within a day of expiring, then the task overdue longest, then the earliest
 thing due today). **Later** hides one item until six the next morning and does not move an
@@ -157,7 +160,7 @@ it, and **Swap** corrects it. Sensitive and unreviewed notes are left out, and n
 anyone beyond what the meetings already keep (`src/knowledge/people.ts`, `GET /api/people`).
 
 **Today is one line through the day** (section 15 of the plan). Below the three lines, **Behind**
-is what ran since you last looked, **Now** is what is waiting, and **Ahead** is the rest of today:
+is what your jobs reported since you last looked (exceptions and findings, not a log), **Now** is what is waiting, and **Ahead** is the rest of today:
 each schedule's next run before midnight and today's calendar as it was last read. The spine never
 calls Google to draw that: Heads-up's morning pass and the check-in keep a copy of what they read
 (`src/calendar-cache.ts`), and the line says when that copy is from. `GET /api/spine` is Today plus
@@ -188,7 +191,7 @@ each a tap from their page (`GET /api/people/due`).
 **It looks the same on all three, light or dark** (the redesign of 2026-11-26). The menu is a deep
 green rail with the spine mark, the places with icons, your recent threads, and Settings and the
 model's state at the foot. Today opens on the date, a serif "A little clarity for your day.", and one
-line of what finished and what needs you, then the Behind, Now and Ahead bands; an approval is a card
+line of what needs you (and any job that failed or found something), then the Behind, Now and Ahead bands; an approval is a card
 with an amber edge and a "Needs approval" chip. On a wide web window or Mac window (1100 points and
 up) the approval you pick, or the first one, opens in a **Your decision** panel beside the line: short
 facts (leaves this device, prepared with, can be undone, requested by; hover for the full sentence),

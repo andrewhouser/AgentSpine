@@ -14,27 +14,40 @@ import type { TodayBrief, TodaySince, TodayTask } from "./types.ts";
 
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-/** Line one of the brief: what happened while you were away. */
-export const todayDoneLine = (done: TodayBrief["done"]): string => {
-  const parts = [
-    done.ok ? `${done.ok} finished` : "",
+/**
+ * What the scheduled jobs did that is worth saying, as the parts of one sentence. A job that ran
+ * clean and had nothing for you is not in it (2026-12-12): that is the usual case, and saying it
+ * every time buried the run that failed. Counts a newer server added are absent from an older one.
+ */
+const jobParts = (done: TodayBrief["done"]): string[] =>
+  [
+    done.found ? `${done.found} found something` : "",
     done.failed ? `${done.failed} failed` : "",
     done.stalled ? `${done.stalled} stalled` : "",
+    done.overdue ? `${done.overdue} overdue` : "",
     done.skipped ? `${done.skipped} skipped` : "",
   ].filter(Boolean);
-  return parts.length ? `Scheduled jobs since you last looked: ${parts.join(", ")}.` : "No scheduled job has run since you last looked.";
+
+/** Line one of the brief: what happened while you were away. */
+export const todayDoneLine = (done: TodayBrief["done"]): string => {
+  const parts = jobParts(done);
+  if (parts.length) return `Scheduled jobs: ${parts.join(", ")}.`;
+  return done.ok ? "Every scheduled job ran clean." : "No scheduled job has run since you last looked.";
 };
 
 /**
- * The redesign's one-line summary under the greeting (2026-11-26): "4 jobs finished. 2 things need you."
- * Counts are the brief's; failures are said, never folded into "finished".
+ * The one-line summary under the greeting: "2 things need you." What needs you comes first, and
+ * the jobs are named only when one has something to report: "Scheduled jobs: 1 found something, 1 failed."
  */
 export const todaySummaryLine = (brief: Pick<TodayBrief, "done" | "waiting">): string => {
   const { done, waiting } = brief;
-  const ran = done.ok === 0 ? "Nothing finished since you last looked." : `${done.ok} ${done.ok === 1 ? "job" : "jobs"} finished${done.failed ? `, ${done.failed} failed` : ""}.`;
   const need = waiting.approvals + waiting.tasks + waiting.headsups + waiting.threads;
-  return `${ran} ${need === 0 ? "Nothing needs you." : `${need} ${need === 1 ? "thing needs" : "things need"} you.`}`;
+  const parts = jobParts(done);
+  return `${need === 0 ? "Nothing needs you." : `${need} ${need === 1 ? "thing needs" : "things need"} you.`}${parts.length ? ` Scheduled jobs: ${parts.join(", ")}.` : ""}`;
 };
+
+/** Behind's quiet line: the runs that have no row because they had nothing for you. */
+export const todayQuietLine = (quiet: number): string => (quiet > 0 ? `${count(quiet, "job")} ran clean.` : "");
 
 /** The eyebrow over the greeting: "THURSDAY, NOVEMBER 26". */
 export const todayEyebrow = (nowIso: string): string =>
@@ -91,7 +104,7 @@ export const todayTaskLine = (task: Pick<TodayTask, "overdue" | "waitingOn">): s
 
 /** One word for what a scheduled run did. */
 export const todaySinceLabel = (kind: TodaySince["kind"]): string =>
-  ({ failed: "failed", ok: "finished", skipped: "skipped", stalled: "stalled", stopped: "stopped" })[kind] ?? "finished";
+  ({ failed: "failed", ok: "finished", overdue: "overdue", skipped: "skipped", stalled: "stalled", stopped: "stopped" })[kind] ?? "finished";
 
 /**
  * Under an approval: which scheduled job asked, and why it had to (A6). Both parts are the server's;

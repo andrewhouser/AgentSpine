@@ -1504,8 +1504,10 @@ export interface TodayTask {
 export interface TodaySince {
   at: string;
   detail: string;
+  /** What the run told you (its last `notify`), or empty. Absent from an older server. */
+  finding?: string;
   key: string;
-  kind: "failed" | "ok" | "skipped" | "stalled" | "stopped";
+  kind: "failed" | "ok" | "overdue" | "skipped" | "stalled" | "stopped";
   runId: null | number;
   scheduleId: null | number;
   title: string;
@@ -1528,7 +1530,8 @@ export interface TodayMail {
 }
 
 export interface TodayBrief {
-  done: { failed: number; ok: number; skipped: number; stalled: number };
+  /** `found`, `overdue` and `quiet` are absent from an older server. */
+  done: { failed: number; found?: number; ok: number; overdue?: number; quiet?: number; skipped: number; stalled: number };
   first: { id: null | number; kind: "approval" | "headsup" | "none" | "task"; reason: "due-today" | "expiring" | "none" | "overdue" | "waiting"; title: string };
   waiting: { approvals: number; headsups: number; tasks: number; threads: number };
 }

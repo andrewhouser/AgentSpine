@@ -41,7 +41,13 @@ const dones = [
   { failed: 1, ok: 3, skipped: 0, stalled: 0 },
   { failed: 2, ok: 0, skipped: 1, stalled: 1 },
   { failed: 0, ok: 0, skipped: 1, stalled: 0 },
+  // What a server from 2026-12-12 on adds; the five above are an older server's, with the counts absent.
+  { failed: 0, found: 0, ok: 5, overdue: 0, quiet: 5, skipped: 0, stalled: 0 },
+  { failed: 0, found: 1, ok: 5, overdue: 0, quiet: 4, skipped: 0, stalled: 0 },
+  { failed: 1, found: 2, ok: 3, overdue: 1, quiet: 1, skipped: 1, stalled: 1 },
+  { failed: 0, found: 0, ok: 0, overdue: 2, quiet: 0, skipped: 0, stalled: 0 },
 ];
+const quiets = [0, 1, 5];
 const waitings = [
   { approvals: 0, headsups: 0, tasks: 0, threads: 0 },
   { approvals: 1, headsups: 0, tasks: 0, threads: 0 },
@@ -64,7 +70,7 @@ const taskLines = [
   { overdue: true, waitingOn: "Sam Rivera" },
   { overdue: false, waitingOn: "" },
 ];
-const sinceKinds = ["ok", "failed", "stalled", "stopped", "skipped", "something-new"];
+const sinceKinds = ["ok", "failed", "stalled", "stopped", "skipped", "overdue", "something-new"];
 const laters = [0, 1, 5];
 const todos = [1, 3];
 const drops = [[1, ["a.pdf"]], [5, ["Q3 plan.pdf", "IMG_0002.JPG", "notes.txt"]], [2, []]];
@@ -101,6 +107,7 @@ const webLines = [
   ...waitingCounts.map(words.todaySinceWaiting),
   words.todayBriefText({ done: dones[2], first: firsts[2], waiting: waitings[2] }),
   ...dones.flatMap((d) => waitings.map((w) => words.todaySummaryLine({ done: d, waiting: w }))),
+  ...quiets.map(words.todayQuietLine),
 ];
 
 console.log("\nTHE WEB'S WORDS");
@@ -111,9 +118,13 @@ check("the Drop zone row on Today (K3)", drops.map(([n, names]) => words.todayDr
   "2 items to file",
 ]);
 check("nothing ran", webLines[0], "No scheduled job has run since you last looked.");
-check("the redesign's summary line", words.todaySummaryLine({ done: { failed: 0, ok: 4, skipped: 0, stalled: 0 }, waiting: { approvals: 1, headsups: 0, tasks: 1, threads: 0 } }), "4 jobs finished. 2 things need you.");
-check("one of each, and a failure", words.todaySummaryLine({ done: { failed: 1, ok: 1, skipped: 0, stalled: 0 }, waiting: { approvals: 1, headsups: 0, tasks: 0, threads: 0 } }), "1 job finished, 1 failed. 1 thing needs you.");
-check("what ran, only the kinds that happened", words.todayDoneLine(dones[3]), "Scheduled jobs since you last looked: 2 failed, 1 stalled, 1 skipped.");
+check("clean runs are not in the summary line", words.todaySummaryLine({ done: dones[5], waiting: { approvals: 1, headsups: 0, tasks: 1, threads: 0 } }), "2 things need you.");
+check("a failure is", words.todaySummaryLine({ done: { failed: 1, ok: 1, skipped: 0, stalled: 0 }, waiting: { approvals: 1, headsups: 0, tasks: 0, threads: 0 } }), "1 thing needs you. Scheduled jobs: 1 failed.");
+check("so is a job that found something", words.todaySummaryLine({ done: dones[6], waiting: waitings[0] }), "Nothing needs you. Scheduled jobs: 1 found something.");
+check("what ran, only the kinds that happened", words.todayDoneLine(dones[3]), "Scheduled jobs: 2 failed, 1 stalled, 1 skipped.");
+check("every kind, in one order", words.todayDoneLine(dones[7]), "Scheduled jobs: 2 found something, 1 failed, 1 stalled, 1 overdue, 1 skipped.");
+check("read aloud, a clean day is one short sentence", words.todayDoneLine(dones[5]), "Every scheduled job ran clean.");
+check("the quiet line under Behind", quiets.map(words.todayQuietLine), ["", "1 job ran clean.", "5 jobs ran clean."]);
 check("nothing waiting", words.todayWaitingLine(waitings[0]), "Nothing is waiting on you.");
 check("each kind, with its plural", words.todayWaitingLine(waitings[2]), "Waiting on you: 2 approvals, 1 task due, 1 heads-up, 1 unread reply.");
 check("plurals the other way", words.todayWaitingLine(waitings[3]), "Waiting on you: 2 tasks due, 3 heads-ups, 4 unread replies.");
@@ -173,6 +184,7 @@ if (!swiftc) {
         headsups: [],
         later: {},
         looked: at(12),
+        notified: [{ body: "Three things today.", runId: 1, title: "Morning brief" }],
         runs: [{ finished: at(2), id: 1, note: "Three things today.", schedule_id: 1, scheduleName: "Morning brief", status: "ok", task: "Summarise today" }],
         schedules: [{ id: 2, last_skip_at: at(1), last_skip_reason: "It was 3 hours late.", last_skip_slot: at(4), name: "Inbox cleanup" }],
         tasks: [{ due: at(30), id: 5, title: "Call the permit office", waiting_on: "Sam Rivera" }],
@@ -183,8 +195,8 @@ if (!swiftc) {
     const s = (v) => JSON.stringify(v ?? "");
     const opt = (v) => (v === null ? "nil" : typeof v === "number" ? String(v) : JSON.stringify(v));
     const main = `import Foundation
-let dones: [(Int, Int, Int, Int)] = [${dones.map((d) => `(${d.ok}, ${d.failed}, ${d.stalled}, ${d.skipped})`).join(", ")}]
-for d in dones { print(TodayWords.doneLine(TodayBrief.Done(failed: d.1, ok: d.0, skipped: d.3, stalled: d.2))) }
+let dones: [TodayBrief.Done] = [${dones.map((d) => `TodayBrief.Done(failed: ${d.failed}, found: ${opt(d.found ?? null)}, ok: ${d.ok}, overdue: ${opt(d.overdue ?? null)}, quiet: ${opt(d.quiet ?? null)}, skipped: ${d.skipped}, stalled: ${d.stalled})`).join(", ")}]
+for d in dones { print(TodayWords.doneLine(d)) }
 let waitings: [(Int, Int, Int, Int)] = [${waitings.map((w) => `(${w.approvals}, ${w.tasks}, ${w.headsups}, ${w.threads})`).join(", ")}]
 for w in waitings { print(TodayWords.waitingLine(TodayBrief.Waiting(approvals: w.0, headsups: w.2, tasks: w.1, threads: w.3))) }
 let firsts: [(String, String, String)] = [${firsts.map((f) => `(${s(f.kind)}, ${s(f.reason)}, ${s(f.title)})`).join(", ")}]
@@ -210,7 +222,8 @@ print(TodayWords.briefText(TodayBrief(
   done: TodayBrief.Done(failed: ${dones[2].failed}, ok: ${dones[2].ok}, skipped: ${dones[2].skipped}, stalled: ${dones[2].stalled}),
   first: TodayBrief.First(id: nil, kind: ${s(firsts[2].kind)}, reason: ${s(firsts[2].reason)}, title: ${s(firsts[2].title)}),
   waiting: TodayBrief.Waiting(approvals: ${waitings[2].approvals}, headsups: ${waitings[2].headsups}, tasks: ${waitings[2].tasks}, threads: ${waitings[2].threads}))))
-for d in dones { for w in waitings { print(TodayWords.summaryLine(done: TodayBrief.Done(failed: d.1, ok: d.0, skipped: d.3, stalled: d.2), waiting: TodayBrief.Waiting(approvals: w.0, headsups: w.2, tasks: w.1, threads: w.3))) } }
+for d in dones { for w in waitings { print(TodayWords.summaryLine(done: d, waiting: TodayBrief.Waiting(approvals: w.0, headsups: w.2, tasks: w.1, threads: w.3))) } }
+for n in [${quiets.join(", ")}] { print(TodayWords.quietLine(n)) }
 print("--")
 let dir = URL(fileURLWithPath: CommandLine.arguments[1])
 func load<T: Decodable>(_ name: String, _ type: T.Type) throws -> T { try JSONDecoder().decode(type, from: Data(contentsOf: dir.appendingPathComponent(name))) }
@@ -222,7 +235,7 @@ do {
   let tasks = try load("tasks.json", [TodayTask].self)
   print(tasks.map { "\\($0.id) \\(TodayWords.taskLine(overdue: $0.overdue, waitingOn: $0.waitingOn))" }.joined(separator: ","))
   let since = try load("since.json", [TodaySince].self)
-  print(since.map { "\\($0.title): \\(TodayWords.sinceLabel($0.kind))" }.joined(separator: ","))
+  print(since.map { "\\($0.title): \\(TodayWords.sinceLabel($0.kind)) [\\($0.finding ?? "nil")]" }.joined(separator: ","))
   let threads = try load("threads.json", [TodayThread].self)
   let mail = try load("mail.json", [TodayMail].self)
   print("\\(threads.count) \\(mail.count) \\(mail.first?.bucket ?? "")")
@@ -251,7 +264,7 @@ do {
     check("a real brief decodes and reads the same", d[0], words.todayBriefText(today.brief));
     check("an approval decodes with its thread, its full text and its hours", d[1], `9 3 true ${today.approvals[0].text.length} ${words.hoursUntil(today.approvals[0].expiresAt, Date.parse(NOW))}`);
     check("a task decodes", d[2], "5 overdue · waiting on Sam Rivera");
-    check("what happened since decodes, newest first", d[3], "Inbox cleanup: skipped,Morning brief: finished");
+    check("what happened since decodes, newest first, with what a run said", d[3], "Inbox cleanup: skipped [],Morning brief: finished [Three things today.]");
     check("threads and the mail slot decode", d[4], "1 1 urgent");
   } catch (error) {
     failed++;

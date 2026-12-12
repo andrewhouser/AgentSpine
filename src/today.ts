@@ -17,7 +17,15 @@
  *     confirmation's own expiry, which keeps running;
  *   - an approval is "close to expiring" inside TODAY_EXPIRING_HOURS;
  *   - "since you last looked" starts at the stamp you set with Seen, and never reaches back
- *     further than TODAY_SINCE_MAX_DAYS, or TODAY_SINCE_DEFAULT_HOURS when there is no stamp.
+ *     further than TODAY_SINCE_MAX_DAYS, or TODAY_SINCE_DEFAULT_HOURS when there is no stamp;
+ *   - a job is "overdue" when its slot passed TODAY_OVERDUE_MINUTES ago and nothing handled it.
+ *
+ * Behind lists exceptions, not a log (2026-12-12). A job that ran clean and had nothing to say is
+ * only counted (`brief.done.quiet`); a row is for a run that failed, stalled, was stopped or
+ * skipped, left an approval waiting, or told you something. "Told you something" is read from the
+ * record, never judged here: the run called `notify`, which is already how a brief says a result
+ * is worth your attention, so the row carries that message. Five rows of "Inbox cleanup, finished"
+ * said nothing, and hid the one row that did.
  *
  * `assembleToday` is pure (data and a clock in, the screen out) and is what the tests drive.
  * `readToday` only fetches, from stores: mail too, which the inbox pass records, so opening
@@ -47,8 +55,23 @@ export const TODAY_SINCE_DEFAULT_HOURS = 24;
 export const TODAY_DROP_NAMES = 3;
 /** A shared file's name is whatever the other app called it, sometimes a whole sentence. */
 export const TODAY_DROP_NAME_CHARS = 40;
-/** The most rows in "since you last looked". A job every 30 minutes would otherwise fill the screen. */
+/** The most rows in "since you last looked". A job that fails every 30 minutes would otherwise fill the screen. */
 export const TODAY_SINCE_MAX_ROWS = 30;
+/**
+ * The most finished runs read to make those rows and the clean count. More than the rows shown,
+ * because most runs are clean and only counted: four jobs a few hours apart pass 30 inside two
+ * days, and the count would stop there while the window runs to seven.
+ */
+export const TODAY_SINCE_SCAN_ROWS = 500;
+/**
+ * How long past its slot an enabled job may sit before Today calls it overdue. The scheduler
+ * ticks every 60 seconds and either starts a due job or records a skip, so a slot still due
+ * after this long means the tick itself is not happening.
+ */
+export const TODAY_OVERDUE_MINUTES = 15;
+/** The most `notify` calls read for the runs in the list, and how much of one a row shows. */
+export const TODAY_FINDING_SCAN_ROWS = 200;
+export const TODAY_FINDING_CHARS = 200;
 
 const LOOKED_KEY = "today:looked";
 const LATER_KEY = "today:later";
@@ -84,12 +107,17 @@ export interface TodayTask {
   waitingOn: null | string;
 }
 
-export type TodaySinceKind = "failed" | "ok" | "skipped" | "stalled" | "stopped";
+export type TodaySinceKind = "failed" | "ok" | "overdue" | "skipped" | "stalled" | "stopped";
 
 export interface TodaySince {
   at: string;
   /** The run's closing note, a skip's reason. Clipped. */
   detail: string;
+  /**
+   * What the run told you: the body of its last `notify`, clipped. Empty when it sent none. The
+   * model wrote it, so clients show it as plain text and nothing reads it as an instruction.
+   */
+  finding: string;
   key: string;
   kind: TodaySinceKind;
   runId: null | number;
@@ -130,7 +158,11 @@ export const dropZoneCard = (count: number, newest: string[]): null | TodayDropZ
 export type TodayFirstReason = "due-today" | "expiring" | "none" | "overdue" | "waiting";
 
 export interface TodayBrief {
-  done: { failed: number; ok: number; skipped: number; stalled: number };
+  /**
+   * `ok` is every run that finished without an error. `found` of those told you something, and
+   * `quiet` of them have no row at all: nothing to say and nothing left waiting.
+   */
+  done: { failed: number; found: number; ok: number; overdue: number; quiet: number; skipped: number; stalled: number };
   first: { id: null | number; kind: "approval" | "headsup" | "none" | "task"; reason: TodayFirstReason; title: string };
   waiting: { approvals: number; headsups: number; tasks: number; threads: number };
 }
@@ -179,6 +211,8 @@ export interface TodayInput {
   later: Record<string, string>;
   looked: null | string;
   mail?: TodayMail[];
+  /** Executed `notify` calls, oldest first, each under the top-level run it belongs to. */
+  notified?: { body: string; runId: number; title: string }[];
   runs: {
     finished: null | string;
     id: number;
@@ -188,7 +222,15 @@ export interface TodayInput {
     status: null | string;
     task: null | string;
   }[];
-  schedules: { id: number; last_skip_at: null | string; last_skip_reason: null | string; last_skip_slot: null | string; name: string }[];
+  schedules: {
+    enabled?: number;
+    id: number;
+    last_skip_at: null | string;
+    last_skip_reason: null | string;
+    last_skip_slot: null | string;
+    name: string;
+    next_run?: null | string;
+  }[];
   tasks: { due: null | string; id: number; title: string; waiting_on: null | string }[];
   threads: { id: number; title: null | string; updated: string }[];
 }
@@ -312,12 +354,20 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
   const waitingBy = new Map<number, number>();
   for (const c of input.approvals) if (c.from) waitingBy.set(c.from.runId, (waitingBy.get(c.from.runId) ?? 0) + 1);
   const names = new Map(input.schedules.map((s) => [s.id, s.name]));
-  const since: TodaySince[] = [
+  // The last one a run sent is the one kept: a brief that notifies twice ends on its summary.
+  const findings = new Map<number, string>();
+  for (const n of input.notified ?? []) {
+    const said = clip(n.body, TODAY_FINDING_CHARS) || clip(n.title, TODAY_FINDING_CHARS);
+    if (said) findings.set(n.runId, said);
+  }
+  const overdueBefore = nowMs - TODAY_OVERDUE_MINUTES * 60_000;
+  const all: TodaySince[] = [
     ...input.runs
       .filter((r) => Number.isFinite(ms(r.finished)) && ms(r.finished) > from.getTime() && ms(r.finished) <= nowMs)
       .map((r) => ({
         at: r.finished as string,
         detail: clip(String(r.note ?? ""), 240),
+        finding: findings.get(r.id) ?? "",
         key: `run:${r.id}`,
         kind: sinceKindOf(r.status, r.note),
         runId: r.id,
@@ -330,6 +380,7 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
       .map((s) => ({
         at: s.last_skip_at as string,
         detail: clip(String(s.last_skip_reason ?? ""), 240),
+        finding: "",
         key: `skip:${s.id}:${s.last_skip_slot ?? s.last_skip_at}`,
         kind: "skipped" as const,
         runId: null,
@@ -337,17 +388,42 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
         title: clip(s.name, 80),
         waiting: 0,
       })),
-  ]
-    .sort((a, b) => ms(b.at) - ms(a.at))
-    .slice(0, TODAY_SINCE_MAX_ROWS);
+    // Not "since you last looked": a job that should have started and has not stays here until it
+    // does, whatever Seen says. It is the one case no run row and no skip can report.
+    ...input.schedules
+      .filter((s) => s.enabled === 1 && Number.isFinite(ms(s.next_run ?? null)) && ms(s.next_run ?? null) < overdueBefore)
+      .map((s) => ({
+        at: s.next_run as string,
+        detail: "Its run was due and has not started. The scheduler may be stopped.",
+        finding: "",
+        key: `overdue:${s.id}:${s.next_run}`,
+        kind: "overdue" as const,
+        runId: null,
+        scheduleId: s.id,
+        title: clip(s.name, 80),
+        waiting: 0,
+      })),
+  ].sort((a, b) => ms(b.at) - ms(a.at));
+  // A clean run with nothing to say and nothing waiting is counted, not listed.
+  const isQuiet = (s: TodaySince): boolean => s.kind === "ok" && !s.finding && s.waiting === 0;
+  const since = all.filter((s) => !isQuiet(s)).slice(0, TODAY_SINCE_MAX_ROWS);
 
   const threads: TodayThread[] = input.threads
     .filter((c) => !hidden(`thread:${c.id}`))
     .map((c) => ({ id: c.id, title: clip(c.title ?? "", 120) || "Untitled", updated: c.updated }));
 
-  const count = (kind: TodaySinceKind): number => since.filter((s) => s.kind === kind).length;
+  // Counted before the row limit, so the sentence is true when the list is cut short.
+  const count = (kind: TodaySinceKind): number => all.filter((s) => s.kind === kind).length;
   const brief: TodayBrief = {
-    done: { failed: count("failed"), ok: count("ok"), skipped: count("skipped"), stalled: count("stalled") },
+    done: {
+      failed: count("failed"),
+      found: all.filter((s) => s.kind === "ok" && s.finding).length,
+      ok: count("ok"),
+      overdue: count("overdue"),
+      quiet: all.filter(isQuiet).length,
+      skipped: count("skipped"),
+      stalled: count("stalled"),
+    },
     first: firstOf(approvals, tasks, headsups),
     waiting: { approvals: approvals.length, headsups: headsups.length, tasks: tasks.length, threads: threads.length },
   };
@@ -412,8 +488,44 @@ const approvalFrom = (runId: null | number): TodayApproval["from"] => {
   return { runId: root.id, scheduleId: root.scheduleId, title };
 };
 
+/**
+ * The `notify` calls behind the listed runs, each under its top-level run: a helper's message is
+ * its job's. Only executed calls, so one the broker refused is not a finding. Read from the
+ * `actions` ledger, which every tool call already lands in, so a finding needs no record of its own.
+ */
+const notifiedBy = (runs: { id: number; started?: null | string }[]): NonNullable<TodayInput["notified"]> => {
+  const ids = new Set(runs.map((r) => r.id));
+  const earliest = runs.map((r) => String(r.started ?? "")).filter(Boolean).sort()[0];
+  if (!earliest) return [];
+  const rows = store.rawDb
+    .prepare("SELECT run_id, args FROM actions WHERE tool = 'notify' AND decision = 'executed' AND ts >= ? ORDER BY id DESC LIMIT ?")
+    .all(earliest, TODAY_FINDING_SCAN_ROWS) as unknown as { args: string; run_id: null | number }[];
+  const out: NonNullable<TodayInput["notified"]> = [];
+  for (const row of rows.reverse()) {
+    if (row.run_id == null) continue;
+    const runId = store.rootRunId(row.run_id);
+    if (!ids.has(runId)) continue;
+    try {
+      const args = JSON.parse(row.args) as { body?: unknown; title?: unknown } | null;
+      out.push({ body: String(args?.body ?? ""), runId, title: String(args?.title ?? "") });
+    } catch {
+      /* a row whose args do not parse is not a finding */
+    }
+  }
+  return out;
+};
+
 export const readToday = (now: Date = new Date()): Today => {
   const from = sinceStart(store.kvGet(LOOKED_KEY)?.value ?? null, now);
+  const runs = store.rawDb
+    .prepare(
+      // Top-level unattended runs only: a helper's result is part of the job that started it.
+      "SELECT r.id, r.status, r.note, r.started, r.finished, r.task, r.schedule_id, s.name AS scheduleName FROM runs r " +
+        "LEFT JOIN schedules s ON s.id = r.schedule_id " +
+        "WHERE r.kind IN ('schedule','heartbeat') AND r.parent_run_id IS NULL AND r.finished IS NOT NULL AND r.finished > ? " +
+        "ORDER BY r.finished DESC LIMIT ?",
+    )
+    .all(from.toISOString(), TODAY_SINCE_SCAN_ROWS) as unknown as (TodayInput["runs"][number] & { started: null | string })[];
   const today = assembleToday(
     {
       approvals: store.listConfirmations("pending").map((c) => ({ ...c, from: approvalFrom(c.run_id) })),
@@ -424,15 +536,8 @@ export const readToday = (now: Date = new Date()): Today => {
       // Labelled mail still unread at the last inbox pass, read from the database and never
       // from Gmail (checkin/buckets.ts). Empty unless the inbox sort dial is On (src/modes.ts).
       mail: todayMail(inboxSortMode(), sourcePrefs().mail),
-      runs: store.rawDb
-        .prepare(
-          // Top-level unattended runs only: a helper's result is part of the job that started it.
-          "SELECT r.id, r.status, r.note, r.finished, r.task, r.schedule_id, s.name AS scheduleName FROM runs r " +
-            "LEFT JOIN schedules s ON s.id = r.schedule_id " +
-            "WHERE r.kind IN ('schedule','heartbeat') AND r.parent_run_id IS NULL AND r.finished IS NOT NULL AND r.finished > ? " +
-            "ORDER BY r.finished DESC LIMIT ?",
-        )
-        .all(from.toISOString(), TODAY_SINCE_MAX_ROWS) as unknown as TodayInput["runs"],
+      notified: notifiedBy(runs),
+      runs,
       schedules: store.listSchedules(),
       tasks: listTasks({ limit: 300, status: "open" }),
       threads: store

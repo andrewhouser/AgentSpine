@@ -149,6 +149,8 @@ struct TodaySections: View {
     var speaking = false
 
     private var now: Date { store.screen.flatMap { TodayWords.parse($0.now) } ?? Date() }
+    /// Clean runs with no row of their own. Zero from an older server, which still lists them.
+    private var quiet: Int { store.screen?.brief.done.quiet ?? 0 }
 
     var body: some View {
         if let screen = store.screen {
@@ -189,7 +191,8 @@ struct TodaySections: View {
             // The line (2026-12-01): on the Mac the three bands hang on the web's rail, with a joint at
             // each band's label. One modifier on the group reaches every row; `todayRail` says how.
             Group {
-                if !screen.since.isEmpty {
+                // Exceptions only (2026-12-12): a run with nothing for you has no row, only the count under the list.
+                if !screen.since.isEmpty || quiet > 0 {
                     Section {
                         ForEach(screen.since) { s in
                             Button {
@@ -200,9 +203,12 @@ struct TodaySections: View {
                                         Text(s.title)
                                             .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .subheadline).weight(.semibold))
                                             .foregroundStyle(Spine.Palette.text)
-                                        Text(TodayWords.sinceLabel(s.kind))
-                                            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
-                                            .foregroundStyle(s.kind == "ok" ? Spine.Palette.textDim : Spine.Palette.warn)
+                                        // A run that finished is on this list for what it said or left waiting, so "finished" adds nothing.
+                                        if s.kind != "ok" {
+                                            Text(TodayWords.sinceLabel(s.kind))
+                                                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                                                .foregroundStyle(Spine.Palette.warn)
+                                        }
                                         if (s.waiting ?? 0) > 0 {
                                             Text(TodayWords.sinceWaiting(s.waiting ?? 0))
                                                 .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
@@ -213,10 +219,12 @@ struct TodaySections: View {
                                             .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                                             .foregroundStyle(Spine.Palette.textFaint)
                                     }
-                                    if !s.detail.isEmpty {
-                                        Text(s.detail)
+                                    // What the run told you; for one that went wrong, its closing note.
+                                    let said = (s.finding ?? "").isEmpty ? (s.kind == "ok" ? "" : s.detail) : (s.finding ?? "")
+                                    if !said.isEmpty {
+                                        Text(said)
                                             .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                                            .foregroundStyle(Spine.Palette.textDim)
+                                            .foregroundStyle((s.finding ?? "").isEmpty ? Spine.Palette.textDim : Spine.Palette.text)
                                             .lineLimit(3)
                                             .multilineTextAlignment(.leading)
                                     }
@@ -226,13 +234,19 @@ struct TodaySections: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        if quiet > 0 {
+                            line(TodayWords.quietLine(quiet))
+                        }
                     } header: {
                         HStack {
                             bandLabel("Behind")
                             Spacer()
-                            Button("Seen") { Task { await store.seen() } }
-                                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
-                                .accessibilityHint("Clears this list")
+                            // An overdue job is not cleared by Seen, so it alone does not offer the button.
+                            if quiet > 0 || screen.since.contains(where: { $0.kind != "overdue" }) {
+                                Button("Seen") { Task { await store.seen() } }
+                                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
+                                    .accessibilityHint("Clears this list")
+                            }
                         }
                         .listRowInsets(EdgeInsets())
                     }
@@ -252,7 +266,7 @@ struct TodaySections: View {
                         Text("Behind · just now").todaySubhead()
                     }
                 }
-                if screen.since.isEmpty {
+                if screen.since.isEmpty && quiet == 0 {
                     Section {
                         line("Nothing has run since you last looked.")
                     }

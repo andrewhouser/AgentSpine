@@ -15,6 +15,7 @@ import {
   todayEyebrow,
   todayFirstLine,
   todayLaterLine,
+  todayQuietLine,
   todaySinceLabel,
   todaySinceWaiting,
   todaySummaryLine,
@@ -137,6 +138,7 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenDropZone
   if (!today) return <div className={own.page}>{error && <div className={own.error}>{error}</div>}</div>;
 
   const nowMs = Date.parse(today.now);
+  const quiet = today.brief.done.quiet ?? 0;
   const needs = today.approvals.length + today.tasks.length + today.headsups.length + today.threads.length + today.mail.length;
   // The panel holds the approval you picked, else the first one waiting (oldest first, as the server orders).
   const panelId = isWide ? (chosen !== null && today.approvals.some((a) => a.id === chosen) ? chosen : (today.approvals[0]?.id ?? null)) : null;
@@ -175,23 +177,34 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenDropZone
               <span className={own.time}>{timeOf(u.at)}</span>
             </div>
           ))}
-          {today.since.length === 0 && (today.undo ?? []).length === 0 && <div className={own.quietLine}>Nothing has run since you last looked.</div>}
-          {today.since.map((s) => (
-            <button className={own.row} key={s.key} onClick={() => (s.runId !== null ? onOpenRun(s.runId) : onOpenView("schedules"))} title={s.detail} type="button">
-              <span className={`${own.mark} ${s.kind === "ok" ? "" : own.markBad}`}>{s.kind === "ok" ? <Icon name="check" size={14} /> : "!"}</span>
-              <span className={own.main}>
-                {s.title}
-                {s.kind !== "ok" && <span className={own.bad}> · {todaySinceLabel(s.kind)}</span>}
-                {(s.waiting ?? 0) > 0 && <span className={own.bad}> · {todaySinceWaiting(s.waiting ?? 0)}</span>}
-              </span>
-              <span className={own.time}>{timeOf(s.at)}</span>
-            </button>
-          ))}
+          {today.since.length === 0 && quiet === 0 && (today.undo ?? []).length === 0 && <div className={own.quietLine}>Nothing has run since you last looked.</div>}
+          {/* Exceptions only (2026-12-12): a run with nothing for you has no row, only the count below. */}
+          {today.since.map((s) => {
+            const said = s.finding || (s.kind === "ok" ? "" : s.detail);
+            return (
+              <button className={own.row} key={s.key} onClick={() => (s.runId !== null ? onOpenRun(s.runId) : onOpenView("schedules"))} title={s.detail} type="button">
+                <span className={`${own.mark} ${s.kind !== "ok" ? own.markBad : s.finding ? own.markFound : ""}`}>
+                  {s.kind !== "ok" ? "!" : <Icon name={s.finding ? "bell" : "check"} size={14} />}
+                </span>
+                <span className={own.main}>
+                  <span>
+                    {s.title}
+                    {s.kind !== "ok" && <span className={own.bad}> · {todaySinceLabel(s.kind)}</span>}
+                    {(s.waiting ?? 0) > 0 && <span className={own.bad}> · {todaySinceWaiting(s.waiting ?? 0)}</span>}
+                  </span>
+                  {said && <span className={own.sub}>{said}</span>}
+                </span>
+                <span className={own.time}>{timeOf(s.at)}</span>
+              </button>
+            );
+          })}
+          {quiet > 0 && <div className={own.quietLine}>{todayQuietLine(quiet)}</div>}
           <div className={own.bandFoot}>
             <button className={own.link} onClick={() => onOpenView("activity")} type="button">
               View activity
             </button>
-            {today.since.length > 0 && (
+            {/* An overdue job is not cleared by Seen, so it alone does not offer the button. */}
+            {(quiet > 0 || today.since.some((s) => s.kind !== "overdue")) && (
               <button className={own.link} onClick={() => void act(api.todaySeen)} title="Clears this list. New results appear as they finish." type="button">
                 Seen
               </button>

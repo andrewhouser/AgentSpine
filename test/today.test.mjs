@@ -51,7 +51,7 @@ console.log("\nNOTHING AT ALL");
   check("the count is zero", today.count, 0);
   check("nothing to do first", today.brief.first, { id: null, kind: "none", reason: "none", title: "" });
   check("the brief counts are all zero", [today.brief.done, today.brief.waiting], [
-    { failed: 0, ok: 0, skipped: 0, stalled: 0 },
+    { failed: 0, found: 0, ok: 0, overdue: 0, quiet: 0, skipped: 0, stalled: 0 },
     { approvals: 0, headsups: 0, tasks: 0, threads: 0 },
   ]);
 }
@@ -169,6 +169,12 @@ console.log("\nSINCE YOU LAST LOOKED");
       { finished: hoursAgo(13), id: 5, note: "before you looked", schedule_id: 1, status: "ok", task: "Summarise today" },
       { finished: hoursAgo(12), id: 6, note: "at the instant you looked", schedule_id: 1, status: "ok", task: "Summarise today" },
       { finished: null, id: 7, note: null, schedule_id: 1, status: "running", task: "still going" },
+      { finished: hoursAgo(2), id: 8, note: "Reviewed 4, nothing to do.", schedule_id: 2, status: "ok", task: "Work through the inbox" },
+    ],
+    notified: [
+      { body: "An early note.", runId: 1, title: "Morning brief" },
+      { body: "Three things today:\n the permit office closes at noon.", runId: 1, title: "Morning brief" },
+      { body: "for a run that is not listed", runId: 99, title: "x" },
     ],
     schedules: [
       { id: 1, last_skip_at: null, last_skip_reason: null, last_skip_slot: null, name: "Morning brief" },
@@ -181,11 +187,42 @@ console.log("\nSINCE YOU LAST LOOKED");
   check("named by the job, from the row or the schedule list", today.since.slice(0, 3).map((s) => s.title), ["Inbox cleanup", "Morning brief", "Inbox cleanup"]);
   check("a run with no job is named by its task, clipped", today.since[4].title.length <= 80, true);
   check("the skip carries its reason", today.since[0].detail, "It was 3 hours late, past 2 hours.");
-  check("the brief counts what happened", today.brief.done, { failed: 1, ok: 1, skipped: 1, stalled: 1 });
+  check("the brief counts what happened", today.brief.done, { failed: 1, found: 1, ok: 2, overdue: 0, quiet: 1, skipped: 1, stalled: 1 });
+  check("a clean run with nothing to say has no row", today.since.some((s) => s.runId === 8), false);
+  check("a run that notified carries its last message, on one line", today.since[1].finding, "Three things today: the permit office closes at noon.");
+  check("a run that went wrong has no finding, only its note", [today.since[2].finding, today.since[2].detail], ["", "The mail read failed (HTTP 401)."]);
+  const long = make({ notified: [{ body: "x".repeat(900), runId: 1, title: "t" }], runs: [{ finished: hoursAgo(1), id: 1, note: "", schedule_id: null, status: "ok", task: "x" }] });
+  check("a long message is clipped", long.since[0].finding.length, t.TODAY_FINDING_CHARS);
+  const bare = make({ notified: [{ body: "  ", runId: 1, title: "New release" }], runs: [{ finished: hoursAgo(1), id: 1, note: "", schedule_id: null, status: "ok", task: "x" }] });
+  check("a message with no body falls back to its title", bare.since[0].finding, "New release");
   check("it says where it starts", today.sinceFrom, hoursAgo(12));
 
-  const many = make({ runs: Array.from({ length: 40 }, (_, i) => ({ finished: hoursAgo(1 + i / 10), id: i + 1, note: "ok", schedule_id: 1, scheduleName: "Every 30 minutes", status: "ok", task: "x" })) });
-  check("a busy job cannot fill the screen", many.since.length, t.TODAY_SINCE_MAX_ROWS);
+  const forty = (status) => Array.from({ length: 40 }, (_, i) => ({ finished: hoursAgo(1 + i / 10), id: i + 1, note: "x", schedule_id: 1, scheduleName: "Every 30 minutes", status, task: "x" }));
+  const many = make({ runs: forty("failed") });
+  check("a job that keeps failing cannot fill the screen", many.since.length, t.TODAY_SINCE_MAX_ROWS);
+  check("but the count is of all of them", many.brief.done.failed, 40);
+  const clean = make({ runs: forty("ok") });
+  check("forty clean runs: no rows, one count", [clean.since, clean.brief.done.quiet, clean.brief.done.ok], [[], 40, 40]);
+}
+
+console.log("\nOVERDUE — a job whose slot passed and nothing handled it");
+{
+  const minsAgo = (m) => iso(new Date(NOW.getTime() - m * 60_000));
+  const sched = (id, name, next_run, enabled = 1) => ({ enabled, id, last_skip_at: null, last_skip_reason: null, last_skip_slot: null, name, next_run });
+  const today = make({
+    looked: minsAgo(5),
+    schedules: [
+      sched(1, "Inbox cleanup", minsAgo(t.TODAY_OVERDUE_MINUTES + 1)),
+      sched(2, "Due this minute", minsAgo(1)),
+      sched(3, "Switched off", minsAgo(600), 0),
+      sched(4, "Later today", iso(new Date(NOW.getTime() + 3_600_000))),
+      sched(5, "A one-shot that fired", null),
+      { id: 6, last_skip_at: null, last_skip_reason: null, last_skip_slot: null, name: "An older caller's row" },
+    ],
+  });
+  check("only the enabled job past the limit", today.since.map((s) => [s.kind, s.title, s.runId, s.scheduleId]), [["overdue", "Inbox cleanup", null, 1]]);
+  check("it is counted, and Seen (five minutes ago) did not clear it", today.brief.done.overdue, 1);
+  check("its time is when it was due", today.since[0].at, minsAgo(t.TODAY_OVERDUE_MINUTES + 1));
 }
 
 console.log("\nTHE COUNT — places that need you: a thread once, a loose approval once");
@@ -219,13 +256,24 @@ console.log("\nTHE STORED HALF — a throwaway database");
   const jobRun = store.startRun({ kind: "schedule", scheduleId: job, task: "Summarise today." });
   store.finishRun(jobRun, "ok", "Three things today.");
   const child = store.startRun({ kind: "subagent", parentRunId: jobRun, task: "look something up" });
+  // The helper notifies, so the finding must land on the job that started it.
+  store.logAction(child, { args: { body: "The permit office closes at noon.", title: "Morning brief" }, tool: "notify" }, null, "executed", "sent");
   store.finishRun(child, "ok", "found it");
+  // A second job that had nothing to say, and one whose notify the broker refused: neither gets a row.
+  const cleanRun = store.startRun({ kind: "schedule", scheduleId: job, task: "Summarise today." });
+  store.logAction(cleanRun, { args: { key: "watch:x" }, tool: "state_get" }, null, "executed", "unset");
+  store.finishRun(cleanRun, "ok", "Nothing new.");
+  const refusedRun = store.startRun({ kind: "schedule", scheduleId: job, task: "Summarise today." });
+  store.logAction(refusedRun, { args: { body: "Not sent.", title: "x" }, tool: "notify" }, null, "denied", "refused");
+  store.finishRun(refusedRun, "ok", "Nothing new.");
 
   const today = t.readToday();
   check("the pending approval, with its thread", [today.approvals.map((a) => a.id), today.approvals[0].conversationId], [[cid], conversation]);
   check("the overdue task", today.tasks.map((x) => [x.id, x.overdue]), [[taskId, true]]);
   check("the thread with an unread reply", today.threads.map((x) => x.id), [conversation]);
   check("the scheduled run, and not its helper or the chat turn", today.since.map((s) => [s.runId, s.title]), [[jobRun, "Morning brief"]]);
+  check("its helper's notify is the job's finding", today.since[0].finding, "The permit office closes at noon.");
+  check("the clean run and the refused notify are only counted", [today.brief.done.quiet, today.brief.done.found, today.brief.done.ok], [2, 1, 3]);
   check("the count for a push's badge agrees: one thread", [today.count, t.waitingNow()], [1, 1]);
 
   check("a key of the wrong shape is refused", [t.setLater("policy:1"), t.setLater("approval:1; drop"), t.setLater("")], [false, false, false]);
@@ -276,7 +324,8 @@ console.log("\nA6 — where an approval came from, and why it asked");
   });
   check("the job and the reason come through", [today.approvals[0].from, today.approvals[0].why], [job, "A scheduled job may do what its text says, but not this without you."]);
   check("an old row, or a chat turn's, has neither", [today.approvals[1].from, today.approvals[1].why], [null, null]);
-  check("the job's row counts what it left waiting, Later included", today.since.map((s) => [s.runId, s.waiting]), [[41, 0], [40, 2]]);
+  check("the job's row counts what it left waiting, Later included", today.since.map((s) => [s.runId, s.waiting]), [[40, 2]]);
+  check("a clean run stays listed while its approvals wait; the other is only counted", today.brief.done.quiet, 1);
 }
 
 console.log("\nMAIL — labelled mail still unread at the last inbox pass, from the database only");
