@@ -22,7 +22,8 @@ const VIEW_PATHS: Record<Exclude<View, "chat" | "project">, string> = {
   clients: "/clients",
   files: "/files",
   headsup: "/headsup",
-  instagram: "/instagram",
+  // The Social Media place (Instagram, Bluesky, Threads). Keyed "instagram" so saved menu orders keep working.
+  instagram: "/social",
   knowledge: "/knowledge",
   meetings: "/meetings",
   overview: "/overview",
@@ -35,12 +36,14 @@ const VIEW_PATHS: Record<Exclude<View, "chat" | "project">, string> = {
 
 /**
  * Places that left the menu in the 2026-11-27 review (PLAN-open-work section 15, R12), and where each
- * now lives, so a bookmark or a link in an old notification still lands somewhere sensible.
+ * now lives, so a bookmark or a link in an old notification still lands somewhere sensible. A target
+ * without its own query keeps the old one, so /instagram?tab=bluesky becomes /social?tab=bluesky.
  */
 const MOVED: Record<string, string> = {
   "/builds": "/activity?tab=coding",
   "/checkin": "/headsup",
   "/inbox": "/knowledge?tab=add",
+  "/instagram": "/social",
   "/memory": "/settings?tab=memory",
   "/projects": "/settings?tab=projects",
   "/search": "/ask",
@@ -48,7 +51,7 @@ const MOVED: Record<string, string> = {
 
 export const readRoute = (): Route => {
   const moved = MOVED[window.location.pathname];
-  if (moved) window.history.replaceState(null, "", moved);
+  if (moved) window.history.replaceState(null, "", moved.includes("?") ? moved : `${moved}${window.location.search ?? ""}`);
   const path = window.location.pathname;
 
   const conversation = /^\/c\/(\d+)$/.exec(path);

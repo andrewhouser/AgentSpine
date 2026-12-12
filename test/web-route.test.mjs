@@ -7,13 +7,15 @@
  * every kind of path: what a URL reads as, and what a route writes back.
  */
 let pathname = "/";
+let search = "";
+let replaced = "";
 const pushed = [];
 globalThis.window = {
   history: {
     pushState: (_s, _t, p) => (pathname = p, pushed.push(p)),
-    replaceState: (_s, _t, p) => (pathname = p.split("?")[0]),
+    replaceState: (_s, _t, p) => ((replaced = p), (pathname = p.split("?")[0]), (search = p.includes("?") ? p.slice(p.indexOf("?")) : "")),
   },
-  location: { get pathname() { return pathname; } },
+  location: { get pathname() { return pathname; }, get search() { return search; } },
 };
 const { readRoute, writeRoute } = await import("../web/src/lib/route.ts");
 
@@ -24,7 +26,7 @@ const check = (label, actual, expected) => {
   ok ? passed++ : failed++;
   console.log(`  ${ok ? "PASS" : "FAIL"}  ${label.padEnd(58)} ${ok ? "" : `${JSON.stringify(actual)} (expected ${JSON.stringify(expected)})`}`);
 };
-const read = (p) => ((pathname = p), readRoute());
+const read = (p) => ((pathname = p.split("?")[0]), (search = p.includes("?") ? p.slice(p.indexOf("?")) : ""), readRoute());
 
 console.log("\nREADING A URL");
 check("/activity/12 opens run 12 in the Activity view", read("/activity/12"), { conversationId: null, projectId: null, runId: 12, view: "activity" });
@@ -44,6 +46,12 @@ check("/builds opens Activity", read("/builds").view, "activity");
 check("/search opens Ask", read("/search").view, "ask");
 check("/memory opens Settings", read("/memory").view, "settings");
 check("/projects opens Settings", read("/projects").view, "settings");
+
+console.log("\nSOCIAL MEDIA (2026-12-12)");
+check("/social opens Social Media (keyed instagram)", read("/social").view, "instagram");
+check("/instagram still opens it", read("/instagram").view, "instagram");
+check("and keeps its tab: /instagram?tab=bluesky becomes /social?tab=bluesky", (read("/instagram?tab=bluesky"), replaced), "/social?tab=bluesky");
+check("a moved place with its own query keeps that one", (read("/inbox?tab=x"), replaced), "/knowledge?tab=add");
 
 console.log("\nWRITING A ROUTE");
 const writes = (route) => ((pathname = "/__start__"), (pushed.length = 0), writeRoute(route), pushed[0]);
