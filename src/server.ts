@@ -1422,6 +1422,23 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         const r = seg[5] === "approve" ? socialQueue.approveIfUnchanged(id, String(b?.hash ?? ""), "dashboard") : socialQueue.revoke(id);
         return r.ok ? sendJson(res, 200, socialQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
       }
+      // Take a waiting post off the queue. It is skipped rather than erased, so a later seed cannot bring it back.
+      if (m === "POST" && seg.length === 6 && seg[5] === "skip") {
+        const id = decodeURIComponent(seg[4]);
+        const row = socialQueue.getRow(id);
+        if (!row || row.platform !== platform) return sendJson(res, 404, { error: `no ${platform} row "${id}"` });
+        const r = socialQueue.skipRow(id, "removed on the dashboard");
+        return r.ok ? sendJson(res, 200, socialQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
+      }
+      // Edit a waiting post's text and alt text; the approval goes, and a later seed leaves it alone.
+      if (m === "POST" && seg.length === 6 && seg[5] === "edit") {
+        const id = decodeURIComponent(seg[4]);
+        const row = socialQueue.getRow(id);
+        if (!row || row.platform !== platform) return sendJson(res, 404, { error: `no ${platform} row "${id}"` });
+        const b = await readBody(req);
+        const r = socialQueue.editText(id, { altText: String(b?.altText ?? ""), hash: String(b?.hash ?? ""), text: String(b?.text ?? "") });
+        return r.ok ? sendJson(res, 200, socialQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
+      }
     }
 
     // /api/refusals — calls refused whoever approves (D2), newest first, without their arguments.

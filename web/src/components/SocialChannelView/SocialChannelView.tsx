@@ -4,7 +4,10 @@ import type { SocialPlatform, SocialQueue, SocialQueueRow } from "../../lib/type
 
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
+import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.tsx";
 // The same post cards as the Instagram queue, so the three channels read alike.
+import dialog from "../Dialog/Dialog.module.css";
+import { Dialog } from "../Dialog/Dialog.tsx";
 import own from "../InstagramView/InstagramView.module.css";
 import styles from "../ListPage/ListPage.module.css";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
@@ -12,6 +15,82 @@ import { PageHeader } from "../PageHeader/PageHeader.tsx";
 const EMPTY: SocialQueue = { account: "", credential: "", enabled: false, live: false, rows: [] };
 
 const LABEL: Record<SocialPlatform, string> = { bluesky: "Bluesky", threads: "Threads" };
+
+/** Each platform's limit, counted its own way (src/social/text.ts): Bluesky in graphemes, Threads with an emoji as its UTF-8 bytes. */
+const MAX: Record<SocialPlatform, number> = { bluesky: 300, threads: 500 };
+const ALT_MAX = 1000;
+const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+const encoder = new TextEncoder();
+const lengthOn = (platform: SocialPlatform, s: string): number => {
+  if (platform === "bluesky") return [...segmenter.segment(s)].length;
+  let n = 0;
+  for (const ch of s) n += /\p{Extended_Pictographic}/u.test(ch) ? encoder.encode(ch).length : 1;
+  return n;
+};
+
+interface EditorProps {
+  onClose: () => void;
+  onSaved: () => void;
+  platform: SocialPlatform;
+  row: SocialQueueRow;
+}
+
+/** Change a waiting post's text and alt text. Saving takes any approval back, and a later seed from the kit leaves it alone. */
+const Editor = ({ onClose, onSaved, platform, row }: EditorProps) => {
+  const [text, setText] = useState(row.text);
+  const [alt, setAlt] = useState(row.altText);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const used = lengthOn(platform, text.trim());
+  const over = used > MAX[platform];
+  const unchanged = text === row.text && alt === row.altText;
+
+  const save = async (): Promise<void> => {
+    setBusy(true);
+    setProblem("");
+    try {
+      await api.editSocial(platform, row.id, { altText: alt, hash: row.hash, text });
+      onSaved();
+      onClose();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      footer={
+        <>
+          <button className={dialog.secondary} disabled={busy} onClick={onClose} type="button">
+            Cancel
+          </button>
+          <button className={dialog.primary} disabled={busy || unchanged || over || !text.trim() || !alt.trim()} onClick={() => void save()} type="button">
+            Save changes
+          </button>
+        </>
+      }
+      onClose={onClose}
+      title={`Change this ${LABEL[platform]} post`}
+    >
+      <label className={own.field}>
+        <span className={own.label}>
+          Text, exactly as it will be posted ({used} of {MAX[platform]})
+        </span>
+        <textarea className={`${styles.input} ${styles.fullWidth} ${own.textarea}`} onChange={(e) => setText(e.target.value)} value={text} />
+      </label>
+      {over && <p className={own.problem}>That is over {LABEL[platform]}'s {MAX[platform]}.</p>}
+      <label className={own.field}>
+        <span className={own.label}>Alt text, read aloud to people who cannot see the picture</span>
+        <textarea className={`${styles.input} ${styles.fullWidth}`} maxLength={ALT_MAX} onChange={(e) => setAlt(e.target.value)} rows={3} value={alt} />
+      </label>
+      <p className={own.hint}>
+        {row.approved ? "Saving takes the approval back, so you approve the new text. " : ""}After this, seeding from the marketing kit leaves this post as you wrote it.
+      </p>
+      {problem && <p className={own.problem}>{problem}</p>}
+    </Dialog>
+  );
+};
 
 const STATUS_WORDS: Record<string, string> = {
   container: "being prepared",
@@ -32,12 +111,14 @@ interface PostCardProps {
   busy: boolean;
   label: string;
   onApprove: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
   onRevoke: () => void;
   row: SocialQueueRow;
 }
 
 /** One post: the picture, when it goes, and the text word for word, because Approve means "exactly this". */
-const PostCard = ({ busy, label, onApprove, onRevoke, row: r }: PostCardProps) => {
+const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }: PostCardProps) => {
   const waiting = r.status === "pending";
   return (
     <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
@@ -56,6 +137,7 @@ const PostCard = ({ busy, label, onApprove, onRevoke, row: r }: PostCardProps) =
               {r.approved ? "approved" : r.staleApproval ? "approval no longer matches: the post changed" : "not approved"}
             </span>
           )}
+          {r.edited && <span className={own.chip}>edited here</span>}
           {r.requireLive === "live" && <span className={own.chip}>waits for the live show, not a replay</span>}
           {r.requireLive === "replay" && <span className={own.chip}>waits for the replay to start</span>}
         </div>
@@ -79,6 +161,16 @@ const PostCard = ({ busy, label, onApprove, onRevoke, row: r }: PostCardProps) =
           {waiting && r.approved && (
             <button className={styles.button} disabled={busy} onClick={onRevoke} type="button">
               Take the approval back
+            </button>
+          )}
+          {waiting && (
+            <button className={styles.button} disabled={busy} onClick={onEdit} type="button">
+              Edit
+            </button>
+          )}
+          {(waiting || r.status === "container") && (
+            <button className={styles.button} disabled={busy} onClick={onRemove} type="button">
+              Delete
             </button>
           )}
           {r.permalink && (
@@ -130,7 +222,7 @@ const PostCard = ({ busy, label, onApprove, onRevoke, row: r }: PostCardProps) =
 /**
  * A Bluesky or Threads posting queue (docs/SOCIAL.md), one tab of Social Media. Approve sends the content hash that
  * was on screen, so a post that changed after the page loaded is refused rather than approved unread. Posts come
- * from the marketing kit (`npm run bluesky -- seed`); writing and editing posts here is not built yet.
+ * from the marketing kit (`npm run bluesky -- seed`); a waiting post's text can be changed here (Edit).
  */
 export const SocialChannelView = ({ embedded = false, platform }: { embedded?: boolean; platform: SocialPlatform }) => {
   const label = LABEL[platform];
@@ -139,6 +231,8 @@ export const SocialChannelView = ({ embedded = false, platform }: { embedded?: b
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [showClosed, setShowClosed] = useState(false);
+  const [editing, setEditing] = useState<null | SocialQueueRow>(null);
+  const [removing, setRemoving] = useState<null | SocialQueueRow>(null);
 
   const act = async (row: SocialQueueRow, action: "approve" | "revoke"): Promise<void> => {
     setBusy(row.id);
@@ -172,13 +266,28 @@ export const SocialChannelView = ({ embedded = false, platform }: { embedded?: b
       {error && <p className={styles.error}>{error}</p>}
       {shown.length === 0 && <p className={styles.empty}>Nothing is waiting. Seed the queue from the marketing kit with npm run {platform} -- seed.</p>}
       {shown.map((r) => (
-        <PostCard busy={busy !== ""} key={r.id} label={label} onApprove={() => void act(r, "approve")} onRevoke={() => void act(r, "revoke")} row={r} />
+        <PostCard busy={busy !== ""} key={r.id} label={label} onApprove={() => void act(r, "approve")} onEdit={() => setEditing(r)} onRemove={() => setRemoving(r)} onRevoke={() => void act(r, "revoke")} row={r} />
       ))}
       {closed.length > 0 && (
         <button className={styles.button} onClick={() => setShowClosed(!showClosed)} type="button">
           {showClosed ? "Hide posted and skipped" : `Show posted and skipped (${closed.length})`}
         </button>
       )}
+      {removing && (
+        <ConfirmDialog
+          confirmLabel="Delete"
+          danger
+          message={`Take ${removing.postId} (${removing.dueLabel}) off the ${label} queue? It is marked skipped, so seeding from the kit will not bring it back. Nothing on ${label} is touched.`}
+          onClose={() => setRemoving(null)}
+          onConfirm={async () => {
+            await api.skipSocial(platform, removing.id);
+            setRemoving(null);
+            reload();
+          }}
+          title="Delete from the queue"
+        />
+      )}
+      {editing && <Editor onClose={() => setEditing(null)} onSaved={reload} platform={platform} row={editing} />}
     </div>
   );
 };

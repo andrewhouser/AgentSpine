@@ -9,7 +9,8 @@
  *      voids it.
  *   2. Status only moves by compare-and-set (`transition`). The move into `publishing` is the
  *      claim, written before the request leaves, so a crash leaves evidence for the reconcile.
- *   3. Seeding never touches a row that has left `pending`.
+ *   3. Seeding never touches a row that has left `pending`, nor one whose text was edited on the
+ *      dashboard (`edited_at`), so an import cannot undo a person's change.
  *
  * `remote_key` is the handle a reconcile asks about. For Bluesky it is the record key, chosen
  * here before the write, so the write can be checked for and cannot happen twice under one key.
@@ -68,6 +69,12 @@ rawDb.exec(`
   CREATE INDEX IF NOT EXISTS social_posts_due ON social_posts (platform, status, publish_at);
 `);
 
+// Added after the table first shipped; bookkeeping, not part of `contentHash`, so adding it voids no approval.
+{
+  const have = new Set((rawDb.prepare("PRAGMA table_info(social_posts)").all() as { name: string }[]).map((c) => c.name));
+  if (!have.has("edited_at")) rawDb.exec("ALTER TABLE social_posts ADD COLUMN edited_at TEXT");
+}
+
 /**
  * pending     waiting for its slot (approved or not)
  * container   Threads only: a media container exists and has not been published
@@ -82,6 +89,8 @@ export interface SocialRow {
   account: string;
   alt_text: string;
   approved: number;
+  /** When the text or alt text was last changed on the dashboard; a seed leaves such a row alone. */
+  edited_at?: null | string;
   approved_at: null | string;
   approved_by: null | string;
   approved_hash: null | string;
@@ -204,6 +213,39 @@ export const approveIfUnchanged = (id: string, hash: string, by: string, now: Da
   return approve(id, by, now);
 };
 
+/** Problems that came from a row's text rather than its picture, so an edit can clear them. */
+const isTextProblem = (p: string): boolean => p.startsWith("the post has no text") || p.startsWith("the text is ") || p.startsWith("the text contains ");
+
+/**
+ * Change a waiting post's text and alt text from the dashboard. The page's `hash` must still match,
+ * the new text gets the same checks a seed gives it (length, the outgoing scan), any approval is
+ * taken back because the content is new, and `edited_at` keeps a later seed from overwriting it.
+ */
+export const editText = (id: string, fields: { altText: string; hash: string; text: string }, now: Date = new Date()): Outcome => {
+  const r = getRow(id);
+  if (!r) return { ok: false, reason: `no queue row "${id}"` };
+  if (r.status !== "pending") return { ok: false, reason: `"${id}" is ${r.status}; only a waiting post can be edited` };
+  if (!fields.hash || contentHash(r) !== fields.hash) return { ok: false, reason: "the post changed since this page loaded; reload and read it again" };
+  const text = fields.text.replace(/\r\n/g, "\n").trim();
+  const alt = fields.altText.replace(/\s+/g, " ").trim();
+  const checked = deriveText(r.platform, "", text);
+  const problems = checked.problems.map((m) => m.replace(/; give the kit post its own "\w+" text$/, ""));
+  if (!alt) problems.push("the alt text is empty");
+  if (alt.length > ALT_MAX_CHARS) problems.push(`the alt text is ${alt.length} characters, over ${ALT_MAX_CHARS}`);
+  const outgoing = outgoingCheck([text, alt]);
+  if (outgoing.problem) problems.push(outgoing.problem);
+  if (problems.length) return { ok: false, reason: problems.join("; ") };
+  // The length message carries "; give the kit post its own ... text", so that tail goes before splitting on "; ".
+  const kept = (r.problem ?? "").replace(/; give the kit post its own "\w+" text/g, "").split("; ").filter((p) => p && !isTextProblem(p));
+  const note = [(r.note ?? "").split(" · ").filter((n) => n && !n.startsWith("outgoing check")).join(" · "), outgoing.note].filter(Boolean).join(" · ") || null;
+  rawDb
+    .prepare(
+      "UPDATE social_posts SET text = ?, alt_text = ?, problem = ?, note = ?, approved = 0, approved_hash = NULL, approved_at = NULL, approved_by = NULL, edited_at = ?, updated = ? WHERE id = ? AND status = 'pending'",
+    )
+    .run(text, alt, kept.length ? kept.join("; ") : null, note, iso(now), iso(now), r.id);
+  return { ok: true, row: getRow(r.id)! };
+};
+
 /** A row in the shape the dashboard's Social Media screen reads. */
 export const rowForClient = (r: SocialRow) => ({
   account: r.account,
@@ -211,6 +253,7 @@ export const rowForClient = (r: SocialRow) => ({
   approved: isApproved(r),
   blockers: blockers(r),
   dueLabel: zonedLabel(new Date(r.publish_at), r.tz),
+  edited: r.edited_at != null,
   expiresLabel: zonedLabel(new Date(r.expires_at), r.tz),
   hash: contentHash(r),
   holdReason: r.hold_reason,
@@ -336,6 +379,8 @@ export interface PlanFile {
   occurrences: PlanOccurrence[];
 }
 export interface SeedReport {
+  /** Rows whose text was changed on the dashboard, which a seed leaves as they are. */
+  edited: string[];
   inserted: string[];
   locked: string[];
   past: string[];
@@ -420,7 +465,7 @@ export const seed = (
   o: { baseUrl?: null | string; kitDir: string; now?: Date },
 ): SeedReport => {
   const now = o.now ?? new Date();
-  const report: SeedReport = { inserted: [], locked: [], past: [], problems: [], unchanged: [], updated: [], voided: [] };
+  const report: SeedReport = { edited: [], inserted: [], locked: [], past: [], problems: [], unchanged: [], updated: [], voided: [] };
   const acct = String(account ?? "").replace(/^@/, "").trim().toLowerCase();
   const tz = String(file?.timezone ?? "").trim();
   if (!acct) report.problems.push(`policy.json names no "${platform}.account"`);
@@ -506,6 +551,10 @@ export const seed = (
     }
     if (existing.status !== "pending") {
       report.locked.push(id);
+      continue;
+    }
+    if (existing.edited_at) {
+      report.edited.push(id);
       continue;
     }
     if (existing.account !== acct) {

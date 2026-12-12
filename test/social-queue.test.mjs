@@ -81,6 +81,30 @@ check("revoke is refused once a publish was attempted", q.revoke(e1.id, NOW).ok,
 check("transition only moves a row from the status it is in", q.transition(e1.id, "pending", "published", {}, NOW), false);
 check("an import cannot move a row to another account", q.seed("bluesky", "other", kit.file, plan, { baseUrl: BASE_URL, kitDir: kit.kitDir, now: NOW }).problems.some((p) => p.includes("another account")), true);
 
+console.log("\nEDITING ON THE DASHBOARD");
+const LID = "2026-12-02T12:00/LONG/bluesky";
+const hashOf = (id) => q.contentHash(q.getRow(id));
+const long = q.getRow(LID);
+check("a stale page cannot edit", q.editText(LID, { altText: "Poster.", hash: "nope", text: "Short." }, NOW).ok, false);
+check("an edit over the limit is refused, and says why", q.editText(LID, { altText: "Poster.", hash: hashOf(LID), text: "x".repeat(301) }, NOW), { ok: false, reason: "the text is 301 graphemes, over Bluesky's 300" });
+check("an empty alt text is refused", q.editText(LID, { altText: "  ", hash: hashOf(LID), text: "Short." }, NOW).ok, false);
+const ed = q.editText(LID, { altText: "  The   poster. ", hash: hashOf(LID), text: "Fridays at 7 PM Eastern.\r\n\nDJHouser.live " }, NOW);
+check("a good edit is saved, tidied", [ed.ok, ed.row?.text, ed.row?.alt_text], [true, "Fridays at 7 PM Eastern.\n\nDJHouser.live", "The poster."]);
+check("and clears the text problem the seed found", [long.problem != null, q.blockers(q.getRow(LID))], [true, []]);
+check("so it can be approved now", q.approve(LID, "test", NOW).ok, true);
+const again = q.editText(LID, { altText: "The poster.", hash: hashOf(LID), text: "Fridays, 7 PM Eastern." }, NOW);
+check("editing an approved post takes the approval back", [again.ok, q.getRow(LID).approved, q.isApproved(q.getRow(LID))], [true, 0, false]);
+kit.file.posts.find((p) => p.id === "LONG").caption = "A different kit caption.";
+const reseed = seed("bluesky");
+check("a seed leaves an edited row alone, and says so", [reseed.edited, q.getRow(LID).text], [[LID], "Fridays, 7 PM Eastern."]);
+check("the dashboard row says it was edited", q.rowForClient(q.getRow(LID)).edited, true);
+check("a picture problem survives an edit", (() => {
+  const NID = "2026-12-02T13:00/N1/bluesky";
+  q.editText(NID, { altText: "Poster.", hash: hashOf(NID), text: "Hello." }, NOW);
+  return /not a JPEG/.test(q.getRow(NID).problem ?? "");
+})(), true);
+check("a row that left pending cannot be edited", q.editText(e1.id, { altText: "x", hash: hashOf(e1.id), text: "x" }, NOW).ok, false);
+
 console.log("\nDESCRIBING A ROW");
 const card = q.describeRow(q.getRow("2026-12-04T19:00/L1/bluesky"));
 check("the card says it waits for live, not a replay", card.includes("held until the stream status is live (not a replay)"), true);

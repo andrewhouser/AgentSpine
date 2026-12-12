@@ -82,8 +82,13 @@ runner posts approved rows at their slot, with the poster image and alt text.
 11. **Writes are pinned.** Bluesky's client calls five XRPC methods, two of them writes (`uploadBlob`,
     `createRecord`); Threads' posts to two endpoints. No delete, reply, like, repost, follow, quote or
     profile edit. Adding one fails `test/architecture.test.mjs` until a person decides.
-12. **CLI first.** Approving happens at a terminal for now. The dashboard tab is the next step
-    (`docs/PLAN-open-work.md`).
+12. **The dashboard's Social Media place** has a tab per channel (Instagram, Bluesky, Threads).
+    A Bluesky or Threads card can be approved, revoked and edited. Edit changes the text and alt
+    text of a waiting post only: the page's content hash must still match, the new text gets the
+    seed's checks (length, the outgoing scan), any approval is taken back, and `edited_at` makes a
+    later seed leave that row alone (reported as "edited"). Delete marks a waiting post skipped
+    ("removed on the dashboard") rather than erasing it, so a seed cannot bring it back. Time,
+    picture and new posts still come from the kit.
 
 ## Setup (yours)
 

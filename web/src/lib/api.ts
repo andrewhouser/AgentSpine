@@ -320,6 +320,9 @@ export const api = {
   draftOutreach: (id: number) => post<{ conversationId: number; runId: number }>(`/api/clients/${id}/outreach`, {}),
   editInstagram: (id: string, fields: InstagramPostFields) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/edit`, fields),
 
+  /** Change a waiting Bluesky or Threads post's text; refused (409) if it changed since the page loaded. */
+  editSocial: (platform: SocialPlatform, id: string, fields: { altText: string; hash: string; text: string }) =>
+    post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/edit`, fields),
   /** Re-run extraction. Returns as soon as it has started; the event stream reports the end. */
   extractMeeting: (id: number) => post<{ meetingId: number; started: boolean }>(`/api/meetings/${id}/extract`),
   fileContent: (path: string) =>
@@ -668,6 +671,8 @@ export const api = {
   /** Name a speaker in a finished meeting; an empty name goes back to "Speaker N". */
   setSpeakerName: (id: number, index: number, name: string) =>
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),
+  /** Take a waiting Bluesky or Threads post off the queue (skipped, so a seed does not bring it back). */
+  skipSocial: (platform: SocialPlatform, id: string) => post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/skip`),
   socialQueue: (platform: SocialPlatform) => request<SocialQueue>(`/api/social/${platform}/queue`),
   /** Synthesise `text`. Resolves to WAV audio; rejects with the service's own reason. */
   speak: async (text: string): Promise<Blob> => {

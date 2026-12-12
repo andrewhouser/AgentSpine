@@ -1206,6 +1206,8 @@ export interface SocialQueueRow {
   approved: boolean;
   blockers: string[];
   dueLabel: string;
+  /** The text was changed on the dashboard, so a seed from the kit leaves it alone. */
+  edited: boolean;
   expiresLabel: string;
   /** The content digest an approval must name. */
   hash: string;
