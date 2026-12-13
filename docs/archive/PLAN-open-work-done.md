@@ -2253,3 +2253,13 @@ What is left is in `PLAN-open-work.md` section 20.
   clone, the Mini until the file is copied there) only invented terms are checked. Today: 15 files, all
   your first name in comments that credit a decision, except `src/social/text.ts`, whose default alt
   text names your show and belongs in a root file.
+
+- **M0.6 [Sonnet, S; the last step You] How big an idle spine is. Done 2026-12-13.**
+  `bench/spine-footprint.mjs`: resident memory of an idle server and time to first answer from
+  `/api/status`, on an empty database and on a copy of yours. The bench runs the server in a scratch copy
+  with no `.env` or tokens and every model address closed, so a copied database cannot act as you; the
+  copy is deleted at the end. Built and first run on the MacBook (about 186 MB idle, about 0.5 s to the
+  first answer); run on the Mini against a copy of its real database (81 MB on disk): about 200 MB at the
+  first answer either way, 0.6 s, and a 165 MB idle footprint. RSS undercounts on a host that is swapping,
+  so read the first-answer figure there. The numbers and the sum (about 58 idle spines on 16 GB, 38 with
+  room held for busy runs and the hub) are in PLATFORM section 3.

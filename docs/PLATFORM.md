@@ -154,10 +154,35 @@ The costs, stated plainly:
   MacBook (M3 Pro, Node 26, three starts each, 30 s idle first): **about 186 MB resident when idle**, flat
   while idle (174 to 188 MB across starts), and **about 0.4 to 0.5 s from starting the process to the first
   answer** from `/api/status`, with an empty database and with a copy of the MacBook's small development
-  database (0.6 MB) alike. So ten idle spines are about 1.9 GB, and the count that fits beside macOS
-  and the hub on a 16 GB host is set by what busy runs add, not by the idle size. Still owed: the same run
-  on the 16 GB Mini against a copy of its real database (`node bench/spine-footprint.mjs --db spine.db`
-  there), since the database size is what could change these numbers.
+  database (0.6 MB) alike.
+
+  The same day on the 16 GB Mini (host line `Apple M4, 16 GB`, Node v26.3.0, three starts each, 30 s idle
+  first), beside the live dashboard, against a copy of its real database (`spine.db`, 81,154,048 bytes on
+  disk, 76.0 MB as the bench's vacuumed copy) and against an empty one:
+
+  | | first answer, median | at first answer | idle RSS, median (max) |
+  |---|---|---|---|
+  | MacBook, 0.6 MB database | about 0.4 to 0.5 s | | about 186 MB (188) |
+  | Mini, real database | 633 ms | 200 to 204 MB | 158 MB (159) |
+  | Mini, empty database | 609 ms | 202 to 203 MB | 114 MB (202) |
+
+  The real database changes neither the size at the first answer nor the time to it (24 ms in the
+  medians). The Mini's idle column is not a smaller spine: that host was swapping (7.1 of 8 GB of swap
+  used, about 5 GB of memory holding compressed pages), and RSS leaves out what macOS has compressed, so
+  idle readings scattered from 67 to 202 MB and fell within a run. One more start on the real database,
+  read with `footprint` (which counts compressed pages), held at **165 MB** while its RSS fell from 165 to
+  49 MB. The live dashboard read the same way: 57 MB RSS, 131 MB footprint. The bench samples RSS, so on
+  a host under pressure read its first-answer figure, not its idle one.
+
+  **How many fit on the Mini.** Planning size 200 MB a spine (every start reached it; idle settles near
+  165 to 186 MB). Of 16,384 MB, hold 4,096 MB for macOS (an assumption: 2.5 GB was wired when measured,
+  and the rest of the system needs room besides) and 512 MB for the live dashboard (131 MB idle, with room
+  for its own runs). That leaves 11,776 MB, and 11,776 / 200 = 58 idle spines. Busy runs were not
+  measured, so hold another 4,096 MB for them and the hub (a few at once, a headless Chrome at a few
+  hundred MB among them): 7,680 / 200 = 38. So memory allows a few dozen spines, well past a household;
+  the model host's throughput, not this host's memory, decides how many can be busy at once. Both counts
+  assume the Mini serves only spines. As used on 2026-12-13, with desktop apps open beside the dashboard,
+  its memory was already full and deep into swap, so there was no free room at all until those close.
 - **A new moving part.** The hub proxies streams, starts and restarts spines, and arbitrates the model.
 - **No shared data.** Two people cannot share a project without a design that does not exist yet. That is
   deliberate for the first version.

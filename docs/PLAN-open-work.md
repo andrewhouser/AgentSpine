@@ -1404,13 +1404,6 @@ Most Opus and Sonnet tasks that touch a screen or your data also name a Fable re
   load-bearing: `src/router.ts`, `src/tiers.ts`, `src/llm.ts`, `src/cloud-cap.ts`, `src/memory/rag.ts`,
   `src/http-guard.ts`, `src/tools/web-read.ts`, and, as each appears, the paths module, the route
   dispatcher, the plugin loader and `src/hub/`.
-- **M0.6 [Sonnet, S; the last step You]** `bench/spine-footprint.mjs`: resident memory of an idle server and
-  time to first answer from `/api/status`, on an empty database and on a copy of yours. The numbers go in
-  PLATFORM section 3 and decide how many spines fit on a 16 GB host. *Built 2026-12-13; the MacBook's
-  numbers are in PLATFORM section 3 (about 186 MB idle, about 0.5 s to the first answer).* Left: run
-  `node bench/spine-footprint.mjs --db spine.db` on the Mini, where the real database is, and put its
-  numbers beside them. The bench runs the server in a scratch copy with no `.env` or tokens and every
-  model address closed, so a copied database cannot act as you; the copy is deleted at the end.
 - **M0.7 [You, then Sonnet, S]** `docs/` holds files that are not AgentSpine's: four Metronome Swift files, a
   Metronome `README.md`, `PET_BUSINESS_RESEARCH.md`, `CX_Hub_Confluence_Prompt.md`. Say which to keep
   elsewhere; Sonnet removes the rest and writes a real `docs/README.md` index.
