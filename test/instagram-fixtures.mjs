@@ -11,6 +11,8 @@ import path from "node:path";
 
 /** The show site the social suites link to (config.ts SOCIAL_SHOW_HOST). Invented, under the reserved `.test`. */
 export const SHOW_HOST = "nightowl.test";
+/** And its name (config.ts SOCIAL_SHOW_NAME), which starts a poster's default alt text. */
+export const SHOW_NAME = "Night Owl Radio";
 
 /** Point every path the Instagram code reads at a throwaway directory. Call before importing src/. */
 export const isolate = (name) => {
@@ -24,6 +26,7 @@ export const isolate = (name) => {
   process.env.EMBEDDINGS_URL = "";
   // An invented show site, so a suite never depends on (or names) the one in this machine's .env.
   process.env.SOCIAL_SHOW_HOST = SHOW_HOST;
+  process.env.SOCIAL_SHOW_NAME = SHOW_NAME;
   return root;
 };
 

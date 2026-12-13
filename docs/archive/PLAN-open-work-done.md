@@ -2252,7 +2252,8 @@ What is left is in `PLAN-open-work.md` section 20.
   allowed and on fewer until `--update` lowers it, so it only shrinks. Without the term file (a fresh
   clone, the Mini until the file is copied there) only invented terms are checked. Today: 15 files, all
   your first name in comments that credit a decision, except `src/social/text.ts`, whose default alt
-  text names your show and belongs in a root file.
+  text named your show; it moved to `SOCIAL_SHOW_NAME` in `.env` the same day, with the site as
+  `SOCIAL_SHOW_HOST`, and the allowlist is down to 12 files.
 
 - **M0.6 [Sonnet, S; the last step You] How big an idle spine is. Done 2026-12-13.**
   `bench/spine-footprint.mjs`: resident memory of an idle server and time to first answer from

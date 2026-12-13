@@ -108,7 +108,7 @@ check("a row that left pending cannot be edited", q.editText(e1.id, { altText: "
 console.log("\nDESCRIBING A ROW");
 const card = q.describeRow(q.getRow("2026-12-04T19:00/L1/bluesky"));
 check("the card says it waits for live, not a replay", card.includes("held until the stream status is live (not a replay)"), true);
-check("the card shows the text verbatim and the alt text", card.includes("    Live now.") && card.includes("Alt text:  DJ Houser Live poster. Live now."), true);
+check("the card shows the text verbatim and the alt text", card.includes("    Live now.") && card.includes("Alt text:  Night Owl Radio poster. Live now."), true);
 
 rawDb.close?.();
 done();

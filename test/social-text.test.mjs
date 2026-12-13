@@ -4,10 +4,11 @@
  *
  * Run with `node test/social-text.test.mjs`.
  */
-import { SHOW_HOST, checker } from "./instagram-fixtures.mjs";
+import { SHOW_HOST, SHOW_NAME, checker } from "./instagram-fixtures.mjs";
 
 // Before the import: config.ts reads it once. The suite needs no other isolation (text.ts touches nothing).
 process.env.SOCIAL_SHOW_HOST = SHOW_HOST;
+process.env.SOCIAL_SHOW_NAME = SHOW_NAME;
 
 const { blueskyFacets, deriveAlt, deriveText, graphemes, linksIn, splitCaption, threadsLength } = await import("../src/social/text.ts");
 const { check, done } = checker(70);
@@ -39,7 +40,7 @@ check("graphemes count a family emoji as one", graphemes("a👨‍👩‍👧b")
 check("Threads counts an emoji as its UTF-8 bytes", threadsLength("a🎧"), 5);
 
 console.log("\nALT TEXT");
-check("alt text is made from the first paragraph", deriveAlt(CAPTION), "DJ Houser Live poster. Tomorrow night. 7 PM Eastern / midnight London.");
+check("alt text is made from the first paragraph", deriveAlt(CAPTION), "Night Owl Radio poster. Tomorrow night. 7 PM Eastern / midnight London.");
 check("the kit's own alt wins", deriveAlt(CAPTION, "A speaker."), "A speaker.");
 
 console.log("\nBLUESKY FACETS");
