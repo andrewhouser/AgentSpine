@@ -16,6 +16,7 @@ import Observation
 /// Mac, kept private and searchable at once; a suggested project is shown and never applied for you.
 struct InboxView: View {
     @Environment(AppState.self) private var state
+    @Environment(\.placeFront) private var front
     @State private var items: [InboxItem] = []
     @State private var status: InboxStatus?
     @State private var loaded = false
@@ -173,17 +174,21 @@ struct InboxView: View {
         .navigationTitle("Drop zone")
         .refreshable { await load() }
         .task { await load() }
+        .onPlaceFront { await load() }
         // A changed filter re-runs a search already on screen, as the web Drop zone does.
         .onChange(of: filters) { if hits != nil { Task { await search() } } }
         .toolbar {
-            ToolbarItem(placement: .spineTrailing) {
-                Menu {
-                    Button("Add files…") { choosingFiles = true }
-                    Button("Paste text…") { pasting = true }
-                    Button("Dictate a note…") { dictatingNote = true }
-                } label: { Image(systemName: "plus") }
-                    .disabled(busy)
-                    .accessibilityLabel("Add to inbox")
+            // Not while Knowledge's other half is in front: this screen stays built behind it.
+            if front {
+                ToolbarItem(placement: .spineTrailing) {
+                    Menu {
+                        Button("Add files…") { choosingFiles = true }
+                        Button("Paste text…") { pasting = true }
+                        Button("Dictate a note…") { dictatingNote = true }
+                    } label: { Image(systemName: "plus") }
+                        .disabled(busy)
+                        .accessibilityLabel("Add to inbox")
+                }
             }
         }
         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in

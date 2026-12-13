@@ -371,7 +371,7 @@ private struct ProspectReasonStyle: LabelStyle {
 /// post is written from the toolbar (decision of 2026-12-11) and arrives unapproved.
 struct InstagramView: View {
     /// False while another Social Media tab is in front: the list stays built but offers no New post.
-    var isShowing = true
+    @Environment(\.placeFront) private var isShowing
 
     @State private var queue: InstagramQueue?
     @State private var error: String?
@@ -414,10 +414,7 @@ struct InstagramView: View {
         .refreshable { await load() }
         // Runs again on the way back from a post, so a row says what the server now says.
         .onAppear { Task { await load() } }
-        // Coming to the front counts as appearing: the tabs stay built, so `onAppear` does not run.
-        .onChange(of: isShowing) { _, showing in
-            if showing { Task { await load() } }
-        }
+        .onPlaceFront { await load() }
         .toolbar {
             if isShowing {
                 ToolbarItem(placement: .spineTrailing) {
@@ -1054,18 +1051,15 @@ enum SocialChannel: String, CaseIterable, Identifiable {
 ///
 /// The choice is the caller's state, as `PlacePicker`'s is.
 ///
-/// All three lists stay built and only the chosen one is drawn. Swapping one for another, as
-/// `PlacePicker` does, moved the switch and left the Instagram list on screen and live on an iPhone
-/// under the More tab (iOS 26 simulator, 2026-12-13): `.id`, a wrapping stack and state held here
-/// or in the caller all failed the same way.
+/// All three lists stay built and only the chosen one is drawn (`placeLayer`, which says why).
 struct SocialMediaView: View {
     @Binding var channel: SocialChannel
 
     var body: some View {
         ZStack {
-            layer(.instagram) { InstagramView(isShowing: channel == .instagram) }
-            layer(.bluesky) { SocialChannelView(platform: .bluesky, isShowing: channel == .bluesky) }
-            layer(.threads) { SocialChannelView(platform: .threads, isShowing: channel == .threads) }
+            InstagramView().placeLayer(front: channel == .instagram)
+            SocialChannelView(platform: .bluesky).placeLayer(front: channel == .bluesky)
+            SocialChannelView(platform: .threads).placeLayer(front: channel == .threads)
         }
         .navigationTitle("Social Media")
         .toolbar {
@@ -1079,13 +1073,6 @@ struct SocialMediaView: View {
             }
         }
     }
-
-    private func layer(_ which: SocialChannel, @ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .opacity(channel == which ? 1 : 0)
-            .allowsHitTesting(channel == which)
-            .accessibilityHidden(channel != which)
-    }
 }
 
 /// A Bluesky or Threads posting queue (docs/SOCIAL.md), one tab of Social Media. The rules are the
@@ -1093,8 +1080,6 @@ struct SocialMediaView: View {
 /// Posts come from the marketing kit; there is no New post here, as there is none on the web.
 struct SocialChannelView: View {
     let platform: SocialPlatform
-    /// False while another Social Media tab is in front.
-    var isShowing = true
 
     @State private var queue: SocialQueue?
     @State private var error: String?
@@ -1135,9 +1120,7 @@ struct SocialChannelView: View {
         .refreshable { await load() }
         // Runs again on the way back from a post, so a row says what the server now says.
         .onAppear { Task { await load() } }
-        .onChange(of: isShowing) { _, showing in
-            if showing { Task { await load() } }
-        }
+        .onPlaceFront { await load() }
     }
 
     private func row(_ post: SocialPost) -> some View {

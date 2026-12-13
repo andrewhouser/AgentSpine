@@ -210,6 +210,7 @@ struct KnowledgeView: View {
         .navigationTitle("Knowledge")
         .refreshable { await load() }
         .task { await load() }
+        .onPlaceFront { await load() }
         .sheet(isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } })) { replaceSheet }
         .alert(
             "Merge \(aliasClash?.name ?? "them")?",

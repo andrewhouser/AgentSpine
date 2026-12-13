@@ -169,6 +169,7 @@ struct HeadsupView: View {
         .navigationTitle("Heads-up")
         .refreshable { await load() }
         .task { await load() }
+        .onPlaceFront { await load() }
         // Research finishes in the background after a Yes. Poll while any is still looking, and
         // stop after two minutes: an item accepted before research existed never gets cards, and
         // must not keep this screen polling for as long as it is open.

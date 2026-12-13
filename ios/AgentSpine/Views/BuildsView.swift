@@ -45,6 +45,7 @@ struct BuildsView: View {
         .navigationTitle("Builds")
         .refreshable { await load() }
         .task { await load() }
+        .onPlaceFront { await load() }
         .sheet(item: $opened) { DiffSheet(build: $0) }
     }
 

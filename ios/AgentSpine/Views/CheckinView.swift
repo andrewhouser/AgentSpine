@@ -10,6 +10,7 @@ import SwiftUI
 /// and the web say the same thing. The two Swift screens are separate files because a new file is
 /// in one target only until its Target Membership is ticked in Xcode; the shared part is the words.
 struct CheckinView: View {
+    @Environment(\.placeFront) private var front
     @State private var status: CheckinStatus?
     @State private var preview: CheckinPreview?
     @State private var note: String?
@@ -110,13 +111,17 @@ struct CheckinView: View {
         }
         .navigationTitle("Check-in")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(busy ? "Checking…" : "Check now") { Task { await checkNow() } }
-                    // Switched off there is nothing to run; the list above still reads.
-                    .disabled(busy || status?.mode == "off")
+            // Not while Heads-up's other half is in front: this screen stays built behind it.
+            if front {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(busy ? "Checking…" : "Check now") { Task { await checkNow() } }
+                        // Switched off there is nothing to run; the list above still reads.
+                        .disabled(busy || status?.mode == "off")
+                }
             }
         }
         .task { await load() }
+        .onPlaceFront { await load() }
         .refreshable { await load() }
     }
 

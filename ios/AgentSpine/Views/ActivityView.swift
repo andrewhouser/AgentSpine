@@ -84,6 +84,10 @@ struct ActivityView: View {
             await loadRefusals()
         }
         .task { await loadRefusals() }
+        .onPlaceFront {
+            await state.refresh()
+            await loadRefusals()
+        }
     }
 
     /// A server that predates this route, or one out of reach, leaves the list as it was.
