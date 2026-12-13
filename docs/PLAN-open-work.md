@@ -655,7 +655,8 @@ Source: the `nousresearch/hermes-agent` repository (MIT, Python), read at its `m
 
 **Not taking, so not work:** the messaging gateway (Telegram is already in "Not doing"); the provider sprawl;
 installing community skills from a hub (Hermes needs a regex scanner and trust tiers to make that safe, and it
-is outside code running under the broker).
+is outside code running under the broker). Narrowed 2026-12-13 by section 22's D4: outside code may run out of
+process, through a manifest the spine enforces, never inside.
 
 ### H1. Keep the system prompt byte-stable across a thread (Code, measure first)
 
@@ -1390,7 +1391,7 @@ Most Opus and Sonnet tasks that touch a screen or your data also name a Fable re
 
 ### M0. Before anything changes
 
-- **M0.1 [You]** Decide D1 to D22 below. Answered 2026-12-13: D1, D3, D15, D20, D21. Still open: D4 and D22
+- **M0.1 [You]** Decide D1 to D24 below. Answered 2026-12-13: D1, D3, D15, D20, D21. Still open: D4 (reworded 2026-12-13), D22, D23 and D24
   among those that gate later stages, and the rest.
 - **M0.3 [Fable, S]** Three more guards, also solo: compare the dashboard token with `timingSafeEqual`;
   accept `?token=` only for GET on the image, audio and stream routes the web client needs it for; record
@@ -1523,9 +1524,12 @@ This comes first because it stands alone and gives you the cloud harness soonest
   sites are the frozen baseline. Steps add and never rewrite, so the previous commit can still open the
   database. A non-empty set backs up that file first, and `update.sh` restores that copy when it is asked
   to move to an older commit.
-- **M3.9 [Fable, M]** Settings per feature, in the home, changed from a person's click and by no tool.
-  Guard floors and feature ceilings (the `.env` rule in `src/modes.ts`) stay in the environment in solo mode
-  and in `instance.json` in hub mode, never in this file. In solo, existing variables keep working.
+- **M3.9 [Fable, M]** Settings per feature: one JSON file per plugin, `plugins/<id>.json` in the home,
+  checked against the schema the feature declares, changed from a person's click and by no tool; its secrets
+  in `secrets/<id>.json`, never in the settings file (PLATFORM section 9, "Settings"). Guard floors and
+  feature ceilings (the `.env` rule in `src/modes.ts`) stay in the environment in solo mode and in
+  `instance.json` in hub mode, never in these files. In solo, existing variables keep working and the file
+  wins where both are set. First to move: `SOCIAL_SHOW_HOST` and `SOCIAL_SHOW_NAME`, into `social.json`.
 - **M3.10 [Fable, L]** The switch. A home has a list of features that are on; a feature that is off
   registers nothing, so its tools, routes, jobs and menu items do not exist in that spine. The list is a
   control file. Changing it restarts the spine. With everything on, the parity test matches.
@@ -1536,6 +1540,8 @@ This comes first because it stands alone and gives you the cloud harness soonest
   may not import another's internals, with today's violations in an allowlist that shrinks. A home with
   every feature off still chats, remembers, reads files and the web, schedules and asks for approval;
   `npm run check:core` proves it and records the size of the base prompt.
+- **M3.13 [Sonnet, S; You decide D24]** Base or optional: each feature says which it is, a new install starts
+  with the base on, and the first install keeps everything it has on.
 
 ### M4. The hub
 
@@ -1635,6 +1641,9 @@ This comes first because it stands alone and gives you the cloud harness soonest
   that leaves the machine, so the label.
 - **M6.9 [You]** Two clean machines, a Mac with no developer tools and a Linux box, each guide followed word
   for word.
+- **M6.10 [Opus, M; You host]** agentspine.andrewhouser.me: the installer, release notes, the address the
+  version check asks (M6.8), and the publisher's signed first-party bundles, so a base install can add an
+  optional feature without carrying it.
 
 ### M7. Before anyone else relies on it
 
@@ -1646,6 +1655,34 @@ This comes first because it stands alone and gives you the cloud harness soonest
   on the shared model, schedules on time, pushes delivered. The numbers go in PLATFORM.md.
 - **M7.4 [You]** The Mini moves to hub mode, if D14 says so, after the way back has been rehearsed on a copy.
 - **M7.5 [You]** One real second person, and one person on cloud models only.
+
+### M8. Other people's plugins: out of process, then a marketplace (after the first version; D4, D23)
+
+PLATFORM section 9 has the design. Nothing in M0 to M7 waits on it, and it starts only once someone besides
+you runs AgentSpine. These sizes are the least certain in this plan: M8.1 and M8.3 are new design.
+
+- **M8.1 [Fable, L]** The manifest, `agentspine-plugin.json`: identity and hash, tools with their flags and
+  tiers, the settings schema and secret names, network hosts, `core.*` requests, platforms, jobs. Written
+  into PLATFORM section 9 with a JSON schema, and reviewed before M8.2.
+- **M8.2 [Fable, L]** The runner: one process per plugin, its environment built (no `.env`, no tokens), MCP
+  over standard input and output, its declared tools registered through M3.4 and nothing else, its jobs
+  run by the spine, a crash or a hang ending that plugin only. The network list enforced in the container
+  and with separate users (D20); on macOS shown at install and passed through the spine's proxy.
+- **M8.3 [Fable designs, Opus builds, L]** `core.*` requests: the narrow ways a plugin asks for mail, an
+  event or a file the person picked, each a broker call with its own policy check, the result pinning the run
+  local like any `privateOutput` tool. Covered by the injection eval: a planted instruction in a plugin's
+  output must not cause a `core.*` read it did not need.
+- **M8.4 [Opus, M]** Install from a folder: a decision card showing the manifest, the hash pinned, an update a
+  new card showing what changed, the installed list a control file, no tool able to install.
+- **M8.5 [Opus, S]** Developer mode (D4): the owner's own in-process plugin, solo only, with a standing
+  banner; a hub never offers it.
+- **M8.6 [Sonnet, M]** The plugin kit: a template, a guide, and one example plugin with invented names,
+  installed by M8.4 in a test.
+- **M8.7 [Fable, M]** A security audit of the out-of-process kind with the `security-audit` skill, before
+  M8.8.
+- **M8.8 [Opus, M; You host and moderate]** agentspine-marketplace.andrewhouser.me: listings of
+  out-of-process plugins only, each with its manifest, hash and source; installing from it is M8.4's card.
+  Only after people other than a plugin's author have used M8.4 (D23).
 
 ### Later: not in the first version (D22)
 
@@ -1664,7 +1701,7 @@ Nothing above depends on these.
 
 ### Order, and where it can stop
 
-M0, M1, M2, M3, M4, M5, M6, M7, in that order. M1 touches the model layer and M2 the paths, so the two can
+M0, M1, M2, M3, M4, M5, M6, M7, in that order, and M8 after the first version. M1 touches the model layer and M2 the paths, so the two can
 alternate task by task once M0 is done, but never two tasks on `src/config.ts` at once. M5.1 (the audit) can
 be done any time. M6.1, M6.5 and M6.7 can start once M3 is steady.
 
@@ -1675,10 +1712,12 @@ Places it can stop and still be better than today:
 - **After M3**: the small core, each feature a switch.
 - **After M5**: several people, signed in, on one address, with a screen a newcomer recognises.
 - **After M6**: a download.
+- **After M8**: other people's plugins, without their code reaching your tokens or your database.
 
 ### What could go wrong
 
-- **It is too big.** 81 tasks before "Later", 24 of them large. The review's view was that the first draft
+- **It is too big.** 81 tasks before "Later", 24 of them large (counted before M3.13 and M6.10 were added
+  and before M8, which is after the first version and adds eight, three of them large). The review's view was that the first draft
   (80 tasks) would not finish, and this is not smaller: moving files went to "Later", but the security work
   the review found took its place. What changed is the order (models first, each stage useful alone) and
   the stop points. Treat M0 and M1 as the commitment and everything after as a choice made at each stop.
@@ -1743,8 +1782,11 @@ question that was not asked.
   reflection and the learners excluded. **Decided 2026-12-13: yes.** Without it a cloud-only install either leaks by
   accident (today) or cannot read mail at all. This reopens the local-first rule, touches LEARNING
   invariants 1 and 4, and folds in A5.
-- **D4. Plugin code from outside the repository.** Recommended: no. "Installing community skills from a
-  hub" stays in the not-taking list.
+- **D4. Code from outside the repository.** Recommended (revised 2026-12-13, from "no"): outside code
+  runs only out of process, through a manifest the spine enforces (M8); in process, only the owner's own,
+  in solo mode, as developer mode (M8.5). Nobody but the publisher ships in-process code to other people.
+  "Installing community skills from a hub" stays in the not-taking list in its original sense: nothing
+  outside lands inside the broker.
 - **D5. Knowledge stays in the core.** Recommended: yes. It is the main direction (section 8) and is tied
   to projects and the inbox.
 - **D6. What other people use as a client.** Recommended: the web client on the Home Screen with Web Push.
@@ -1787,6 +1829,14 @@ question that was not asked.
   subscription's sign-in from another program is generally outside those plans' terms. Recommended: API
   keys only, said plainly at setup. If you meant subscriptions, say so and it becomes its own question.
 - **D22. The first version stops at switches; moving files into `plugins/` is later.** Recommended: yes.
+- **D23. A marketplace.** Recommended: yes, last: agentspine.andrewhouser.me for the installer and signed
+  first-party bundles (M6.10), agentspine-marketplace.andrewhouser.me for out-of-process plugins only
+  (M8.8), and only after the out-of-process kind has been used by people other than its author. Running it
+  is moderation that does not end.
+- **D24. Base or optional.** Recommended base: the core, `google`, `checkin`, `headsup` and the morning
+  brief. Optional, off on a new install: `social`, `site-audit`, `clients`, `desk-device`, `build-loop`,
+  `images`, `boards`, `study`, `meetings`, `voice`, `knowledge-inbox`, `apple`, `weather`. Your first install
+  keeps everything on.
 
 ---
 

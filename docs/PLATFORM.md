@@ -21,8 +21,9 @@ One promise sits over all four: **the first install keeps everything it has toda
 add-on switched on, the tool list, the routes, the background jobs, the screens and the stored data are the
 same as before. Section 9 says how that is checked by a test and not by memory.
 
-Not goals: sharing data between people (shared projects, a team inbox), a plugin marketplace, a hosted
-service, Windows as a server, and encryption beyond the disk. Section 15 has the full list.
+Not goals: sharing data between people (shared projects, a team inbox), a hosted service, Windows as a
+server, and encryption beyond the disk. A plugin marketplace is not in the first version; section 9 says
+what it would take and in what order. Section 15 has the full list.
 
 ## 2. What the code is today (the facts this design rests on)
 
@@ -111,7 +112,8 @@ Words used from here on:
 - **Spine**: the server process that exists today, started against one home.
 - **Hub**: a new front process. It knows who people are. It never opens a home's database and never calls a
   model.
-- **Plugin**: first-party code that adds tools, routes, jobs, tables, settings and screens (section 9).
+- **Plugin**: code that adds tools, routes, jobs, tables, settings and screens: first-party or the owner's own
+  in the spine's process, anyone else's in a process of its own (section 9).
 - **Connector**: an MCP server, as today (`docs/MCP.md`).
 - **Provider**: a model endpoint with a declared privacy class (section 7).
 
@@ -199,7 +201,7 @@ The costs, stated plainly:
   homes/<home id>/
     spine.db
     policy.json  modes.json  profile.md  goals.md  inbox-rules.md  watch-list.md  meeting-moves.md  agents/
-    settings.json       per-plugin settings that are environment variables today
+    plugins/<id>.json   one settings file per plugin, checked against its schema (section 9)
     secrets/            this person's tokens: Google read and write, social, their own provider keys
     attachments/  inbox/  images/  drafts/  backups/  files/  meeting-audio/  site-audits/
 ```
@@ -216,7 +218,7 @@ Rules:
   `src/protected-paths.ts` names files relative to a checkout and would not cover a home somewhere else.
 - A second rule is new: **no tool may read or write anything under the data root outside its own home**, for
   every tool that takes a path or an address, whatever the policy says.
-- Inside its own home a tool still may not touch `spine.db`, `settings.json` or `secrets/`. They join the
+- Inside its own home a tool still may not touch `spine.db`, `plugins/` or `secrets/`. They join the
   control files. Settings change from a person's click, as policy does.
 
 ## 5. Isolation: what is promised and what is not
@@ -262,7 +264,7 @@ What is not promised:
   install has to say this to the people who join it, in the invitation.
 - **An administrator is not a superuser inside the app.** No hub or spine route returns another person's
   content, including to the owner. But see the line above.
-- **Plugins are not sandboxed** (section 9).
+- **In-process plugins are not sandboxed**; out-of-process ones are separated only as far as section 9 says.
 
 A container per spine is not part of this design. "Docker workspace containers" is in "Not doing" and this
 does not reopen it.
@@ -466,21 +468,94 @@ Rules that keep today's guarantees:
 - **First-party plugins keep their tool names and route paths**, because saved schedules, recipes, agent files
   and three clients refer to them.
 
-### Plugins are trusted code
+### Three kinds of plugin (revised 2026-12-13)
 
-A plugin runs inside the spine with everything Node can do. Node has no boundary that would make it safe to
-run a stranger's code there, and "installing community skills from a hub" is in the not-taking list for that
-reason. So:
+Two questions get mixed up here. "This feature is not for everyone" is about what a base install offers;
+much of what exists was built for one person's life (a show's social posts, site audits, clients, a desk
+device), and it should be something an install adds, not something it carries. "This code was not written
+by us" is about trust, and privacy draws a hard line only there. An in-process plugin runs inside the spine
+with everything Node can do: the Google write token, the files, the social tokens, the database. Node has no
+boundary that would make it safe to run a stranger's code there. So where a plugin runs depends on who wrote
+it:
+
+| Kind | Who writes it | Where it runs | How it arrives |
+|---|---|---|---|
+| **First-party** | the publisher (us) | in the spine, through the host API above | in the repository; later also as signed bundles from the publisher's site |
+| **Your own** (developer mode, D4) | the owner of one install | in the owner's own spine, solo mode only | a folder the owner puts there by hand; never distributed by the project |
+| **Out-of-process** | anyone | its own process, with its own built environment | a package with a JSON manifest, installed from a folder and later from the marketplace (D23) |
 
 - **First-party plugins live in this repository**, in `src/` where they are today in the first version and
   under `plugins/` if they are ever moved, and the static scans in `test/architecture.test.mjs` cover them
   either way. The pins (who may hold the Google write token, who may publish, which tools write files or
-  run commands) stay pins; if files move, the pins move with them as path edits.
-- **Nothing else is loaded.** No install button, no registry, no per-person install, and no tool can write the
-  plugins folder or the list of enabled plugins (both join the control files). Whether an owner may ever drop
-  their own plugin into the instance folder is decision D4; the recommendation is not in the first version.
-- **The route for code you do not trust is a connector** (an MCP server): out of process, behind the broker,
-  with a per-server `privateOutput`.
+  run commands) stay pins; if files move, the pins move with them as path edits. A first-party plugin may be
+  shipped as a separate bundle so a base install stays small, but it is signed by the publisher and is the
+  same code: downloading it changes how it travels, not who is trusted.
+- **Developer mode** loads the owner's own in-process plugin, in solo mode only, behind a standing banner that
+  says the spine runs unreviewed code. A hub never offers it to a member and nothing publishes it.
+- **Everything else is out of process.** No in-process code arrives through an install button, a registry or
+  the marketplace, and no tool can write the plugins folder, the list of installed plugins or the list of
+  enabled ones (all three join the control files).
+- **A connector** (an MCP server) remains the way to reach a service; an out-of-process plugin is the same
+  mechanism with a manifest and settings, so a connector is the simplest one.
+
+### Settings: a JSON file per plugin, not `.env`
+
+`.env` keeps what belongs to the machine: ports, model addresses, paths, the bind host, and the feature
+ceilings and guard floors (`src/modes.ts`), which move to `instance.json` in hub mode. Everything a feature
+needs to know about the person goes in that person's `plugins/<id>.json`, checked against the schema the
+plugin declares with `settings.define`, and edited through the form every client draws from that schema.
+Secrets a plugin needs go in the home's `secrets/<id>.json` (0600), never in the settings file, so a settings
+file can be shown, diffed and backed up. Both are control files: a person's click changes them, no tool does.
+In solo mode, until a feature moves, its existing environment variables still work, and the settings file
+wins where both are set. The first to move are `SOCIAL_SHOW_HOST` and `SOCIAL_SHOW_NAME`, which went into
+`.env` on 2026-12-13 only because this file did not exist yet.
+
+### Out-of-process plugins
+
+A package is a folder with `agentspine-plugin.json` and the code it starts. The manifest declares, and the
+spine enforces rather than trusts:
+
+- **identity**: id, version, publisher, source address, and the hash of the package;
+- **tools**: name, description, argument schema, reversibility tier, `privateOutput`, `confirmWhenUnattended`;
+  the broker classifies and confirms them like any tool, and a tool the manifest does not declare is refused;
+- **settings**: the schema for `plugins/<id>.json`, and the names of any secrets it needs;
+- **network**: the hosts it may reach;
+- **core requests**: which of the narrow `core.*` requests it may make (below);
+- **platforms**, and any jobs with their intervals, which the spine runs for it.
+
+The spine starts each one as its own process and speaks MCP to it over standard input and output. Its
+environment is built, not inherited (the rule in section 5): no `.env`, no tokens, its working folder under
+the home, and its declared secrets handed over at start. It never opens the database. When it needs your
+mail, calendar or files it asks through `core.*` requests (search mail, read an event, read a file the person
+picked): each is a broker call with its own policy check, and what comes back pins the run to the local
+model as any `privateOutput` tool does. That narrow interface is the real design work; without it these
+plugins can only do self-contained work. Screens: the generic surfaces on iPhone and Mac (settings form,
+cards, decision cards) and the same on the web, so a plugin that needs a canvas (a whiteboard) is a
+first-party plugin or waits for a web view the project does not have.
+
+What is enforced, and what is only declared, has to be said plainly. Tools, core requests, settings and
+secrets are enforced by the spine. The network list is enforced only where the operating system can do it:
+in the container image, and on Linux with separate system users (D20). On macOS with one system user a
+separate process can still open any connection, so there the list is shown at install and checked through
+the proxy the spine hands it, not guaranteed. Installing is a decision card showing the manifest; an update
+is a new card showing what changed in it; the hash is pinned, and nothing updates itself.
+
+### Where it comes from
+
+- **agentspine.andrewhouser.me**: the installer, the release notes, the publisher's signed first-party bundles,
+  and the address the opt-in version check asks (section 11).
+- **agentspine-marketplace.andrewhouser.me**: listings of out-of-process plugins only, each with its manifest,
+  its hash and its source. Installing from it is the same card as installing from a folder. It comes last:
+  after the out-of-process kind has been used by people other than its author, because running a
+  marketplace is moderation, and that work does not end (D23).
+
+### Base and optional
+
+A new install starts with the base on and the rest offered at first run: the core, `google`, `checkin` and
+`headsup` (the reminders), with the morning brief (D18). The specialised features are optional and off on a
+new install: `social`, `site-audit`, `clients`, `desk-device`, `build-loop`, `images`, `boards`, `study`,
+`meetings`, `voice`, `knowledge-inbox`, `apple`, `weather`. Which side each falls on is D24. The first install
+keeps everything it has on, as section 1 promises.
 
 ### Per-person and per-host
 
@@ -616,7 +691,8 @@ What the design already implies:
   TypeScript, and the test suite also runs against the stripped copy. This amends the "no build step" rule in
   wording only (D11).
 - **macOS**: an installer with Node, the server and the Mac app, installing the LaunchAgent. It needs a
-  Developer ID signature and notarisation, which only the publisher can do.
+  Developer ID signature and notarisation, which only the publisher can do. It is served from
+  agentspine.andrewhouser.me, with the publisher's signed first-party bundles beside it (section 9).
 - **Linux**: a container image for the hub and spines. The plugins that need macOS are absent there, and the
   ones that need `ffmpeg` or a speech binary are an optional layer. This is packaging, not the "Docker
   workspace containers" that "Not doing" rules out; it is still listed for decision (D7).
@@ -663,7 +739,7 @@ Each needs a recorded decision. The recommendations are in PLAN-open-work sectio
 | Quiet hours read the server's local clock, default Eastern; six pushes a local day | Ground rules | Per home, in that home's time zone (D9) |
 | `src/` has exactly two runtime dependencies | CLAUDE.md | Kept for the hub and auth. Open only for the Anthropic adapter (D10) |
 | No build step for `src/` | CLAUDE.md | Kept for development; a release is a stripped copy (D11) |
-| Not doing: installing community skills from a hub | PLAN section 13 | Kept. First-party plugins only (D4) |
+| Not doing: installing community skills from a hub | PLAN section 13 | Narrowed. Outside code runs only out of process, through a manifest the spine enforces; in process, only the owner's own in developer mode (D4); a marketplace of the out-of-process kind, later (D23) |
 | Not doing: Docker workspace containers | Ground rules | Kept. A container image as a way to install is a different thing, listed anyway (D7) |
 | Not doing: hosted connectors with OAuth | Ground rules | Proposed to reopen for a distributed product (D17). Separately, sign-in to Google per person through the hub is OAuth the project already does, moved from a loopback port to a hub callback |
 | Today is the front door (the spine) | PLAN section 15 | Kept for the first install. A new install opens on chat; the opening screen is a per-person setting (D16) |
@@ -689,8 +765,12 @@ Each needs a recorded decision. The recommendations are in PLAN-open-work sectio
 - **A stranger claims a fresh install.** The setup code.
 - **A stolen device.** Per-device tokens, revoked one at a time.
 - **A cross-site page drives the API.** The cookie flags and the origin check; no token in a URL.
-- **A plugin widens what leaves the machine.** Plugins are first-party and scanned; a model call goes through
-  the rail; a network call goes through the safe fetcher.
+- **A plugin widens what leaves the machine.** First-party plugins are scanned; a model call goes through
+  the rail; a network call goes through the safe fetcher. An out-of-process plugin never holds a token or
+  opens the database, gets private material only through `core.*` requests the broker checks, and its
+  network list is enforced where the operating system can (section 9).
+- **A plugin package is hijacked.** A listing or an update is swapped for something worse. The hash is
+  pinned at install, an update is a card that shows the manifest's changes, and nothing updates itself.
 - **A private prompt goes to a cloud model by misconfiguration.** The rail refuses when no eligible provider
   exists, and a provider's class is declared by the owner, with loopback and private addresses the only ones
   accepted as `local` without an explicit statement.
@@ -712,7 +792,8 @@ Four more came from the review of this design on 2026-12-13, each confirmed in t
 ## 15. Not in this design
 
 - Sharing between people: shared projects, shared meetings, a team inbox, delegation of approvals.
-- Loading plugin code that is not in the repository, and any catalogue of plugins.
+- Loading outside code into a spine's process, except the owner's own in developer mode (D4).
+- The out-of-process plugin kind and the marketplace in the first version: they are M8, after it (section 9).
 - A relay for push or for reaching a home server from outside. Reaching the server is the owner's network's
   job (a tailnet today).
 - A hosted version.
