@@ -100,6 +100,8 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   gitignored; their committed starting copies are the `*.example.*` files, and `npm run setup` copies
   them into place. Leave them at the root. Personal details (names, addresses, accounts, employers)
   go in those files, never in `src/`, tests or prompts in code: use invented names in tests.
+  `test/personal-tripwire.test.mjs` fails on a term from the gitignored `personal-terms.txt` beyond
+  its allowlist of the hits that already existed; lower that list with `--update` after removing one, never raise it to pass.
 - Keep the project out of `~/Desktop`, `~/Documents` and `~/Downloads` (macOS TCC).
 
 ## Style

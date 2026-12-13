@@ -150,8 +150,14 @@ The earlier decision (PLAN-open-work section 11, 2026-11-24) leaned to "one SQLi
 
 The costs, stated plainly:
 
-- **Memory.** Each spine is a Node process. The idle size has not been measured; it is the first measurement in
-  the plan, and it decides how many people fit beside everything else on a 16 GB host.
+- **Memory.** Each spine is a Node process. Measured 2026-12-13 with `bench/spine-footprint.mjs` (M0.6) on the
+  MacBook (M3 Pro, Node 26, three starts each, 30 s idle first): **about 186 MB resident when idle**, flat
+  while idle (174 to 188 MB across starts), and **about 0.4 to 0.5 s from starting the process to the first
+  answer** from `/api/status`, with an empty database and with a copy of the MacBook's small development
+  database (0.6 MB) alike. So ten idle spines are about 1.9 GB, and the count that fits beside macOS
+  and the hub on a 16 GB host is set by what busy runs add, not by the idle size. Still owed: the same run
+  on the 16 GB Mini against a copy of its real database (`node bench/spine-footprint.mjs --db spine.db`
+  there), since the database size is what could change these numbers.
 - **A new moving part.** The hub proxies streams, starts and restarts spines, and arbitrates the model.
 - **No shared data.** Two people cannot share a project without a design that does not exist yet. That is
   deliberate for the first version.

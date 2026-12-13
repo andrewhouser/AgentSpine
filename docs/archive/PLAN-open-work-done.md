@@ -2241,3 +2241,15 @@ What is left is in `PLAN-open-work.md` section 20.
   `ingest` and `write-file` HTML (`textutil`); `carousel` and `site-audit` (no headless Chrome, so
   `playwright-core` features need one on Linux); `scaffold-ios` generation (no `xcodegen`); the
   `write-file` PDF case (no sample PDF). Nothing fails.
+
+- **M0.8 [Sonnet, S] A tripwire for personal details. Done 2026-12-13 (built by Opus).** a test fails on a listed term (your handles, show
+  name, domains, employer, home city) in `src/`, `web/src`, `ios/` or `test/`, outside a shrinking allowlist
+  of today's hits. The term list is a gitignored file with a committed example.
+  `test/personal-tripwire.test.mjs`, in `npm test`. The list is `personal-terms.txt` (gitignored; start
+  from `personal-terms.example.txt`), one term a line, whole-word and case-insensitive, with a `key:`
+  line. The allowlist, `test/fixtures/personal-tripwire-allowlist.json`, stores a keyed hash of each
+  term per file, never the term, so it does not publish what it protects; it fails on more hits than
+  allowed and on fewer until `--update` lowers it, so it only shrinks. Without the term file (a fresh
+  clone, the Mini until the file is copied there) only invented terms are checked. Today: 15 files, all
+  your first name in comments that credit a decision, except `src/social/text.ts`, whose default alt
+  text names your show and belongs in a root file.

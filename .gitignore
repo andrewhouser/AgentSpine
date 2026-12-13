@@ -13,6 +13,9 @@ modes.json
 goals.md
 inbox-rules.md
 meeting-moves.md
+# The personal-details tripwire's own list (test/personal-tripwire.test.mjs); a list of what must
+# not leak is itself personal. Start from personal-terms.example.txt.
+personal-terms.txt
 watch-list.md
 # Audio you captured. A meeting recording is other people's voices, recorded in a room they
 # were in; it does not belong in a repo whatever it was useful for.

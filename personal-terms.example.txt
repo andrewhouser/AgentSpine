@@ -1,0 +1,18 @@
+# The personal-details tripwire (test/personal-tripwire.test.mjs, PLAN-open-work.md section 22, M0.8).
+#
+# Copy this to personal-terms.txt (gitignored) and list what must never appear in src/, web/src,
+# ios/ or test/: your handles, show or stage name, domains, employer, home city, family names.
+# One term per line, matched case-insensitively, as a whole word when it starts and ends with a
+# letter or digit. Lines starting with # are comments.
+#
+# The key line makes the committed allowlist (test/fixtures/personal-tripwire-allowlist.json)
+# unreadable: it stores a keyed hash of each term, never the term, so the list of what is
+# protected is not published by the file that protects it. Make your own key once
+# (node -e 'console.log(crypto.randomBytes(16).toString("hex"))') and keep it: a new key
+# orphans every allowlist entry. Without a personal-terms.txt, the test checks these invented
+# terms only, which match nothing.
+key: 00000000000000000000000000000000
+
+Morrowgate
+lanternfish-example.invalid
+Pellbridge Hollow Ltd

@@ -1,0 +1,50 @@
+{
+  "keyCheck": "532d8ee25ccdb815",
+  "files": {
+    "ios/AgentSpine Mac/MacMeetings.swift": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "ios/AgentSpine Mac/MacMenuLayout.swift": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "ios/AgentSpine Mac/MacSidebarMenu.swift": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "ios/AgentSpine/Core/RunStream.swift": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "ios/AgentSpine/Views/KnowledgeView.swift": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "src/headsup/sequence.ts": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "src/knowledge/people.ts": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "src/meetings/extract.ts": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "src/social/text.ts": {
+      "c559c7a58a5faabc": 2
+    },
+    "test/social-queue.test.mjs": {
+      "c559c7a58a5faabc": 1
+    },
+    "test/social-text.test.mjs": {
+      "c559c7a58a5faabc": 1
+    },
+    "web/src/components/Composer/Composer.tsx": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "web/src/components/PeopleView/PeopleView.tsx": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "web/src/lib/dials.ts": {
+      "fdac5cac53f3c7aa": 1
+    },
+    "web/src/lib/navLayout.ts": {
+      "fdac5cac53f3c7aa": 2
+    }
+  }
+}
