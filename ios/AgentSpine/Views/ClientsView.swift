@@ -370,6 +370,9 @@ private struct ProspectReasonStyle: LabelStyle {
 /// `InstagramPostView`, under the whole of it: no swipe, no button on a row, nothing in bulk. A new
 /// post is written from the toolbar (decision of 2026-12-11) and arrives unapproved.
 struct InstagramView: View {
+    /// False while another Social Media tab is in front: the list stays built but offers no New post.
+    var isShowing = true
+
     @State private var queue: InstagramQueue?
     @State private var error: String?
     @State private var showClosed = false
@@ -407,13 +410,19 @@ struct InstagramView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Instagram")
+        // No title of its own: it is one tab of `SocialMediaView`, which names the place.
         .refreshable { await load() }
         // Runs again on the way back from a post, so a row says what the server now says.
         .onAppear { Task { await load() } }
+        // Coming to the front counts as appearing: the tabs stay built, so `onAppear` does not run.
+        .onChange(of: isShowing) { _, showing in
+            if showing { Task { await load() } }
+        }
         .toolbar {
-            ToolbarItem(placement: .spineTrailing) {
-                Button { writing = true } label: { Label("New post", systemImage: "plus") }
+            if isShowing {
+                ToolbarItem(placement: .spineTrailing) {
+                    Button { writing = true } label: { Label("New post", systemImage: "plus") }
+                }
             }
         }
         .sheet(isPresented: $writing) {
@@ -1014,6 +1023,511 @@ private struct InstagramEditor: View {
             } else {
                 try await APIClient.shared.createInstagram(draft.created)
             }
+            await saved()
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+            busy = false
+        }
+    }
+}
+
+// MARK: - Social Media (Instagram, Bluesky, Threads)
+
+/// The three posting queues the Social Media place holds.
+enum SocialChannel: String, CaseIterable, Identifiable {
+    case instagram, bluesky, threads
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .instagram: return "Instagram"
+        case .bluesky: return SocialWords.bluesky
+        case .threads: return SocialWords.threads
+        }
+    }
+}
+
+/// The place that holds the three posting queues, as the web's Social Media does (2026-12-12). Still
+/// the `instagram` menu entry on both apps, so saved menu orders keep working. Each queue keeps its
+/// own screen; the switch in the bar picks which, as `PlacePicker` does for two.
+///
+/// The choice is the caller's state, as `PlacePicker`'s is.
+///
+/// All three lists stay built and only the chosen one is drawn. Swapping one for another, as
+/// `PlacePicker` does, moved the switch and left the Instagram list on screen and live on an iPhone
+/// under the More tab (iOS 26 simulator, 2026-12-13): `.id`, a wrapping stack and state held here
+/// or in the caller all failed the same way.
+struct SocialMediaView: View {
+    @Binding var channel: SocialChannel
+
+    var body: some View {
+        ZStack {
+            layer(.instagram) { InstagramView(isShowing: channel == .instagram) }
+            layer(.bluesky) { SocialChannelView(platform: .bluesky, isShowing: channel == .bluesky) }
+            layer(.threads) { SocialChannelView(platform: .threads, isShowing: channel == .threads) }
+        }
+        .navigationTitle("Social Media")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Social Media", selection: $channel) {
+                    ForEach(SocialChannel.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .accessibilityLabel("Social Media channel")
+            }
+        }
+    }
+
+    private func layer(_ which: SocialChannel, @ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .opacity(channel == which ? 1 : 0)
+            .allowsHitTesting(channel == which)
+            .accessibilityHidden(channel != which)
+    }
+}
+
+/// A Bluesky or Threads posting queue (docs/SOCIAL.md), one tab of Social Media. The rules are the
+/// Instagram queue's: the list only finds a post, and approving is done on the post's own page.
+/// Posts come from the marketing kit; there is no New post here, as there is none on the web.
+struct SocialChannelView: View {
+    let platform: SocialPlatform
+    /// False while another Social Media tab is in front.
+    var isShowing = true
+
+    @State private var queue: SocialQueue?
+    @State private var error: String?
+    @State private var showClosed = false
+
+    private var closed: [SocialPost] { queue?.rows.filter(\.isClosed) ?? [] }
+    private var shown: [SocialPost] { showClosed ? queue?.rows ?? [] : queue?.rows.filter { !$0.isClosed } ?? [] }
+
+    var body: some View {
+        List {
+            if let error {
+                ErrorNotice(message: error) { Task { await load() } }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            if let queue {
+                SocialModeLine(platform: platform, queue: queue)
+                if shown.isEmpty {
+                    EmptyNotice(symbol: "text.bubble", title: "The queue is empty", detail: SocialWords.empty(platform))
+                        .listRowBackground(Color.clear)
+                }
+                ForEach(shown) { post in
+                    NavigationLink {
+                        SocialPostView(platform: platform, postID: post.id)
+                    } label: {
+                        row(post)
+                    }
+                }
+                if !closed.isEmpty {
+                    Button(showClosed ? "Hide posted and skipped" : "Show posted and skipped (\(closed.count))") {
+                        showClosed.toggle()
+                    }
+                }
+            } else if error == nil {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .refreshable { await load() }
+        // Runs again on the way back from a post, so a row says what the server now says.
+        .onAppear { Task { await load() } }
+        .onChange(of: isShowing) { _, showing in
+            if showing { Task { await load() } }
+        }
+    }
+
+    private func row(_ post: SocialPost) -> some View {
+        HStack(alignment: .top, spacing: Spine.Space.md) {
+            InstagramPicture(link: post.imageLink)
+                .frame(width: 56, height: 70)
+            VStack(alignment: .leading, spacing: 4) {
+                SocialChips(post: post)
+                Text(post.postId)
+                    .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                    .foregroundStyle(Spine.Palette.text)
+                Text(post.dueLabel)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+                // Cut short here and nowhere else: the post's own page has every word, above Approve.
+                Text(verbatim: post.text.isEmpty ? SocialWords.noText : post.text)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.vertical, 2)
+        .opacity(post.isClosed ? 0.6 : 1)
+    }
+
+    private func load() async {
+        let asked = platform
+        do {
+            let found = try await APIClient.shared.socialQueue(asked)
+            guard asked == platform else { return }
+            queue = found
+            error = nil
+        } catch {
+            guard asked == platform else { return }
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Off, dry run or live, and how the server is signed in. Live is in the danger colour.
+private struct SocialModeLine: View {
+    let platform: SocialPlatform
+    let queue: SocialQueue
+
+    var body: some View {
+        Text(SocialWords.mode(platform, queue: queue))
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+            .foregroundStyle(queue.live ? Spine.Palette.danger : Spine.Palette.textDim)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct SocialChips: View {
+    let post: SocialPost
+
+    var body: some View {
+        FlowLayout(spacing: 4) {
+            StatusChip(text: SocialWords.status(post.status))
+            if post.status == "pending" {
+                StatusChip(
+                    text: SocialWords.approval(approved: post.approved, stale: post.staleApproval),
+                    tone: post.approved ? .ok : .warn
+                )
+            }
+            if post.edited { StatusChip(text: SocialWords.editedHere) }
+            if post.requireLive == "live" { StatusChip(text: SocialWords.waitsForLive) }
+            if post.requireLive == "replay" { StatusChip(text: SocialWords.waitsForReplay) }
+        }
+    }
+}
+
+/// One Bluesky or Threads post in full, and the only place to approve it. The same page as
+/// `InstagramPostView`, for the same reasons: the text is never shortened, Approve comes after it
+/// and names the hash of what was on screen, and the page changes only when the server has answered.
+struct SocialPostView: View {
+    let platform: SocialPlatform
+    let postID: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var queue: SocialQueue?
+    @State private var post: SocialPost?
+    /// The post on screen is what the last load returned.
+    @State private var isCurrent = false
+    @State private var busy = false
+    @State private var error: String?
+    /// Different content loaded, or the post is gone.
+    @State private var changed: String?
+    /// Why the last answer did not go through.
+    @State private var problem: String?
+    /// The newest load; an older one that finishes late is ignored.
+    @State private var loads = 0
+    @State private var editing: SocialPost?
+    @State private var removing: SocialPost?
+
+    var body: some View {
+        ScrollView {
+            // Not lazy: the whole post is laid out above the button.
+            VStack(alignment: .leading, spacing: Spine.Space.lg) {
+                if let error { ErrorNotice(message: error) { Task { await load() } } }
+                if let changed { warning(changed) }
+                if let queue { SocialModeLine(platform: platform, queue: queue) }
+                if let post {
+                    // One identity for what is read and what approves it: a change to either resets both.
+                    VStack(alignment: .leading, spacing: Spine.Space.lg) {
+                        content(post)
+                        actions(post)
+                        details(post)
+                    }
+                    .id(post)
+                } else if error == nil && changed == nil {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+            .padding(Spine.Space.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .id(post?.hash ?? "")
+        .navigationTitle("\(platform.label) post")
+        .spineInlineTitle()
+        .refreshable { await load() }
+        .task(id: postID) { await load() }
+        .sheet(item: $editing) { shown in
+            SocialEditor(platform: platform, post: shown) { await load() }
+        }
+        .confirmationDialog(
+            "Delete from the queue",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible,
+            presenting: removing
+        ) { shown in
+            Button("Delete", role: .destructive) { Task { await remove(shown) } }
+        } message: { shown in
+            Text(SocialWords.deleteMessage(platform, post: shown))
+        }
+    }
+
+    private func warning(_ text: String) -> some View {
+        Text(text)
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).weight(.semibold))
+            .foregroundStyle(Spine.Palette.danger)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func quiet(_ text: String) -> some View {
+        Text(text)
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+            .foregroundStyle(Spine.Palette.textDim)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func content(_ post: SocialPost) -> some View {
+        // Says so when it is only what was last loaded: an answer whose reply was lost may have gone through.
+        if isCurrent || busy {
+            SocialChips(post: post)
+        } else {
+            quiet("When last loaded: \(SocialWords.statusLine(post))")
+        }
+        InstagramPicture(link: post.imageLink)
+            .frame(maxWidth: 420, minHeight: 120, maxHeight: 420, alignment: .leading)
+            .accessibilityLabel(post.altText)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(post.postId)
+                .font(SpineFont.sans(Spine.TypeSize.title3, relativeTo: .title3).weight(.semibold))
+                .foregroundStyle(Spine.Palette.text)
+            quiet(post.dueLabel)
+        }
+        Text(verbatim: post.text.isEmpty ? SocialWords.noText : post.text)
+            .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body))
+            .foregroundStyle(Spine.Palette.text)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Spine.Space.md)
+            .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.md))
+        if let held = post.holdReason { warning("Held: \(held)") }
+        if let link = post.permalink, let url = URL(string: link) {
+            Link("View on \(platform.label)", destination: url)
+        }
+    }
+
+    @ViewBuilder private func actions(_ post: SocialPost) -> some View {
+        if let problem { warning(problem) }
+        if post.canTakeBack {
+            Button("Take the approval back") { Task { await answer { try await APIClient.shared.revokeSocial(post) } } }
+                .buttonStyle(.bordered)
+                .disabled(busy)
+        } else if post.canApprove {
+            if isCurrent || busy {
+                HoldToApprove(busy: busy) { Task { await approve(post) } }
+                    .frame(maxWidth: 320)
+            } else {
+                quiet("This can be approved once it loads again.")
+            }
+        } else if post.status == "pending" {
+            warning("This cannot be approved: \(post.blockers.joined(separator: "; "))")
+        }
+        if post.canEdit || post.canDelete {
+            HStack(spacing: Spine.Space.md) {
+                // Only from a fresh load: an edit names the hash of the post it was given.
+                if post.canEdit {
+                    Button("Edit") { editing = post }
+                        .buttonStyle(.bordered)
+                        .disabled(busy || !isCurrent)
+                }
+                if post.canDelete {
+                    Button("Delete", role: .destructive) { removing = post }
+                        .buttonStyle(.bordered)
+                        .disabled(busy)
+                }
+            }
+        }
+    }
+
+    private func details(_ post: SocialPost) -> some View {
+        DisclosureGroup("Details") {
+            VStack(alignment: .leading, spacing: Spine.Space.sm) {
+                fact("Queue id", post.id)
+                fact("Account", "@\(post.account)")
+                fact("Not posted after", post.expiresLabel)
+                fact("Alt text", post.altText)
+                if !post.links.isEmpty { fact("Links", post.links.joined(separator: ", ")) }
+                if let note = post.note { fact("Note", note) }
+                if let last = post.lastError { fact("Last result", last) }
+                fact("Picture address", post.imageUrl ?? "(none yet)")
+                fact("Picture fingerprint", post.imageSha256 ?? "(none)")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Spine.Space.sm)
+        }
+        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+    }
+
+    private func fact(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name)
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.textFaint)
+            Text(verbatim: value)
+                .font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.textDim)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// `shown` is the post that was under the button. If it is not still the one on screen, this does nothing.
+    private func approve(_ shown: SocialPost) async {
+        guard isCurrent, !busy, shown == post, shown.canApprove else { return }
+        await answer { try await APIClient.shared.approveSocial(shown) }
+    }
+
+    /// Skipped on the server, not erased, and nothing on the platform is touched. The page closes
+    /// once the server says so; a refusal stays here, on what the server now says.
+    private func remove(_ shown: SocialPost) async {
+        guard !busy else { return }
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do {
+            try await APIClient.shared.skipSocial(shown)
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+            await load()
+        }
+    }
+
+    /// Send it, then load again whatever happened. Nothing is sent twice.
+    private func answer(_ send: () async throws -> SocialPost) async {
+        guard !busy else { return }
+        busy = true
+        isCurrent = false
+        problem = nil
+        defer { busy = false }
+        do {
+            _ = try await send()
+        } catch {
+            problem = error.localizedDescription
+        }
+        await load()
+    }
+
+    private func load() async {
+        loads += 1
+        let mine = loads
+        do {
+            let found = try await APIClient.shared.socialQueue(platform)
+            guard mine == loads else { return }
+            let fresh = found.rows.first { $0.id == postID }
+            if let post, let fresh, post.hash != fresh.hash {
+                changed = "This post changed. Read it again before approving."
+            } else if fresh == nil {
+                changed = "This post is no longer in the queue."
+            } else {
+                changed = nil
+            }
+            queue = found
+            post = fresh
+            isCurrent = fresh != nil
+            error = nil
+        } catch {
+            guard mine == loads else { return }
+            isCurrent = false
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Change a waiting post's text and alt text, as the web's editor does. Saving takes any approval
+/// back, and a later seed from the kit leaves the post alone.
+private struct SocialEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let platform: SocialPlatform
+    let post: SocialPost
+    let saved: () async -> Void
+
+    @State private var text: String
+    @State private var alt: String
+    @State private var busy = false
+    @State private var problem: String?
+
+    init(platform: SocialPlatform, post: SocialPost, saved: @escaping () async -> Void) {
+        self.platform = platform
+        self.post = post
+        self.saved = saved
+        _text = State(initialValue: post.text)
+        _alt = State(initialValue: post.altText)
+    }
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var used: Int { platform.length(trimmed) }
+    private var over: Bool { used > platform.textMax }
+    private var unchanged: Bool { text == post.text && alt == post.altText }
+    private var altEmpty: Bool { alt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextEditor(text: $text)
+                        .frame(minHeight: 160)
+                        .accessibilityLabel("Text")
+                } header: {
+                    Text("\(SocialWords.textLabel) (\(used) of \(platform.textMax))").textCase(nil)
+                } footer: {
+                    if over {
+                        Text("That is over \(platform.label)'s \(platform.textMax).").foregroundStyle(Spine.Palette.danger)
+                    }
+                }
+                Section {
+                    TextEditor(text: $alt)
+                        .frame(minHeight: 80)
+                        .accessibilityLabel("Alt text")
+                        .onChange(of: alt) { _, now in
+                            if now.count > SocialWords.altMax { alt = String(now.prefix(SocialWords.altMax)) }
+                        }
+                } header: {
+                    Text(SocialWords.altLabel).textCase(nil)
+                } footer: {
+                    Text("\(post.approved ? SocialWords.approvedHint : "")\(SocialWords.seedHint)")
+                }
+                if let problem {
+                    Section {
+                        Text(problem)
+                            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                            .foregroundStyle(Spine.Palette.danger)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Edit post")
+            .spineInlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save changes") { Task { await save() } }
+                        .disabled(busy || unchanged || over || trimmed.isEmpty || altEmpty)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 480)
+        #endif
+    }
+
+    private func save() async {
+        busy = true
+        problem = nil
+        do {
+            try await APIClient.shared.editSocial(post, text: text, altText: alt)
             await saved()
             dismiss()
         } catch {

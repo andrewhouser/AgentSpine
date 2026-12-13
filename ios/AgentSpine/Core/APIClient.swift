@@ -1309,16 +1309,56 @@ final class APIClient {
     }
 
     private func answerInstagram<T: Decodable>(_ id: String, action: String, body: [String: Any], as type: T.Type) async throws -> T {
+        try await answerQueue("/api/instagram/queue", id: id, action: action, body: body, as: type)
+    }
+
+    // MARK: - Social queues (Bluesky, Threads)
+
+    /// Never kept as a saved copy, for the reason the Instagram queue is not.
+    func socialQueue(_ platform: SocialPlatform) async throws -> SocialQueue {
+        try await send(request("/api/social/\(platform.rawValue)/queue"), as: SocialQueue.self)
+    }
+
+    /// Approve the exact content whose `hash` was on screen; a post that changed since is refused (409).
+    @discardableResult
+    func approveSocial(_ post: SocialPost) async throws -> SocialPost {
+        try await answerSocial(post, action: "approve", body: ["hash": post.hash])
+    }
+
+    @discardableResult
+    func revokeSocial(_ post: SocialPost) async throws -> SocialPost {
+        try await answerSocial(post, action: "revoke", body: [:])
+    }
+
+    /// Take a post off the queue. It is marked skipped, not erased, so a seed cannot bring it back.
+    @discardableResult
+    func skipSocial(_ post: SocialPost) async throws -> SocialPost {
+        try await answerSocial(post, action: "skip", body: [:])
+    }
+
+    /// Change a waiting post's text and alt text. It names the hash of the post that was edited, so
+    /// a post that changed meanwhile is refused; saving takes any approval back.
+    @discardableResult
+    func editSocial(_ post: SocialPost, text: String, altText: String) async throws -> SocialPost {
+        try await answerSocial(post, action: "edit", body: ["altText": altText, "hash": post.hash, "text": text])
+    }
+
+    private func answerSocial(_ post: SocialPost, action: String, body: [String: Any]) async throws -> SocialPost {
+        try await answerQueue("/api/social/\(post.platform.rawValue)/queue", id: post.id, action: action, body: body, as: SocialPost.self)
+    }
+
+    /// POST `<queue>/<id>/<action>` for the Instagram and social queues.
+    private func answerQueue<T: Decodable>(_ queue: String, id: String, action: String, body: [String: Any], as type: T.Type) async throws -> T {
         // A row id has slashes and colons in it ("2026-11-27T12:00/S14/feed") and must stay one path
         // segment. `request` sets `path`, which would escape the escapes, so the path goes on here.
         guard let segment = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics), !segment.isEmpty else {
             throw APIError.badURL
         }
-        var req = try jsonRequest("/api/instagram/queue", method: "POST", body: body)
+        var req = try jsonRequest(queue, method: "POST", body: body)
         guard let base = req.url, var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
             throw APIError.badURL
         }
-        parts.percentEncodedPath = "/api/instagram/queue/\(segment)/\(action)"
+        parts.percentEncodedPath = "\(queue)/\(segment)/\(action)"
         guard let url = parts.url else { throw APIError.badURL }
         req.url = url
         do {

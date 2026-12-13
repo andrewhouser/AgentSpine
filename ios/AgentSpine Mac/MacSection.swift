@@ -45,7 +45,7 @@ enum MacSection: String, CaseIterable, Hashable {
         case .clients: return "Clients"
         case .meetings: return "Meetings"
         case .activity: return "Activity"
-        case .instagram: return "Instagram"
+        case .instagram: return "Social Media"
         case .people: return "People"
         case .proposals: return "Auto-approvals"
         case .agents: return "Agents"
@@ -65,7 +65,7 @@ enum MacSection: String, CaseIterable, Hashable {
         case .clients: return "Clients and time tracking"
         case .meetings: return "Recorded meetings, transcripts and the to-dos they found"
         case .activity: return "Every run with its full trace, and coding runs with their diffs"
-        case .instagram: return "Posts waiting for their slot, to read and approve"
+        case .instagram: return "Posts for Instagram, Bluesky and Threads, to read and approve"
         case .people: return "What is due, whose it is, and the people behind it"
         case .proposals: return "Suggested rules to skip repeat approvals"
         case .agents: return "Sub-agents and the model tier each uses"
@@ -88,7 +88,7 @@ enum MacSection: String, CaseIterable, Hashable {
         case .clients: return "People and accounts you work with, and the ones you might. Tell it in a thread (\"log 2 hours for Acme\")."
         case .meetings: return "Captured on this Mac or the server's microphone, and transcribed locally. Audio isn't kept unless you turn that on; the words are."
         case .activity: return "Every agent cycle (chat turns, scheduled jobs, watchers) with the broker's decision on each tool call."
-        case .instagram: return "Posts waiting for their slot. What you approve is exactly the picture, caption and time on the post's page."
+        case .instagram: return "Posts waiting for their slot on each channel. What you approve is exactly what goes out."
         case .people: return "What is due and whose it is, then the people behind it. Built from meeting claims you reviewed."
         case .proposals: return "Rules it suggests so a repeat approval need not be asked again. Nothing changes until you accept one."
         case .agents: return "The sub-agents it can hand work to, and the model tier each one uses."
@@ -169,6 +169,8 @@ struct MacSectionContent: View {
     let section: MacSection
     /// Which half of a place that holds two screens is showing (section 15, R12).
     @State private var showSecond: Bool
+    /// Which queue Social Media is showing.
+    @State private var socialChannel = SocialChannel.instagram
 
     /// `startOnSecond` opens the second half, as Today's Drop zone row does for Knowledge's "Add files" (K3).
     init(section: MacSection, startOnSecond: Bool = false) {
@@ -233,7 +235,7 @@ struct MacSectionContent: View {
             } second: {
                 MacBuildsView()
             }
-        case .instagram: InstagramView()
+        case .instagram: SocialMediaView(channel: $socialChannel)
         case .people: PeopleView()
         case .proposals: ProposalsView()
         case .agents: AgentsView()

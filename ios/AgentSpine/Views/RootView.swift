@@ -20,6 +20,8 @@ struct RootView: View {
     @State private var headsupComingUp = false
     @State private var knowledgeAdd = false
     @State private var activityCoding = false
+    /// Which queue Social Media is showing: Instagram, Bluesky or Threads.
+    @State private var socialChannel = SocialChannel.instagram
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -171,7 +173,7 @@ struct RootView: View {
                     BuildsView()
                 }
             }
-        case .instagram: stacked(tab) { InstagramView() }
+        case .instagram: stacked(tab) { SocialMediaView(channel: $socialChannel) }
         case .boards: stacked(tab) { BoardsView() }
         case .settings: stacked(tab) { SettingsView() }
         }

@@ -325,6 +325,29 @@ const igRows = [
 ].map(igQueue.rowForClient);
 fs.writeFileSync(path.join(root, "instagram.json"), JSON.stringify({ enabled: true, live: false, rows: igRows }));
 
+// The Bluesky and Threads queues, as the server builds them (src/social/queue.ts).
+const socialQueue = await import("../src/social/queue.ts");
+const socialText = await import("../src/social/text.ts");
+const socialRules = await import("../src/social/rules.ts");
+const socialRow = {
+  account: "example.studio", alt_text: "A poster", approved: 0, approved_at: null, approved_by: null, approved_hash: null, attempts: 0, created: "2026-11-20T00:00:00.000Z", edited_at: null, expedite: 0,
+  expires_at: "2026-11-27T20:00:00.000Z", hold_notified: null, hold_reason: null, id: "2026-11-27T12:00/S14/bluesky", image_path: "a.jpg", image_sha256: "ab", image_url: "https://img.example/a.jpg", kind: "post",
+  last_error: null, note: null, permalink: null, platform: "bluesky", post_id: "S14", problem: null, publish_at: "2026-11-27T18:00:00.000Z", publish_attempted_at: null, publish_local: "2026-11-27T12:00",
+  published_at: null, published_id: null, reconcile_checks: 0, remote_created_at: null, remote_key: null, require_live: 0, status: "pending", text: "Doors at eight. https://show.example/live", tz: "America/Chicago", updated: "2026-11-20T00:00:00.000Z",
+};
+const socialSeen = socialQueue.contentHash(socialRow);
+const socialRows = [
+  socialRow,
+  { ...socialRow, approved: 1, approved_hash: socialSeen },
+  { ...socialRow, approved: 1, approved_hash: socialSeen, edited_at: "2026-11-21T00:00:00.000Z", text: "Edited" },
+  { ...socialRow, kind: "replay", require_live: 1, status: "container" },
+  { ...socialRow, status: "skipped" },
+].map(socialQueue.rowForClient);
+fs.writeFileSync(path.join(root, "social.json"), JSON.stringify({ account: "example.studio", credential: "an app password, saved 2026-11-20", enabled: true, live: false, rows: socialRows }));
+// Texts whose length the two platforms count differently, with the server's own counts.
+const socialSamples = ["Doors at eight", "Tonight 🎧🔥 two rooms", "Flag 🇺🇸 and thumbs 👍🏽", "#1 * 2", "naïve café"];
+const socialCounts = socialSamples.map((t) => [socialText.lengthOn("bluesky", t), socialText.lengthOn("threads", t)]);
+
 const cut = (start, end) => {
   const a = models.indexOf(start);
   const b = a < 0 ? -1 : models.indexOf(end, a + 1);
@@ -334,11 +357,16 @@ const cut = (start, end) => {
 const notesSection = cut("// MARK: - Refused calls and run notes", "\n// MARK:");
 const instagramSection = cut("// MARK: - Instagram queue", "\n// MARK:");
 const clientSection = `${cut("struct Client:", "\n}\n")}\n}\n`;
+const socialSection = cut("// MARK: - Social queues (Bluesky, Threads)", "\n// MARK:");
 
 // The web's sentences are in its component, so they are looked for there rather than imported.
 const igWeb = fs.readFileSync(path.join(REPO, "web/src/components/InstagramView/InstagramView.tsx"), "utf8");
 for (const m of instagramSection.matchAll(/static let \w+ = "([^"]+)"/g)) {
   if (!igWeb.includes(m[1])) throw new Error(`the web's Instagram page no longer says "${m[1]}"`);
+}
+const socialWeb = fs.readFileSync(path.join(REPO, "web/src/components/SocialChannelView/SocialChannelView.tsx"), "utf8");
+for (const m of socialSection.matchAll(/static let \w+ = "([^"]+)"/g)) {
+  if (!socialWeb.includes(m[1])) throw new Error(`the web's Bluesky and Threads page no longer says "${m[1]}"`);
 }
 
 const main = [
@@ -519,8 +547,22 @@ const main = [
   '    check("a Story never sends a caption", draft.changes(from: post).keys.sorted() == ["title"] && draft.created["caption"] as? String == "" && draft.created["surface"] as? String == "story")',
   '    check("a new post needs a time and a picture", !InstagramDraft().canSave)',
   '    check("a waiting post says whether it is approved, a posted one does not", InstagramWords.statusLine("pending", approved: false, approvedChanged: true) == "waiting · approval no longer matches: the post changed" && InstagramWords.statusLine("published", approved: true, approvedChanged: false) == "posted")',
+  "",
+  "    let social = try dec.decode(SocialQueue.self, from: load(CommandLine.arguments[18]))",
+  "    let sp = social.rows[0]",
+  `    check("a Bluesky queue decodes, hash and text untouched", social.rows.count == 5 && sp.platform == .bluesky && sp.hash == ${JSON.stringify(socialSeen)} && sp.text == ${JSON.stringify(socialRow.text)} && sp.links == ${JSON.stringify(socialRows[0].links)})`,
+  '    check("only a waiting, unapproved post can be approved", social.rows.map(\\.canApprove) == [true, false, true, false, false] && social.rows.map(\\.canTakeBack) == [false, true, false, false, false])',
+  '    check("a waiting post is edited; a waiting or prepared one deleted", social.rows.map(\\.canEdit) == [true, true, true, false, false] && social.rows.map(\\.canDelete) == [true, true, true, true, false])',
+  '    check("an edited post says so and its approval is stale", social.rows[2].edited && social.rows[2].staleApproval && social.rows[3].requireLive == "replay" && social.rows[4].isClosed)',
+  '    check("its picture is asked for by fingerprint", sp.imageLink?.absoluteString == "https://img.example/a.jpg?v=ab")',
+  `    check("the limits are the server's", SocialPlatform.bluesky.textMax == ${socialRules.TEXT_MAX.bluesky} && SocialPlatform.threads.textMax == ${socialRules.TEXT_MAX.threads} && SocialWords.altMax == ${socialRules.ALT_MAX_CHARS})`,
+  `    let samples = ${JSON.stringify(socialSamples)}`,
+  `    let counts = ${JSON.stringify(socialCounts)}`,
+  '    let mine = samples.map { [SocialPlatform.bluesky.length($0), SocialPlatform.threads.length($0)] }',
+  '    check("a text is counted each platform\'s way, as the server counts it", mine == counts, "\\(mine) vs \\(counts)")',
+  '    check("the mode line says dry run and the sign-in", SocialWords.mode(.bluesky, queue: social) == "Dry run: nothing is posted until policy.json sets bluesky.publish to true. Sign-in: an app password, saved 2026-11-20.")',
   "} catch {",
-  '    print("  FAIL  refusals, notes, clients or Instagram threw: \\(error)")',
+  '    print("  FAIL  refusals, notes, clients, Instagram or social threw: \\(error)")',
   "    failed += 1",
   "}",
   'print("RESULT \\(passed) \\(failed)")',
@@ -528,7 +570,7 @@ const main = [
 ].join("\n");
 
 const swiftFile = path.join(root, "decode.swift");
-fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + instagramSection + main);
+fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + instagramSection + "\n" + socialSection + main);
 
 // --- compile and run ---
 const binary = path.join(root, "decode");
@@ -565,6 +607,7 @@ try {
     path.join(root, "run-note-events.json"),
     path.join(root, "clients.json"),
     path.join(root, "instagram.json"),
+    path.join(root, "social.json"),
   ], {
     encoding: "utf8",
   });

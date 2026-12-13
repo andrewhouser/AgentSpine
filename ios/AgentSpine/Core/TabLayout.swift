@@ -26,7 +26,8 @@ enum AppTab: String, CaseIterable, Codable, Hashable {
         case .clients: return "Clients"
         case .meetings: return "Meetings"
         case .activity: return "Activity"
-        case .instagram: return "Instagram"
+        // Still keyed "instagram", as on the web, so saved tab orders keep working.
+        case .instagram: return "Social Media"
         case .boards: return "Boards"
         case .settings: return "Settings"
         }

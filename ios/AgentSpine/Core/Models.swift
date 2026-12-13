@@ -3721,6 +3721,151 @@ nonisolated enum InstagramWords {
     }
 }
 
+
+// MARK: - Social queues (Bluesky, Threads)
+
+/// The two channels beside Instagram on the Social Media screen (docs/SOCIAL.md).
+nonisolated enum SocialPlatform: String, Codable, CaseIterable, Hashable {
+    case bluesky, threads
+
+    var label: String { self == .bluesky ? SocialWords.bluesky : SocialWords.threads }
+    /// The platform's limit on a post's text (src/social/rules.ts `TEXT_MAX`).
+    var textMax: Int { self == .bluesky ? SocialWords.blueskyMax : SocialWords.threadsMax }
+
+    /// A text's length counted the platform's way (src/social/text.ts): Bluesky in graphemes, Threads
+    /// with an emoji as its UTF-8 bytes. Close enough to warn before saving; the server counts again
+    /// and is the one that refuses.
+    func length(_ text: String) -> Int {
+        if self == .bluesky { return text.count }
+        return text.unicodeScalars.reduce(0) { $0 + (Self.isPictograph($1) ? String($1).utf8.count : 1) }
+    }
+
+    /// Swift has no Extended_Pictographic property. This is Emoji without the characters that are
+    /// emoji only by presentation: digits, # and *, flag letters and skin tones.
+    private static func isPictograph(_ c: Unicode.Scalar) -> Bool {
+        c.properties.isEmoji && c.value > 0x39 && !c.properties.isEmojiModifier && !(0x1F1E6...0x1F1FF).contains(c.value)
+    }
+}
+
+/// One post in a Bluesky or Threads queue (`GET /api/social/<platform>/queue`, src/social/queue.ts
+/// `rowForClient`). As with Instagram, every field an approval rests on is required.
+struct SocialPost: Codable, Identifiable, Hashable {
+    let account: String
+    let altText: String
+    let approved: Bool
+    let blockers: [String]
+    let dueLabel: String
+    /// The text was changed on a queue screen, so a seed from the kit leaves it alone.
+    let edited: Bool
+    let expiresLabel: String
+    /// The content digest an approval must name.
+    let hash: String
+    let holdReason: String?
+    let id: String
+    let imageSha256: String?
+    let imageUrl: String?
+    let lastError: String?
+    /// Where the post's links go (Bluesky tags each with ?src=bluesky).
+    let links: [String]
+    let note: String?
+    let permalink: String?
+    let platform: SocialPlatform
+    let postId: String
+    let publishAt: String
+    /// What the stream must be playing for this post to go out: "live", "replay", or nil for any time.
+    let requireLive: String?
+    /// Approved once, but the content changed since, so the approval no longer counts.
+    let staleApproval: Bool
+    let status: String
+    /// Exactly what will be posted.
+    let text: String
+
+    /// The web shows its buttons on the same terms.
+    var canApprove: Bool { status == "pending" && !approved && blockers.isEmpty && !hash.isEmpty }
+    var canTakeBack: Bool { status == "pending" && approved }
+    var canEdit: Bool { status == "pending" }
+    var canDelete: Bool { status == "pending" || status == "container" }
+    var isClosed: Bool { status == "published" || status == "skipped" }
+    /// The picture, asked for by fingerprint as an Instagram post's is.
+    var imageLink: URL? {
+        guard let address = imageUrl else { return nil }
+        guard let sha = imageSha256, !sha.isEmpty else { return InstagramWords.pictureLink(address) }
+        return InstagramWords.pictureLink("\(address)\(address.contains("?") ? "&" : "?")v=\(sha.prefix(12))")
+    }
+}
+
+struct SocialQueue: Codable, Hashable {
+    let account: String
+    /// The stored credentials in one line, never the secret.
+    let credential: String
+    let enabled: Bool
+    let live: Bool
+    let rows: [SocialPost]
+}
+
+/// The web's words (`SocialChannelView.tsx`; test/ios-models.test.mjs checks they are still there, and
+/// that the limits are the ones in src/social/rules.ts).
+nonisolated enum SocialWords {
+    static let bluesky = "Bluesky"
+    static let threads = "Threads"
+    static let blueskyMax = 300
+    static let threadsMax = 500
+    static let altMax = 1000
+    static let preparing = "being prepared"
+    static let failed = "failed"
+    static let waiting = "waiting for its slot"
+    static let posted = "posted"
+    static let posting = "posting, outcome being checked"
+    static let skipped = "skipped"
+    static let editedHere = "edited here"
+    static let waitsForLive = "waits for the live show, not a replay"
+    static let waitsForReplay = "waits for the replay to start"
+    static let noText = "(no text)"
+    static let offTail = "is off in policy.json, so nothing is posted. You can still read and approve the queue."
+    static let liveHead = "Live: approved posts go out at their slot as @"
+    static let dryHead = "Dry run: nothing is posted until policy.json sets "
+    static let emptyHead = "Nothing is waiting. Seed the queue from the marketing kit with npm run "
+    static let textLabel = "Text, exactly as it will be posted"
+    static let altLabel = "Alt text, read aloud to people who cannot see the picture"
+    static let approvedHint = "Saving takes the approval back, so you approve the new text. "
+    static let seedHint = "After this, seeding from the marketing kit leaves this post as you wrote it."
+    static let skipNote = "It is marked skipped, so seeding from the kit will not bring it back. Nothing on "
+
+    static func status(_ status: String) -> String {
+        switch status {
+        case "container": return preparing
+        case "failed": return failed
+        case "pending": return waiting
+        case "published": return posted
+        case "publishing": return posting
+        case "skipped": return skipped
+        default: return status
+        }
+    }
+
+    static func approval(approved: Bool, stale: Bool) -> String {
+        approved ? InstagramWords.approved : stale ? InstagramWords.changed : InstagramWords.notApproved
+    }
+
+    static func statusLine(_ post: SocialPost) -> String {
+        post.status == "pending" ? "\(status(post.status)) · \(approval(approved: post.approved, stale: post.staleApproval))" : status(post.status)
+    }
+
+    /// Off, dry run or live, then how the server is signed in.
+    static func mode(_ platform: SocialPlatform, queue: SocialQueue) -> String {
+        let state = !queue.enabled ? "\(platform.label) \(offTail)"
+            : queue.live ? "\(liveHead)\(queue.account)."
+            : "\(dryHead)\(platform.rawValue).publish to true."
+        return "\(state) Sign-in: \(queue.credential.isEmpty ? "unknown" : queue.credential)."
+    }
+
+    static func empty(_ platform: SocialPlatform) -> String { "\(emptyHead)\(platform.rawValue) -- seed." }
+
+    static func deleteMessage(_ platform: SocialPlatform, post: SocialPost) -> String {
+        "Take \(post.postId) (\(post.dueLabel)) off the \(platform.label) queue? \(skipNote)\(platform.label) is touched."
+    }
+}
+
 // MARK: - Meeting whispers (PLAN-open-work section 18)
 
 /// A line the meeting sidecar offered without being asked: a connection to something in your records, or a

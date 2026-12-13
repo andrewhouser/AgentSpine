@@ -89,6 +89,13 @@ runner posts approved rows at their slot, with the poster image and alt text.
     later seed leave that row alone (reported as "edited"). Delete marks a waiting post skipped
     ("removed on the dashboard") rather than erasing it, so a seed cannot bring it back. Time,
     picture and new posts still come from the kit.
+    The iPhone and Mac apps have the same place since 2026-12-13 (`SocialMediaView` in
+    `ClientsView.swift`), still the `instagram` menu entry so saved menu orders keep working. A
+    post is approved on its own page by a held button, with the hash on screen, and Edit and
+    Delete use the same routes. The three lists stay built and only the chosen one is drawn:
+    swapping one list for another left the first on screen under the iPhone's More tab. Seen in
+    the simulator on a scratch queue: the three tabs, a Bluesky post's page and a saved edit.
+    Not yet seen: approve, take back and Delete on these two channels, and the Mac app running.
 
 ## Setup (yours)
 
