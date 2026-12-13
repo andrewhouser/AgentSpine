@@ -8,7 +8,7 @@
  * `bluesky` or `threads` text instead, used as it is. Whatever comes out is what a person reads
  * and approves, verbatim; nothing is rewritten after approval.
  */
-import { SOCIAL_SHOW_HOST } from "../config.ts";
+import { SOCIAL_SHOW_HOST, SOCIAL_SHOW_NAME } from "../config.ts";
 import { MAX_TAGS, TEXT_MAX } from "./rules.ts";
 import type { Platform } from "./rules.ts";
 
@@ -79,7 +79,8 @@ export const deriveText = (platform: Platform, caption: string, override?: null 
 export const deriveAlt = (caption: string, override?: null | string): string => {
   if (typeof override === "string" && override.trim()) return override.trim();
   const first = splitCaption(caption).body.split("\n\n")[0] ?? "";
-  return first ? `DJ Houser Live poster. ${first}` : "DJ Houser Live poster.";
+  const lead = SOCIAL_SHOW_NAME ? `${SOCIAL_SHOW_NAME} poster.` : "Poster.";
+  return first ? `${lead} ${first}` : lead;
 };
 
 // ---- Bluesky rich text -------------------------------------------------------------------

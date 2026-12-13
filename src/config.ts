@@ -1203,6 +1203,9 @@ export const THREADS_TOKEN_PATH = env.THREADS_TOKEN_PATH ?? path.join(CONFIG_DIR
 // It lives here and not in src/social/rules.ts because it names you (test/personal-tripwire.test.mjs).
 // Empty = no show links: the text is posted as written and hashtags still work.
 export const SOCIAL_SHOW_HOST = (env.SOCIAL_SHOW_HOST ?? "").trim().toLowerCase();
+// The show's name, which starts a poster's alt text when the kit gives none: "<name> poster. <first
+// paragraph>". Here and not in src/social/text.ts for the same reason. Empty = "Poster. <first paragraph>".
+export const SOCIAL_SHOW_NAME = (env.SOCIAL_SHOW_NAME ?? "").trim();
 // Where a picture chosen in the dashboard's post editor is hosted: the key, bucket and public address of one
 // object store bucket that holds nothing else. Same handling as the token above, and named by
 // src/instagram/media.ts alone. Absent, the editor takes an address and offers no file picker.

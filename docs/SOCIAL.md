@@ -47,8 +47,8 @@ runner posts approved rows at their slot, with the poster image and alt text.
    then Bluesky keeps up to three tags while they fit in 300 graphemes and Threads keeps none
    (Threads makes one topic tag per post and shows the rest as plain text). A kit post may carry its
    own `bluesky` or `threads` text, used as written; a row over the limit is blocked with a message
-   that says to add one. Alt text is the kit's `alt` if present, else "DJ Houser Live poster." and the
-   caption's first paragraph.
+   that says to add one. Alt text is the kit's `alt` if present, else "<`SOCIAL_SHOW_NAME`> poster."
+   (from `.env`; "Poster." when unset) and the caption's first paragraph.
 4. **Links carry the platform as a source tag.** On Bluesky each mention of the show's site,
    `SOCIAL_SHOW_HOST` in `.env` (for example `djhouser.live`, or a subdomain such as
    `cueforge.djhouser.live`), becomes a link facet to `https://…?src=bluesky`, so the site's source
@@ -114,7 +114,8 @@ runner posts approved rows at their slot, with the poster image and alt text.
    ```
 
    With no `publish` key both are dry runs. In `.env`, set `SOCIAL_SHOW_HOST=djhouser.live` (your
-   show's site) so mentions of it become tagged links; restart the dashboard after.
+   show's site) so mentions of it become tagged links, and `SOCIAL_SHOW_NAME="DJ Houser Live"` so a
+   poster's default alt text names the show; restart the dashboard after.
 2. **Bluesky app password.** In Bluesky: Settings > Privacy and security > App passwords > Add.
    Then, on the AgentSpine host, paste it when the command waits, and press Ctrl-D:
    `npm run bluesky -- token`, then `npm run bluesky -- verify`.
