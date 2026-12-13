@@ -1,4 +1,5 @@
 import ImageIO
+import Observation
 #if os(iOS)
 import PhotosUI
 #endif
@@ -362,6 +363,20 @@ private struct ProspectReasonStyle: LabelStyle {
 
 // MARK: - Instagram queue
 
+/// The last queue read for each channel, shared by every list and post page.
+///
+/// A list cannot keep its queue in its own state. On the Mac, opening a post builds a second copy
+/// of the list behind the page, and that copy is the one on screen afterwards: it had loaded
+/// before a Delete, nothing ran on it on the way back, and what the page sent to the first copy
+/// was lost (a deleted post stayed listed, seen in the app's log 2026-12-13). Here a page writes
+/// what it reads, and whichever copy is drawn reads the same thing.
+@Observable
+final class SocialQueueStore {
+    static let shared = SocialQueueStore()
+    var instagram: InstagramQueue?
+    var social: [SocialPlatform: SocialQueue] = [:]
+}
+
 /// The Instagram posting queue (docs/INSTAGRAM.md), shared by the iPhone and the Mac. In this file
 /// because a new one needs a project edit.
 ///
@@ -373,7 +388,8 @@ struct InstagramView: View {
     /// False while another Social Media tab is in front: the list stays built but offers no New post.
     @Environment(\.placeFront) private var isShowing
 
-    @State private var queue: InstagramQueue?
+    private let store = SocialQueueStore.shared
+    private var queue: InstagramQueue? { store.instagram }
     @State private var error: String?
     @State private var showClosed = false
     @State private var writing = false
@@ -412,7 +428,7 @@ struct InstagramView: View {
         }
         // No title of its own: it is one tab of `SocialMediaView`, which names the place.
         .refreshable { await load() }
-        // Runs again on the way back from a post, so a row says what the server now says.
+        // Runs again on the way back from a post on iPhone, so a row says what the server now says.
         .onAppear { Task { await load() } }
         .onPlaceFront { await load() }
         .toolbar {
@@ -454,7 +470,7 @@ struct InstagramView: View {
 
     private func load() async {
         do {
-            queue = try await APIClient.shared.instagramQueue()
+            store.instagram = try await APIClient.shared.instagramQueue()
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -738,6 +754,9 @@ struct InstagramPostView: View {
         defer { busy = false }
         do {
             try await APIClient.shared.removeInstagram(shown.id)
+            // The list behind is told before the page closes (`SocialQueueStore`).
+            let after = try? await APIClient.shared.instagramQueue()
+            if let after { SocialQueueStore.shared.instagram = after }
             dismiss()
         } catch {
             problem = error.localizedDescription
@@ -766,6 +785,7 @@ struct InstagramPostView: View {
         do {
             let found = try await APIClient.shared.instagramQueue()
             guard mine == loads else { return }
+            SocialQueueStore.shared.instagram = found
             let fresh = found.rows.first { $0.id == postID }
             if let post, let fresh, post.hash != fresh.hash {
                 changed = "This post changed. Read it again before approving."
@@ -1081,7 +1101,8 @@ struct SocialMediaView: View {
 struct SocialChannelView: View {
     let platform: SocialPlatform
 
-    @State private var queue: SocialQueue?
+    private let store = SocialQueueStore.shared
+    private var queue: SocialQueue? { store.social[platform] }
     @State private var error: String?
     @State private var showClosed = false
 
@@ -1151,7 +1172,7 @@ struct SocialChannelView: View {
         do {
             let found = try await APIClient.shared.socialQueue(asked)
             guard asked == platform else { return }
-            queue = found
+            store.social[asked] = found
             error = nil
         } catch {
             guard asked == platform else { return }
@@ -1381,6 +1402,8 @@ struct SocialPostView: View {
         defer { busy = false }
         do {
             try await APIClient.shared.skipSocial(shown)
+            let after = try? await APIClient.shared.socialQueue(platform)
+            if let after { SocialQueueStore.shared.social[platform] = after }
             dismiss()
         } catch {
             problem = error.localizedDescription
@@ -1409,6 +1432,7 @@ struct SocialPostView: View {
         do {
             let found = try await APIClient.shared.socialQueue(platform)
             guard mine == loads else { return }
+            SocialQueueStore.shared.social[platform] = found
             let fresh = found.rows.first { $0.id == postID }
             if let post, let fresh, post.hash != fresh.hash {
                 changed = "This post changed. Read it again before approving."

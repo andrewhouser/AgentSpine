@@ -94,9 +94,13 @@ runner posts approved rows at their slot, with the poster image and alt text.
     post is approved on its own page by a held button, with the hash on screen, and Edit and
     Delete use the same routes. The three lists stay built and only the chosen one is drawn
     (`placeLayer` in `SpineScreen.swift`, shared with the two-way places): swapping one list for
-    another left the first on screen under the iPhone's More tab. Seen in
-    the simulator on a scratch queue: the three tabs, a Bluesky post's page and a saved edit.
-    Not yet seen: approve, take back and Delete on these two channels, and the Mac app running.
+    another left the first on screen under the iPhone's More tab. The queues are kept in one
+    shared store (`SocialQueueStore`), not in each list: on the Mac, opening a post builds a
+    second copy of the list behind the page, so a deleted post stayed listed. Seen on a scratch
+    queue (2026-12-13): in the iPhone simulator the three tabs, a Bluesky post's page and a
+    saved edit; in the Mac app the three tabs, a post's page, the editor opening, Delete and
+    take back, with the list right on the way back. Not yet seen on either: the held Approve on
+    these two channels.
 
 ## Setup (yours)
 
