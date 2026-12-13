@@ -152,7 +152,9 @@ console.log("\nISOLATION");
   const paths = Object.entries(config).filter(([name, v]) => /(_PATH|_DIR|^BASE|^homeDir)$/.test(name) && typeof v === "string" && v !== "");
   check("there are paths to check", paths.length > 10, true);
   check("every path in the configuration is inside the copy", paths.filter(([, v]) => v !== scratch && !v.startsWith(scratch + path.sep)).map(([name]) => name), []);
-  check("of the machine's settings, only the model's get through", Object.keys(machine).filter((k) => env[k] === machine[k]).sort(), ["FAST_LLM_URL", "FAST_MODEL", "LOCAL_LLM_URL", "LOCAL_MODEL", ...["PATH", "TMPDIR"].filter((k) => machine[k] !== undefined)].sort());
+  // A setting the machine does not have cannot get through: Linux sets no TMPDIR, and
+  // undefined === undefined once listed it as passed (found by `npm run check:linux`, 2026-12-13).
+  check("of the machine's settings, only the model's get through", Object.keys(machine).filter((k) => machine[k] !== undefined && env[k] === machine[k]).sort(), ["FAST_LLM_URL", "FAST_MODEL", "LOCAL_LLM_URL", "LOCAL_MODEL", ...["PATH", "TMPDIR"].filter((k) => machine[k] !== undefined)].sort());
   check("the cloud key gets through only with --cloud", [env.OPENAI_API_KEY, repoLib.installEnv(scratch, machine, true).OPENAI_API_KEY], [undefined, machine.OPENAI_API_KEY]);
   check("no personal file is copied", fs.readdirSync(scratch).filter((f) => /^(\.env|goals\.md|profile\.md|modes\.json|agents|spine\.db)/.test(f)), []);
   const checkout = spawnSync(process.execPath, [CLI, "--inside"], { cwd: REPO, encoding: "utf8", env: { ...outside, LOCAL_LLM_URL: "http://127.0.0.1:9/v1", OPENAI_API_KEY: "", SPINE_DB_PATH: path.join(scratch, "never.db") } });

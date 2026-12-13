@@ -44,6 +44,8 @@
     "lint": "eslint .",
     "lint:css": "stylelint \"web/**/*.css\"",
     "check": "npm run typecheck && npm run lint && npm run lint:css && npm test",
+    "check:clean": "node scripts/check-clean.mjs",
+    "check:linux": "node scripts/check-clean.mjs --linux",
     "bluesky": "node src/social/cli.ts bluesky",
     "instagram": "node src/instagram/cli.ts",
     "threads": "node src/social/cli.ts threads",

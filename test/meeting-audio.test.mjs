@@ -1,10 +1,20 @@
 /**
  * Kept meeting audio: round trip, expiry, and the off-by-default rule.
  * Uses ffmpeg (already a dependency of capture). Run with `node test/meeting-audio.test.mjs`.
+ * Skips (exit 0) on a machine without ffmpeg, like meeting-import.test.mjs: GitHub's runners
+ * ship none, and CI installs it on Linux only, so the suite still runs there.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+try {
+  execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+} catch {
+  console.log("\n  SKIP  no ffmpeg on this machine\n");
+  process.exit(0);
+}
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-audio-"));
 process.env.SPINE_DB_PATH = path.join(tmp, "t.db");

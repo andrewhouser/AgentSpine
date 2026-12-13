@@ -1413,8 +1413,6 @@ Most Opus and Sonnet tasks that touch a screen or your data also name a Fable re
 - **M0.8 [Sonnet, S]** A tripwire for personal details: a test fails on a listed term (your handles, show
   name, domains, employer, home city) in `src/`, `web/src`, `ios/` or `test/`, outside a shrinking allowlist
   of today's hits. The term list is a gitignored file with a committed example.
-- **M0.9 [Opus, M]** Continuous integration: `npm run check` on macOS and Linux. List the suites that fail
-  on Linux as the starting point for M6.5, skipped by platform and not deleted.
 
 ### M1. Models: several providers in order, privacy by class (solo; needs nothing else)
 

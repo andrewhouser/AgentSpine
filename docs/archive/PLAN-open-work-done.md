@@ -2225,3 +2225,19 @@ What is left is in `PLAN-open-work.md` section 20.
   the allowlist and skipped `neverDomains`, and the page text came back, token files included; `web_read`
   runs without asking. Both now accept `http` and `https` only (`isWebUrl` in `src/tools/browser.ts`), in
   the policy check and again before the navigation. `test/web-url-scheme.test.mjs`.
+
+- **M0.9 [Opus, M] A check on macOS and Linux. Done 2026-12-13.** List the suites that fail on Linux as the starting point
+  for M6.5, skipped by platform and not deleted. *Decided 2026-12-13: local, not a cloud CI* (private,
+  free, and `npm run check` already runs before work is called done). `npm run check:clean` copies the
+  checkout without its ignored files (tracked plus untracked, as in the working tree) and runs every
+  step one by one with `TZ=UTC`, so one failure does not hide the rest; `npm run check:linux` does the
+  same in a `node:24-bookworm` container (the `engines` floor), as the image's `node` user, with
+  ffmpeg installed (`scripts/check-clean.mjs`). Docker Desktop must be running. First runs: the Mac
+  copy passed 222 of 222 steps; no import differs in case from its file; `meeting-audio.test.mjs` was
+  the one suite needing ffmpeg with no skip and now skips like `meeting-import`. Linux failed one,
+  `injection-eval.test.mjs`, a test bug (an unset `TMPDIR` counted as passed through), now fixed: 222
+  of 222. **Starting list
+  for M6.5**, what skips on Linux and runs on the Mac: the Swift halves of 20 suites (no `swiftc`);
+  `ingest` and `write-file` HTML (`textutil`); `carousel` and `site-audit` (no headless Chrome, so
+  `playwright-core` features need one on Linux); `scaffold-ios` generation (no `xcodegen`); the
+  `write-file` PDF case (no sample PDF). Nothing fails.

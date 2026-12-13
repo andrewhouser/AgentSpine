@@ -40,6 +40,8 @@ The author's setup, as an example of the split this project expects; yours will 
 
 ```
 npm run check        # typecheck + eslint + stylelint + all tests: run before calling work done
+npm run check:clean  # the same on a copy without ignored files, every step even after a failure, TZ=UTC
+npm run check:linux  # check:clean in a node:24 Linux container (Docker Desktop must be running)
 npm test             # every suite in test/ (plain node scripts, no framework, no network)
 node test/<name>.test.mjs   # one suite
 npm run web:build    # after web/ changes; output goes to public/ (gitignored)
