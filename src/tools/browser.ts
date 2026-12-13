@@ -164,6 +164,23 @@ const refuse = (args: Args, _run?: unknown, policy?: Policy): null | string => {
   return null;
 };
 
+/**
+ * Only web addresses. Found 2026-12-13: with an empty `navigateAllowlist` ("any domain") a
+ * `file://` address has no host, so it passed the allowlist and skipped `neverDomains`, and the
+ * page text came back: any local file, token files included, on a tool that runs without asking.
+ * `view-source:`, `chrome:` and `data:` go the same way. Checked in policy and again before the
+ * navigation, so a caller that skips the policy check still cannot open one.
+ */
+export const isWebUrl = (url: unknown): boolean => {
+  try {
+    const { protocol } = new URL(String(url ?? "").trim());
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+export const NOT_WEB_URL = "only http and https addresses can be opened";
+
 const hostOf = (url: string): string => {
   try {
     return new URL(url).hostname.toLowerCase();
@@ -204,6 +221,7 @@ const available = (policy: Policy): PolicyDecision => {
 const checkPolicy = (policy: Policy, args: Args): PolicyDecision => {
   if (!policy.browser?.enabled) return { allowed: false, reason: "browser control is disabled in policy.json" };
   if (args?.action === "navigate") {
+    if (!isWebUrl(args.url)) return { allowed: false, reason: NOT_WEB_URL };
     if (policy.browser.denyAll) return { allowed: false, reason: "no domain is allowed: the project's list shares none with browser.navigateAllowlist" };
     const allow = policy.browser.navigateAllowlist ?? [];
     if (allow.length) {
@@ -223,6 +241,7 @@ const run = async (args: Args, ctx: ToolContext): Promise<string> => {
     return `ERROR: this page is on ${hostOf(p.url())}, which is on browser.neverDomains. Nothing was done on it.`;
   switch (args.action) {
     case "navigate": {
+      if (!isWebUrl(args.url)) return `ERROR: ${NOT_WEB_URL}.`;
       await p.goto(String(args.url), { waitUntil: "domcontentloaded", timeout: 30_000 });
       if (isNever(ctx?.policy, hostOf(p.url()))) {
         const landed = hostOf(p.url());

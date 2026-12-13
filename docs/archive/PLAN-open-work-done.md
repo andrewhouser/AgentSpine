@@ -2217,3 +2217,11 @@ tier writes both kinds of line. What is left is in `PLAN-open-work.md` section 1
   server (`voiceprints-review` in `.claude/launch.json`): the suggestion strip, Yes, Not them, and Forget, which
   also caught a stale bundle sending the old DELETE path. Both apps build; the native screens are not seen running.
 What is left is in `PLAN-open-work.md` section 20.
+
+## 22. Several people, any model, a small core with add-ons
+
+- **M0.2 [Fable, S] The browser read local files. Fixed 2026-12-13.** `web_read` and the browser tool
+  accepted any URL scheme. With an empty `navigateAllowlist` a `file://` address has no host, so it passed
+  the allowlist and skipped `neverDomains`, and the page text came back, token files included; `web_read`
+  runs without asking. Both now accept `http` and `https` only (`isWebUrl` in `src/tools/browser.ts`), in
+  the policy check and again before the navigation. `test/web-url-scheme.test.mjs`.

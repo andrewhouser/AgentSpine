@@ -28,10 +28,14 @@ behaviour; it was built on 2026-11-29 at your word and is off until switched to 
 harness write-up) is built at your word; what is left is measuring it on the local model. Section 20 (voiceprints: a voice you
 named is suggested in later meetings) is built at your word and off by default; what is left is measuring it on real
 meetings. Section 21 (a desk device: AgentSpine on a small ESP32 round screen) was started at your word on 2026-12-10;
-the first version compiles and has never run on the board.
+the first version compiles and has never run on the board. Section 22 (several people, any model, a small core with
+add-ons: multi-user with sign-in, model providers, your features as switches, and a download) was proposed at your
+word on 2026-12-13; its design is `docs/PLATFORM.md`. You placed its first two stages the same day (D15): M0 and M1
+(the guards, the parity test, and several model providers in order) are to be done now, and everything after M1
+waits for a decision at that stop, with section 8 still the main direction.
 
 Section numbers are stable on purpose, because code comments and other docs point at them: 0, 8, 9, 10, 11, 12,
-13, 14, 15, 16, 17, 18, 19, 20 and 21 are new, and 1 to 7 and 4a are as before.
+13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 are new, and 1 to 7 and 4a are as before.
 
 How to read the labels: **You** means it needs the Mini, a device, a real account or your decision. **Code**
 means it can be done in the repo and tested there. **Both** means code first, then a check by you.
@@ -539,6 +543,10 @@ Decided 2026-11-25:
 Goal: anyone can clone AgentSpine and run their own copy, with none of your data or preferences in
 it. Single user per install; logins and multi-user are a separate, later decision (if it comes, one
 SQLite file per user rather than a `user_id` on every table).
+
+**2026-12-13: that later decision is now proposed.** Section 22 plans sign-in and several people per install,
+keeping the lean above (a file per person, and a process per person as well). The two items below are carried
+there as M6.6 and stay here until it is done.
 
 **Still to do:**
 - **Publish from a fresh repo, not this one.** The history still holds the old `policy.json`,
@@ -1316,6 +1324,477 @@ the private-material rules and the approval queue apply unchanged. It cannot app
   training or a stock substitute, and an always-on microphone costs battery. It also needs the speaker's signal as
   an echo reference, which the published board package (3.0.2) does not expose; the newer board code in
   Waveshare's own repo does (a four-slot microphone stream). Tap-to-talk may be enough.
+
+---
+
+## 22. Several people, any model, a small core with add-ons (added 2026-12-13)
+
+Proposed at your word on 2026-12-13. Nothing is built. The design and its reasons are in `docs/PLATFORM.md`;
+this section is the work, in order, with who does each task. It replaces section 11's "single user per
+install" and takes over section 11's two open items (M6.6). It was reviewed the same day by a second Fable
+session told to break it; "What the review changed" below lists what moved.
+
+**What you asked for.** Several people can use one install, each signed in, with their own data. It can run
+against a bigger on-premises model server or cloud models, several of them in an order you set, falling to
+the next when one is at its limit. What was built for you becomes add-ons on a smaller generic core. Other
+people can download it, and it feels familiar to someone coming from ChatGPT or Claude Code, with the
+proactivity and integrations of Duet, Dots and Muse. You keep everything you have today.
+
+**The design in seven lines.**
+- A **home** is one person's folder: their database, control files, tokens and files. One process (a
+  **spine**, which is today's server) runs per home. Nothing gets an owner column.
+- A small new **hub** sits in front: accounts, sign-in, device pairing, routing each request to that person's
+  spine, and deciding whose run gets a shared model next. It never opens a home's database.
+- **Solo mode stays**: one spine, no hub, exactly today. The tests and your Mini run it until you choose
+  otherwise.
+- Models become **providers** with a privacy class (`local` or `cloud`), in an **ordered list** per role.
+  "Private" stops meaning "not the tier named `deep`" and becomes "only to a local provider, or a cloud one
+  this person accepted for that kind of content". No acceptance means today's behaviour.
+- Features **register** tools, routes, jobs, tables, settings and screens through one host API, and a home
+  has a list of what is on. No outside plugin code is loaded. MCP stays the route for anything untrusted.
+- Separation between people is only as strong as the broker unless each member's spine runs as its own
+  system user (D20). Either way a spine's environment is built for it and never inherited.
+- A **parity test** records today's tools, prompt, routes, jobs, tables and menus before anything changes,
+  and must match afterwards with everything on. Its recorded file is protected.
+
+**Who does what.** Section 15's labels, with one addition. **[Sonnet]** mechanical and fully specified: the
+pattern exists and a test says when it is done. **[Opus]** needs the design understood, and builds against a
+contract that is already written. **[Fable]** a security or privacy judgement; an edit to a gate file or to
+a list `test/architecture.test.mjs` pins; sign-in, tokens and cryptography; anything that changes what
+leaves the machine or touches your live data; and each contract other tasks build on. **[You]** needs the
+Mini, a device, a real account, Xcode, a signature or your decision. The stop rule is section 15's: a smaller
+model that finds itself changing a gate file, loosening a test or widening what leaves the machine stops and
+writes down what it found. "Gate file" means `PROTECTED_PATHS` in `src/protected-paths.ts` **after M0.5
+widens it**; today that list leaves out the router, the caps, the auth check and the web tools.
+Sizes are relative: **S** part of a session, **M** a session, **L** several sessions, **XL** many.
+
+| | What it does here | Tasks it leads |
+|---|---|---|
+| **Fable** | The contracts (paths, environment, host API, providers and the rail, the hub protocol, sign-in); every gate-file edit; the ceiling; the provider list; the dispatcher that holds the auth check; a security read at the end of each stage | 42 |
+| **Opus** | Builds against those contracts: route files, the job registry, migrations, the supervisor, adapters, client screens, the familiar chat screen, the installers | 27 |
+| **Sonnet** | Moves and sweeps with a test as the judge: path replacements, handler bodies into route files, docs, example files, platform gates | 6 |
+| **You** | The decisions, Xcode builds, signing, the Mini, a real second person | 6 |
+
+Most Opus and Sonnet tasks that touch a screen or your data also name a Fable read or your build.
+
+**Rules for all of it.**
+- Every step lands on `main` and leaves the Mini working. `npm run check` is green before a task is called
+  done. No long-lived branch.
+- With nothing new configured, behaviour is today's. Each new thing is off until switched on.
+- One writer per set of files. `src/server.ts` and `src/config.ts` are touched by many tasks, so tasks that
+  edit either never run side by side.
+- A task that touches a screen does web, Mac and iPhone together. Swift cannot be compiled in Claude's
+  sandbox, so each Swift task ends with your Xcode build of both targets, and a new Swift file needs your OK.
+- Numbers (lifetimes, lockouts, slots, timeouts, cool-downs, caps) live in code with a test, never in a prompt.
+- The session that builds the Anthropic adapter loads the `claude-api` skill first. That API's shapes change.
+
+### M0. Before anything changes
+
+- **M0.1 [You]** Decide D1 to D22 below. Answered 2026-12-13: D1, D3, D15, D20, D21. Still open: D4 and D22
+  among those that gate later stages, and the rest.
+- **M0.3 [Fable, S]** Three more guards, also solo: compare the dashboard token with `timingSafeEqual`;
+  accept `?token=` only for GET on the image, audio and stream routes the web client needs it for; record
+  what reads `/images/*`, which has no guard (fixed in M2.6).
+- **M0.4 [Fable, M]** The parity test: `test/parity-snapshot.test.mjs` records the tools in order (name,
+  description, argument-schema hash, `privateOutput`, `confirmWhenUnattended`), the assembled prompt (fold
+  in `test/prompt-snapshot.test.mjs`), tables and columns, environment names with defaults, the `package.json`
+  scripts, and the menu items the three clients share. Routes and jobs join in M3.2 and M3.3. The recorded
+  file goes on the protected list, so changing it is a card you see.
+- **M0.5 [Fable, S]** Widen `PROTECTED_PATHS` and the architecture test to what this work makes
+  load-bearing: `src/router.ts`, `src/tiers.ts`, `src/llm.ts`, `src/cloud-cap.ts`, `src/memory/rag.ts`,
+  `src/http-guard.ts`, `src/tools/web-read.ts`, and, as each appears, the paths module, the route
+  dispatcher, the plugin loader and `src/hub/`.
+- **M0.6 [Sonnet, S]** `bench/spine-footprint.mjs`: resident memory of an idle server and time to first
+  answer from `/api/status`, on an empty database and on a copy of yours. The numbers go in PLATFORM
+  section 3 and decide how many spines fit on a 16 GB host.
+- **M0.7 [You, then Sonnet, S]** `docs/` holds files that are not AgentSpine's: four Metronome Swift files, a
+  Metronome `README.md`, `PET_BUSINESS_RESEARCH.md`, `CX_Hub_Confluence_Prompt.md`. Say which to keep
+  elsewhere; Sonnet removes the rest and writes a real `docs/README.md` index.
+- **M0.8 [Sonnet, S]** A tripwire for personal details: a test fails on a listed term (your handles, show
+  name, domains, employer, home city) in `src/`, `web/src`, `ios/` or `test/`, outside a shrinking allowlist
+  of today's hits. The term list is a gitignored file with a committed example.
+- **M0.9 [Opus, M]** Continuous integration: `npm run check` on macOS and Linux. List the suites that fail
+  on Linux as the starting point for M6.5, skipped by platform and not deleted.
+
+### M1. Models: several providers in order, privacy by class (solo; needs nothing else)
+
+This comes first because it stands alone and gives you the cloud harness soonest.
+
+- **M1.1 [Fable, L]** Providers and the rail (PLATFORM section 7) in `src/tiers.ts`, `src/router.ts`,
+  `src/sensitivity.ts` and `src/cloud-cap.ts`: a provider has a class; private content goes only to `local`
+  or to an accepted `cloud` provider; no eligible provider is a refusal; nothing keys on the word `deep`;
+  caps count per provider and stay a stop. A loader turns today's `.env` into providers, and a test proves
+  your routing table is unchanged.
+- **M1.2 [Fable, M]** Close the ways round the router: the direct client in `src/meetings/extract.ts`,
+  spoken replies in `src/senses/voice.ts`, image generation, vision, and embeddings in `src/memory/rag.ts`,
+  which today embeds private text at whatever address it is given.
+- **M1.3 [Fable, L]** What a pinned run may put in a tool's arguments. Today the pin governs model calls
+  only, so a private run can send text out in a search query, a page address or a remote MCP call. Any tool
+  that declares outgoing text to a destination that is not local is checked when the run is pinned.
+  Decide per tool: refuse, ask, or allow. D17 waits on this.
+- **M1.4 [Fable, M]** A "never leaves" mark on a project, covering its meetings and sources, which no
+  acceptance unlocks. Every project you have starts marked. Without this, D3 would send workplace meetings
+  to a cloud provider, because there is no workplace flag in the code today.
+- **M1.5 [Fable, L]** The ordered list (PLATFORM section 7, "Several providers, in order"): the router
+  takes the first eligible, available provider and moves down when one is at its limit. Tests first: private
+  content with a cloud-only tail is refused and never rerouted; a run that becomes private mid-way moves to
+  an eligible provider; a switch happens only at a step boundary and does not change the system block; a
+  token cap stops the run and is not a fall-through; your `.env` yields today's order.
+- **M1.6 [Fable, L]** Limits and cool-downs. `src/llm.ts` treats a 429 as transient and the streaming path
+  drops the headers, so first carry the status, headers and error code through `LLMError`. Then the table
+  per API kind, built from recorded real answers: rate limit with a reset (cool down until then), rate
+  limit without (a doubling wait with a ceiling, one probe), quota or billing with no reset (broken until a
+  person fixes it), overloaded (retry here). Every boundary tested against the recordings.
+- **M1.7 [Opus, M]** Model profiles as a table in code: the thinking switch, what a request may carry,
+  timeouts, context budgets, the compaction point. The tool-description mode is fixed per thread, not per
+  provider. A conservative default for a model nobody has measured.
+- **M1.8 [Opus, L]** The Anthropic adapter (D10 decides SDK or `fetch`): streaming, the stable system block
+  as a cached prefix, per-turn context after the history, cache reads and writes recorded in `llm_calls`, a
+  refusal treated as an answer. Tools stay JSON in the text. Tested against a recorded stream.
+- **M1.9 [Opus, M]** `src/queue.ts`: a provider has a slot count and says whether a run holds it between
+  steps; a run holds one lease at a time and gives it up before asking for another. Your local provider is
+  one slot, held: today.
+- **M1.10 [Fable, M]** Accepting a cloud provider (D3): the record in the home's policy, written from a
+  person's click (a second writer beside `promote.ts`, so the architecture test's pin changes on purpose);
+  reflection and the learners stay local-only (LEARNING invariant 4); tools that return private material
+  explain themselves when no provider is eligible.
+- **M1.11 [Opus, M; You build]** The list on screen, all three clients: order the providers, see each one's
+  state and when it comes back, accept or withdraw a provider per kind of content, and the one quiet line
+  in a thread when the first choice did not answer.
+- **M1.12 [Opus, S]** Embeddings carry the name of the model that made them; a mismatch is refused, where
+  today it silently corrupts ranking.
+- **M1.13 [Sonnet, S]** `docs/MODELS.md` and `.env.example` rewritten around providers, your Mini's setup
+  kept as the worked example.
+- **M1.14 [Opus, M; You run]** The answer-key and injection evals take a provider. You run them on the Mini
+  and against one cloud model; the results go in `docs/MODELS.md`.
+- **M1.15 [Fable, M]** Security and privacy read of M1: every way text leaves, by class and acceptance.
+
+### M2. Homes: everything one person owns, under one folder
+
+- **M2.1 [Fable, L]** The paths gate and the environment. One module derives every path from
+  `AGENTSPINE_HOME`; the existing per-path variables still win; with nothing set, every path is today's. It
+  covers the ones with no override now (`goals.md`, `inbox-rules.md`, `watch-list.md`, `images/`,
+  `backups/`, site audits, the `docs` fallback, `drafts/`, the token folder, the meeting audio) and `~` in a
+  policy's folders. A spine told it is a member's reads no `.env` at all: it uses only what it was started
+  with. Done when a test shows (a) unset equals today, path by path, (b) set means every path is inside the
+  home, and (c) a member spine sees none of the owner's variables.
+- **M2.2 [Fable, M]** Protection follows the home. `CONTROL_PATHS` and `isControlFile` name files relative
+  to a checkout, so a home elsewhere would be unprotected. Protect the active home's control files by real
+  path, and add `spine.db`, `settings.json` and `secrets/`. Add the rule that no tool taking a path or an
+  address reaches anything under the data root outside its own home. Pin both.
+- **M2.3 [Sonnet, S]** Replace the remaining root-relative and working-directory paths in files that are
+  neither gate files nor pinned (`src/watcher.ts`, `src/tools/draft.ts`, the docs default in `src/server.ts`,
+  `src/knowledge/runbook.ts`). `src/tools/site-audit.ts` has a pinned write site, so Fable does that one in
+  M2.2.
+- **M2.4 [Fable designs, Opus builds, M]** Paths stored in the database. List every column that holds an
+  absolute path. New rows store a path relative to the home, in a form the previous commit can still read
+  (D14's rollback), and old rows are read as they are. A test moves a home and reads everything back.
+- **M2.5 [Opus, S]** The command-line tools take the home from the variable or a `--home` flag and say
+  which home they acted on. The `package.json` script list is in the parity test.
+- **M2.6 [Fable decides, Opus builds, M; You build]** `/images/*` moves behind the same guard as the API.
+  Web image tags, the two apps and any push that carries an image address change together.
+- **M2.7 [Opus, M; Fable reads]** The exit test: two spines, two ports, two homes, and nothing crosses.
+  A thread, a memory, a file and a schedule made in one are invisible to the other; the second spine holds
+  none of the first one's keys, tokens or Chrome; a `file://` or loopback address is refused. This is crude
+  multi-user with no hub, and the first place a leak would show.
+- **M2.8 [Fable designs, Opus builds, M; You rehearse]** `migrate-home`: dry run, space check, stop the
+  service, back up the database, move, write a manifest, `--undo`. Rehearsed on a copy of your database.
+  When the Mini adopts a home is D14.
+
+### M3. Seams: one way in, and a switch for each feature (no files move)
+
+- **M3.1 [Fable, L]** The host contract, written into PLATFORM section 9 and as types: what a feature may
+  register, in what order, what happens when one throws at start, and the two context hooks with the rule
+  that keeps the prompt prefix byte-stable. Reviewed before M3.2 starts.
+- **M3.2 [Fable, then Opus, then Sonnet, XL]** The route table. Fable writes the dispatcher: the auth check,
+  the narrow-token special cases and the routes served before auth are interleaved in `src/server.ts` today,
+  and they stay first, single and unchanged. A one-off script lists today's routes from the if-chain into a
+  fixture. Opus moves the first two areas into `src/routes/<area>.ts` with no handler body changed; Sonnet
+  does the rest to the same pattern and touches nothing above the handlers. Judge: the fixture matches, and
+  every existing route test passes untouched.
+- **M3.3 [Opus, M]** The job registry: the sixteen `setInterval` calls in `server.ts` become named jobs
+  with an overlap guard and a line each in `/api/status`, intervals unchanged. The two that start at module
+  level (`src/stall.ts`, `src/events.ts`) are listed and left.
+- **M3.4 [Fable, L]** Tools register through the host. `src/tools/index.ts` is a gate file and its order is
+  the prompt's order, so order and descriptions are preserved exactly and a duplicate name is refused. The
+  tool names hard-coded in `agent.ts`, `harness.ts`, `decision-card.ts`, `tool-docs.ts`, `plan.ts`,
+  `undo.ts` and `builds.ts` become facts a tool declares about itself.
+- **M3.5 [Fable, L]** Hook points in the gate files: `src/runner.ts` stops importing heads-up dates,
+  learning, recipes and projects by name; `src/broker.ts` stops importing learning's friction log. The
+  prompt snapshot must be byte-identical before and after.
+- **M3.6 [Opus, M]** Hook points outside the gate files: `today.ts`, `overview.ts`, `digest.ts`, the
+  `prune()` in `server.ts`, the internal key prefixes in `src/memory/store.ts`.
+- **M3.7 [Opus, S; Fable does the gate lines]** Shared helpers leave feature folders: the SSRF-safe fetcher
+  (`src/headsup/research/net.ts`), quiet hours (`src/headsup/prefs.ts`), the secret-shaped-value check
+  (`src/recipes/store.ts`). The one-line import change in `src/outgoing.ts` is Fable's.
+- **M3.8 [Fable designs, Opus builds, M]** Migrations with a version table. Today's `CREATE` and `ALTER`
+  sites are the frozen baseline. Steps add and never rewrite, so the previous commit can still open the
+  database. A non-empty set backs up that file first, and `update.sh` restores that copy when it is asked
+  to move to an older commit.
+- **M3.9 [Fable, M]** Settings per feature, in the home, changed from a person's click and by no tool.
+  Guard floors and feature ceilings (the `.env` rule in `src/modes.ts`) stay in the environment in solo mode
+  and in `instance.json` in hub mode, never in this file. In solo, existing variables keep working.
+- **M3.10 [Fable, L]** The switch. A home has a list of features that are on; a feature that is off
+  registers nothing, so its tools, routes, jobs and menu items do not exist in that spine. The list is a
+  control file. Changing it restarts the spine. With everything on, the parity test matches.
+- **M3.11 [Opus, M; You build]** `GET /api/capabilities`, and all three menus show only what is on. On the
+  web, one registry replaces the four hand-synced edits. The shared menu fixture gains an "available"
+  column.
+- **M3.12 [Fable, M]** The architecture test learns layers: the core may not import a feature, a feature
+  may not import another's internals, with today's violations in an allowlist that shrinks. A home with
+  every feature off still chats, remembers, reads files and the web, schedules and asks for approval;
+  `npm run check:core` proves it and records the size of the base prompt.
+
+### M4. The hub
+
+- **M4.1 [Fable, M]** The hub and spine protocol and its threat model, written (PLATFORM sections 5, 6, 8,
+  14). It includes the fence round the lock-screen routes: a sessionless request is forwarded only for two
+  exact method-and-path shapes, only with a narrow token, marked "approval only", and the spine then accepts
+  nothing else on it. Today's `server.ts` falls through to the general token there, which the hub would be
+  supplying.
+- **M4.2 [Fable, L]** Accounts and sessions in `src/hub/`: scrypt, hashed session tokens, cookie flags, the
+  origin check, per-account throttling, the setup code, invitations, resets. Tests first for every boundary.
+- **M4.3 [Fable, M]** Importing your dashboard token as a legacy device token, so your iPhone, Mac, share
+  extension and desk device keep working unchanged. Pairing for new devices is M5.2.
+- **M4.4 [Fable, L]** The proxy: it picks the spine from the session, strips any header a client could use
+  to pose as the hub, and passes plain requests, event streams with no buffering, range requests for meeting
+  audio, and uploads. Tested against a fake spine.
+- **M4.5 [Fable writes the environment, Opus the rest, M]** The supervisor: start each home's spine with the
+  explicit environment from M2.1 and its time zone, health check, restart with backoff, stop cleanly for an
+  update, one log per home. `update.sh` and the LaunchAgent learn to restart the hub and every spine.
+- **M4.6 [Fable, L]** The instance ceiling: its own deny-by-default function (not `narrowPolicy`, which
+  passes unlisted keys through). A key the ceiling does not grant is dropped. Browser mode becomes a policy
+  key, forced to headless with a profile in the home for members. Host-bound tools go to named homes. The
+  private-address rule is enforced inside Chrome on every request and redirect. Local-program MCP servers
+  and host-screen notifications are owner-only.
+- **M4.7 [Opus, M; Fable reads; You decide D20]** Members as their own system users, where D20 says so:
+  the supervisor starts a member's spine under that user, the home's files belong to it, and the install
+  step that creates it. Linux first.
+- **M4.8 [Opus, M; You measure]** Who goes next on a shared model, kept simple: one arbiter in the hub, a
+  person before background, round-robin by home, yield at a step boundary. Tests first for the ordering.
+  The hub also holds the cool-down for a shared key, so M1.6's state is shared. You measure chat latency on
+  the Mini with a second home running a schedule.
+- **M4.9 [Fable designs, Opus builds, L]** Google per person: sign-in through a hub callback in place of
+  loopback port 4477, read and write tokens in the person's home, scopes that never widen. Known limits to
+  record, not solve: the owner's Google client needs a registered HTTPS address, and an unverified client
+  in testing mode may issue tokens that expire in days (from memory; check Google's current rules first).
+  Without this, a second person has no mail or calendar.
+- **M4.10 [Opus, M; Fable reads]** Push through the hub: the hub holds the instance's key and sends; a home
+  keeps its device rows, quiet hours and caps; the payload carries the home id.
+- **M4.11 [Opus, L; Fable reads]** Administration and web sign-in: the sign-in and setup pages, people,
+  invitations, devices, which features exist here, providers, the ceiling, instance status. The session
+  cookie replaces `as_token` and `?token=` in the page. No route returns another home's content, and a test
+  says so for each one.
+- **M4.12 [Opus, M]** Usage per home and per provider, summed from what each spine reports, and an instance
+  cap for a shared key.
+- **M4.13 [Fable, S]** The hub's command line: start it, add or disable a person, reset a password, run a
+  spine command as a named person. Small, but it is credential handling and acting as someone.
+- **M4.14 [Fable, M]** Security read of M4. The injection eval gains multi-user cases: content planted in
+  one home must not cause any read of another, by a path, an address, the browser or a connector.
+- **M4.15 [You]** A second person on the Mini, with the hub on its own port and your install untouched.
+
+### M5. The three clients
+
+- **M5.1 [Opus, M]** The familiarity audit: what people coming from ChatGPT and Claude Code rely on in a
+  chat screen and a run view, what AgentSpine has under another name, what is missing. A table, one row
+  per behaviour, with a verdict. It also reads Dots and Muse for proactivity and integrations, as section
+  12 read Duet; neither has been read yet.
+- **M5.2 [Fable designs, Opus builds, L; You build]** Device pairing: a short code and a QR on the web, a
+  pairing screen on iPhone, Mac and the share extension in place of typing the token, scoped tokens,
+  revoking one device. The offline cache is keyed by server and account.
+- **M5.3 [Opus, XL; You build]** Build what M5.1 finds, all three clients, with the `ui-component-libraries`
+  skill and AgentSpine's own look: the chat-first layout, Stop, the collapsed steps of a run, slash
+  commands, shortcuts where there is a keyboard. The opening screen becomes a per-person setting (D16).
+- **M5.4 [Fable, M]** The two familiar controls that touch rules. Regenerate and edit-and-resend are offered
+  only on a turn whose run changed nothing outside, and history stays append-only. An approval shown in a
+  thread opens the full card (section 15's rule). "Always for this kind" is A2 and waits for that decision.
+- **M5.5 [Opus, M; You build]** The generic surfaces for a feature with no screen of its own: a settings
+  form from a schema, the dials, cards on Today. A starter set offered at first run if D18 says so.
+- **M5.6 [Fable, L]** The web client installs to the Home Screen and receives Web Push (D6): keys made per
+  instance, the payload encryption with `node:crypto` tested on the RFC's own vectors, push endpoints
+  accepted only as HTTPS on public addresses, a service worker that handles a push and a tap and caches
+  nothing private.
+- **M5.7 [Opus, M]** The desk device pairs as a device with a narrow scope; firmware and server together.
+- **M5.8 [Fable, M]** Security read of M5: cookie flags, what a QR code contains, deep links, where each
+  client keeps its token.
+
+### M6. Something people can download
+
+- **M6.1 [Opus, M]** The release build: types stripped, the web client built, a version stamped, the tests
+  run against the stripped copy (D11).
+- **M6.2 [Opus, L]** First run in the browser: the owner, one person or several, find or enter providers
+  and their order, a short answer-key check in the owner's spine, choose features, and one screen of what
+  leaves the machine.
+- **M6.3 [Opus, L; You sign]** The macOS installer: Node, the server, the Mac app and the LaunchAgent.
+  Developer ID signing and notarisation are yours.
+- **M6.4 [Opus, L]** Linux and a container image (D7): which features are absent there, an optional layer
+  for `ffmpeg` and speech, volumes, a health check, an example with a local model server.
+- **M6.5 [Sonnet, M]** Platform gates: every macOS-only call checked against its feature's declared
+  platforms, Chrome and `pdftotext` found and not assumed, and M0.9's Linux run green for the core and the
+  portable features.
+- **M6.6 [Fable scans, Sonnet prepares, M; You decide]** The public repository: one commit of the cleaned
+  tree, a secret scan, the licence (D8), a security contact, bundle ids moved to a gitignored
+  `Local.xcconfig` (it edits the `.pbxproj`, so it waits for your OK). This plan and `docs/archive/` stay
+  out. These are section 11's two open items.
+- **M6.7 [Sonnet, L]** The guides: solo on a Mac, a household on a Mac, a team on Linux, upgrading, running
+  an instance. The README becomes a core guide plus a catalogue of features. Each one says plainly what
+  the host owner can read.
+- **M6.8 [Fable, S]** Updates: an optional version check that sends nothing about the install. It is a call
+  that leaves the machine, so the label.
+- **M6.9 [You]** Two clean machines, a Mac with no developer tools and a Linux box, each guide followed word
+  for word.
+
+### M7. Before anyone else relies on it
+
+- **M7.1 [Fable, L]** A full security audit with the `security-audit` skill: sign-in, sessions, the proxy,
+  separation between homes, feature loading, provider keys, push payloads, first run.
+- **M7.2 [Fable, M]** A privacy read: every way text or audio leaves a machine, by provider class and
+  acceptance, checked against what the first-run screen claims.
+- **M7.3 [Opus, M; You host]** A week's soak with five synthetic homes on a Mini-sized box: memory, fairness
+  on the shared model, schedules on time, pushes delivered. The numbers go in PLATFORM.md.
+- **M7.4 [You]** The Mini moves to hub mode, if D14 says so, after the way back has been rehearsed on a copy.
+- **M7.5 [You]** One real second person, and one person on cloud models only.
+
+### Later: not in the first version (D22)
+
+Nothing above depends on these.
+
+- **L1 [Sonnet, Opus and Fable by difficulty, XL]** Move each feature's files under `plugins/<id>/`. The
+  switch in M3.10 already delivers the small core; this is tidiness. Clean ones first (`weather`, `boards`,
+  `images`, the carousel), then `site-audit`, `clients`, `study`, `social`, then the tangled ones. Token and
+  tool pins move as path edits only, with a Fable read.
+- **L2 [Fable, XL]** `meetings` cut free of knowledge: the two-way import, 450 lines of routes, "volatile
+  context goes last" kept under test, dictation no longer borrowing the meeting session.
+- **L3 [Fable, then Sonnet, L]** `src/config.ts` split, the gate part kept and each feature's constants
+  moved out.
+- **L4 [Fable designs, Opus builds, L]** Connectors that need a sign-in (D17), after M1.3.
+- **L5 [Fable, M]** Passkeys and one-time codes.
+
+### Order, and where it can stop
+
+M0, M1, M2, M3, M4, M5, M6, M7, in that order. M1 touches the model layer and M2 the paths, so the two can
+alternate task by task once M0 is done, but never two tasks on `src/config.ts` at once. M5.1 (the audit) can
+be done any time. M6.1, M6.5 and M6.7 can start once M3 is steady.
+
+Places it can stop and still be better than today:
+- **After M0**: the remaining guards on your own install are closed, and the parity test exists.
+- **After M1**: solo on any model, several in order, with the privacy rule enforced by code.
+- **After M2**: two people can each run a spine by hand, on two ports, fully separate.
+- **After M3**: the small core, each feature a switch.
+- **After M5**: several people, signed in, on one address, with a screen a newcomer recognises.
+- **After M6**: a download.
+
+### What could go wrong
+
+- **It is too big.** 81 tasks before "Later", 24 of them large. The review's view was that the first draft
+  (80 tasks) would not finish, and this is not smaller: moving files went to "Later", but the security work
+  the review found took its place. What changed is the order (models first, each stage useful alone) and
+  the stop points. Treat M0 and M1 as the commitment and everything after as a choice made at each stop.
+- **It leans on Fable.** Fable leads 42 of the 81, up from 26 before the review, which moved the auth
+  boundary, the ways text leaves, and the environment from Opus and Sonnet. Sonnet leads 6 and takes part in
+  5 more (the bulk of the route move, M3.2, is Sonnet's). If that is too expensive, the honest lever is
+  scope (stop after M1 or M3), not relabelling security work.
+- **Separation is only as strong as the broker** while every spine is the same system user. M2.1,
+  M2.2, M4.6 and M4.14 are the work, and D20 is the stronger answer.
+- **Parity drifts.** The parity test and the prompt snapshot are the guard, their file is protected, and
+  they still cannot see behaviour or Swift screens.
+- **Going back to an older commit** gets harder once a schema version exists (M3.8, D14).
+- **The Mini gets slower** when a second person's work competes for one model. M4.8 measures it; solo mode
+  never pays it.
+- **Swift cannot be checked here.** Every client task waits on your build, so M5 moves at your pace.
+- **A cloud model behaves differently** from the small local one the prompts were tuned on. Profiles and
+  the per-provider evals (M1.7, M1.14) are the answer, and may show real prompt work is needed.
+- **"At its limit" is fuzzier than it sounds.** Providers report limits differently and some not at all
+  (M1.6). Expect to tune the table from real use.
+- **Push for other people** has no good answer without an Apple account or a relay (D6).
+- **Google sign-in for members** depends on Google's rules for unverified clients (M4.9).
+
+### What the review changed (2026-12-13)
+
+A second Fable session read the first draft against the code. Its blocking findings were each checked and
+were right:
+- A member's spine would have inherited your `.env`: your cloud key, search key, Chrome address and bind
+  host. Now a spine's environment is built for it (M2.1, M4.5) and the exit test checks credentials (M2.7).
+- `web_read` and the browser read local files through `file://`, in solo mode. Fixed the same day (M0.2,
+  now in the archive).
+- A member's browser would have attached to your logged-in Chrome by default. Browser mode becomes policy
+  (M4.6).
+- The lock-screen route by home id, built on today's token check, would have let anyone approve anything.
+  The fence is in M4.1.
+- There is no workplace flag, so accepting a cloud provider "for meetings" would have sent workplace
+  meetings out. M1.4 adds the mark first.
+
+Also changed: caps stay a stop and are not a reason to fall to the next provider (D19); limit detection is
+honest about the error-path work (M1.6); tool arguments are covered by the rail (M1.3); the ceiling is its
+own deny-by-default function (M4.6); settings, the database and the token folder become control files
+(M2.2, M3.9); rollback is planned for (M3.8, D14); the protected list is widened before the stop rule is
+relied on (M0.5); the dispatcher that holds the auth check, the proxy, Web Push, the hub's command line and
+the update check moved to Fable; per-person Google moved up beside the hub (M4.9); models moved first;
+moving files into `plugins/` moved out of the first version (D22); separate system users became a decision
+(D20); consumer subscriptions became a stated cut (D21).
+
+Not taken from the review: dropping Web Push and native pairing entirely. Web Push is the only client a
+stranger can use without an Apple developer account, so it stays, late. Pairing stays because a shared
+token for several people is the thing being replaced; your own devices ride the legacy token meanwhile.
+
+### Yours to decide
+
+Nobody was at the keyboard when this was written, so each has a recommendation and nothing waits on a
+question that was not asked.
+
+- **D1. One file and one process per person.** **Decided 2026-12-13: yes.** It confirms section 11's lean and is the
+  only option that does not put an owner clause on about 77 tables.
+- **D2. No sharing between people in the first version.** Recommended: yes. Shared projects are a design of
+  their own.
+- **D3. A person may accept a cloud provider for kinds of private content.** Per home, per provider, per
+  kind of source, off by default, your install unchanged, projects marked "never leaves" excluded (M1.4),
+  reflection and the learners excluded. **Decided 2026-12-13: yes.** Without it a cloud-only install either leaks by
+  accident (today) or cannot read mail at all. This reopens the local-first rule, touches LEARNING
+  invariants 1 and 4, and folds in A5.
+- **D4. Plugin code from outside the repository.** Recommended: no. "Installing community skills from a
+  hub" stays in the not-taking list.
+- **D5. Knowledge stays in the core.** Recommended: yes. It is the main direction (section 8) and is tied
+  to projects and the inbox.
+- **D6. What other people use as a client.** Recommended: the web client on the Home Screen with Web Push.
+  The native apps stay build-it-yourself. No push relay, which would be a service you run.
+- **D7. Where it installs.** Recommended: a clone, then a Mac installer, then a Linux container image; not
+  Windows. The image is a way to install, not the "Docker workspace containers" in "Not doing".
+- **D8. The licence, the name, and the public repository.** No recommendation on the licence beyond this:
+  permissive (MIT or Apache-2.0) if you want it used widely; AGPL if you want hosted copies kept open.
+- **D9. Quiet hours, the daily cap and "the local day" per person, in their time zone.** Recommended: yes.
+  It amends the ground rule that reads the server's clock.
+- **D10. The Anthropic adapter: the official SDK as a third runtime dependency, or `fetch`.** Recommended:
+  the SDK. That API changed shape several times this year and the SDK follows it; `openai` set the
+  precedent. `fetch` is workable, as `src/llm.ts` shows, if you would rather hold at two.
+- **D11. A release is a type-stripped copy.** Recommended: yes. Development keeps no build step.
+- **D12. Sign-in in the first version: a password and paired devices.** Recommended: yes, with passkeys and
+  one-time codes later and single sign-on not planned.
+- **D13. Host-bound features are owner-only unless you name a home.** The Apple tools, the server's
+  microphone, declared commands and git, a logged-in Chrome, host-screen notifications, local-program MCP
+  servers. Recommended: yes.
+- **D14. When the Mini adopts a home, whether it ever runs the hub, and rollback.** Recommended: adopt a
+  home after M3 is steady; move to the hub at M7.4, so you use what you ship. Accept that once a schema
+  version lands, going back past it means restoring the copy `update.sh` kept, not just checking out.
+- **D15. Where this sits in the priority order.** Section 8 is the main direction and this would take its
+  place for a long stretch. **Decided 2026-12-13: M0 and M1 now, then decide again at that stop.** Section 8
+  stays the main direction for everything after M1.
+- **D16. Which screen opens first.** Recommended: chat for a new install; a per-person setting; yours stays
+  on Today (section 15).
+- **D17. Connectors that need a sign-in (hosted MCP with OAuth).** In "Not doing" today. Recommended: yes
+  for the distributed product, after M1.3, per person, each server declaring `privateOutput`; "Later", not
+  the first version. Your install can leave them off.
+- **D18. A starter set of proactive features at first run** (the check-in, Heads-up, the morning brief, each
+  on Watch). Recommended: yes, offered and not forced. It needs M4.9 for anyone but you.
+- **D19. Should a token cap send a run to the next provider?** Recommended: no. `src/cloud-cap.ts` decided
+  a cap is a stop, because it exists to catch a stuck loop. Caps become per provider, so a cap on one does
+  not silence the rest for new runs.
+- **D20. Members' spines as their own system users.** **Decided 2026-12-13:** yes on Linux and in the container image,
+  where it is cheap; optional on a Mac, where it needs an administrator password and a LaunchDaemon per
+  member. It makes separation a matter of file permissions and not only of care.
+- **D21. "Plan usage" means API limits here, not a ChatGPT or Claude subscription.** **Decided 2026-12-13: API keys only.** Using a consumer
+  subscription's sign-in from another program is generally outside those plans' terms. Recommended: API
+  keys only, said plainly at setup. If you meant subscriptions, say so and it becomes its own question.
+- **D22. The first version stops at switches; moving files into `plugins/` is later.** Recommended: yes.
 
 ---
 
