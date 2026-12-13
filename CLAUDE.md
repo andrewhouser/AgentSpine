@@ -32,9 +32,12 @@ The author's setup, as an example of the split this project expects; yours will 
 - **AgentSpine host**: a Mac Mini M4, **16 GB**. It runs the dashboard/API/scheduler as the
   LaunchAgent `local.agentspine.dashboard`, from the clone on its WorkDrive volume.
   `update.sh` pulls, installs, builds and restarts it there. It can't host the LLM, so never move
-  inference onto it.
-- **MacBook Pro** (M3 Pro, 18 GB): where development happens. Claude Code runs here and on the
-  16 GB Mini, so anything machine-specific belongs in each machine's `~/.claude`, not here.
+  inference onto it. **Development and `npm run check` happen here too** (from 2026-12-13), in that
+  same clone: a change to `src/` goes live at the dashboard's next restart, so leave the restart to
+  the author, and anything that binds a port takes a free one, never 8787. Its `personal-terms.txt`
+  is the tripwire's list of record.
+- **MacBook Pro** (M3 Pro, 18 GB): development used to happen here; Claude Code still runs on
+  both, so anything machine-specific belongs in each machine's `~/.claude`, not here.
 
 ## Commands
 
