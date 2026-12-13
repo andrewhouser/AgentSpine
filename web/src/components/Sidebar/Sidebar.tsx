@@ -182,7 +182,7 @@ export const Sidebar = ({
     <nav className={styles.sidebar}>
       <div className={styles.head}>
         <span className={styles.brand}>
-          <SpineMark />
+          <ApexMark />
           AgentSpine
         </span>
         <button aria-label="Hide sidebar" className={styles.collapse} onClick={onCollapse} title="Hide sidebar (⌘B)" type="button">
@@ -262,11 +262,17 @@ export const Sidebar = ({
   );
 };
 
-/** The spine mark beside the name: a short line with two joints, as in the mock. */
-const SpineMark = () => (
-  <svg aria-hidden="true" height="26" viewBox="0 0 12 26" width="12">
-    <line stroke="currentColor" strokeLinecap="round" strokeWidth="2.4" x1="6" x2="6" y1="3" y2="23" />
-    <circle cx="6" cy="3" fill="currentColor" r="3" />
-    <circle cx="6" cy="23" fill="currentColor" r="3" />
+/** Match the Apex geometry in the native clients and app icons. */
+const ApexMark = () => (
+  <svg aria-hidden="true" height="26" viewBox="0 0 100 100" width="26">
+    <path
+      d="M21 78 L50 22 L79 78"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="18"
+    />
+    <circle cx="50" cy="67.5" fill="currentColor" r="8.5" />
   </svg>
 );

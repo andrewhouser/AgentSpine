@@ -125,9 +125,9 @@ struct MacSidebar: View {
     /// 2026-12-01; they are now the Ask row and the two small buttons beside "Recent".
     private var header: some View {
         HStack(spacing: Spine.Space.md) {
-            SpineMark()
+            ApexMark()
                 .fill(Spine.Palette.sidebarText)
-                .frame(width: 10, height: 26)
+                .frame(width: 26, height: 26)
                 .accessibilityHidden(true)
             Text("AgentSpine")
                 .font(SpineFont.headline(24))

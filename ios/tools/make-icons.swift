@@ -1,10 +1,7 @@
-// Regenerates the app icons from the spine mark in "AgentSpine UI Directions".
+// Regenerates the Apex app icons for iOS, macOS and the web.
 //
 //   swiftc -o /tmp/make-icons ios/tools/make-icons.swift && /tmp/make-icons ios web/public
 //
-// Writes the iPhone icon, the Mac icon set and the web client's favicon and touch icon. The mark is five stacked shapes: a thin spine
-// with a bulb near each end and a hollow ring (the open node, the one waiting on you) in the
-// middle. Units below are the mock's, 132 tall and 50 wide; keep SpineMenuMark.swift in step.
 import AppKit
 
 /// A colour from a token hex value, tagged sRGB so it is the same colour the app draws.
@@ -13,36 +10,17 @@ func srgb(_ hex: Int, _ a: CGFloat = 1) -> CGColor {
             components: [CGFloat(hex >> 16 & 255) / 255, CGFloat(hex >> 8 & 255) / 255, CGFloat(hex & 255) / 255, a])!
 }
 
-func spinePath(height: CGFloat, centerX: CGFloat, top: CGFloat) -> CGPath {
-    let k = height / 132
-    func y(_ u: CGFloat) -> CGFloat { top + u * k }
-    let p = CGMutablePath()
-    func circle(_ cy: CGFloat, _ r: CGFloat, clockwise: Bool = false) {
-        p.addPath(CGPath(ellipseIn: CGRect(x: centerX - r * k, y: y(cy) - r * k, width: 2 * r * k, height: 2 * r * k),
-                         transform: nil))
-    }
-    func capsule(_ y0: CGFloat, _ y1: CGFloat, _ w: CGFloat) {
-        let r = CGRect(x: centerX - w / 2 * k, y: y(y0), width: w * k, height: (y1 - y0) * k)
-        p.addPath(CGPath(roundedRect: r, cornerWidth: w / 2 * k, cornerHeight: w / 2 * k, transform: nil))
-    }
-    capsule(0, 40, 12)          // top nub into the upper bulb
-    circle(35, 20)              // upper bulb
-    circle(67, 25)              // ring, hole cut below
-    circle(97, 20)              // lower bulb
-    capsule(92, 132, 12)        // lower bulb into the bottom nub
-    return p
-}
+/// Apex on a 100-unit canvas. Match the geometry in the Mac and web sidebars.
+func apexPath() -> CGPath {
+    let arch = CGMutablePath()
+    arch.move(to: CGPoint(x: 21, y: 78))
+    arch.addLine(to: CGPoint(x: 50, y: 22))
+    arch.addLine(to: CGPoint(x: 79, y: 78))
 
-func fillMark(_ c: CGContext, height: CGFloat, centerX: CGFloat, top: CGFloat) {
-    let k = height / 132
-    // The hole is cut by filling the outer shapes, then the hole with the destination-out
-    // blend on a separate layer, so it works over any background.
-    c.beginTransparencyLayer(auxiliaryInfo: nil)
-    c.addPath(spinePath(height: height, centerX: centerX, top: top)); c.fillPath()
-    c.setBlendMode(.clear)
-    c.fillEllipse(in: CGRect(x: centerX - 12 * k, y: top + 55 * k, width: 24 * k, height: 24 * k))
-    c.setBlendMode(.normal)
-    c.endTransparencyLayer()
+    let mark = CGMutablePath()
+    mark.addPath(arch.copy(strokingWithWidth: 18, lineCap: .round, lineJoin: .round, miterLimit: 1))
+    mark.addEllipse(in: CGRect(x: 41.5, y: 59, width: 17, height: 17))
+    return mark
 }
 
 func master() -> CGImage {
@@ -56,13 +34,11 @@ func master() -> CGImage {
         srgb(0x2F5A45),   // sidebarActive, top
         srgb(0x1F4232)] as CFArray, locations: [0, 1])!
     c.drawLinearGradient(g, start: CGPoint(x: 0, y: CGFloat(n)), end: CGPoint(x: 0, y: 0), options: [])
-    let h: CGFloat = 600, top = (CGFloat(n) - h) / 2
-    // A soft shadow, then the mark in the rail's text colour, as the sidebar draws it.
-    c.saveGState()
-    c.setShadow(offset: CGSize(width: 0, height: -8), blur: 40, color: srgb(0x0B1812, 0.45))
+    c.translateBy(x: 0, y: CGFloat(n))
+    c.scaleBy(x: CGFloat(n) / 100, y: -CGFloat(n) / 100)
     c.setFillColor(srgb(0xF3EFE6))
-    fillMark(c, height: h, centerX: CGFloat(n) / 2, top: top)
-    c.restoreGState()
+    c.addPath(apexPath())
+    c.fillPath()
     return c.makeImage()!
 }
 
