@@ -7,6 +7,8 @@
 import { SHOW_HOST, SHOW_NAME, checker } from "./instagram-fixtures.mjs";
 
 // Before the import: config.ts reads it once. The suite needs no other isolation (text.ts touches nothing).
+// A folder with no settings files, so this machine's settings/social.json cannot win over the variables below.
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-social-text-settings";
 process.env.SOCIAL_SHOW_HOST = SHOW_HOST;
 process.env.SOCIAL_SHOW_NAME = SHOW_NAME;
 

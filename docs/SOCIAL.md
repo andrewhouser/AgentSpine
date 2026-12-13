@@ -47,13 +47,15 @@ runner posts approved rows at their slot, with the poster image and alt text.
    then Bluesky keeps up to three tags while they fit in 300 graphemes and Threads keeps none
    (Threads makes one topic tag per post and shows the rest as plain text). A kit post may carry its
    own `bluesky` or `threads` text, used as written; a row over the limit is blocked with a message
-   that says to add one. Alt text is the kit's `alt` if present, else "<`SOCIAL_SHOW_NAME`> poster."
-   (from `.env`; "Poster." when unset) and the caption's first paragraph.
+   that says to add one. Alt text is the kit's `alt` if present, else "<`showName`> poster."
+   (from `settings/social.json`; "Poster." when unset) and the caption's first paragraph.
 4. **Links carry the platform as a source tag.** On Bluesky each mention of the show's site,
-   `SOCIAL_SHOW_HOST` in `.env` (for example `djhouser.live`, or a subdomain such as
+   `showHost` in `settings/social.json` (for example `djhouser.live`, or a subdomain such as
    `cueforge.djhouser.live`), becomes a link facet to `https://…?src=bluesky`, so the site's source
    tracking can count Bluesky listeners. With it unset no mention is a link. It moved out of
-   `src/social/rules.ts` on 2026-12-13 because it names you (the personal-details tripwire). Threads links
+   `src/social/rules.ts` on 2026-12-13 because it names you (the personal-details tripwire), into `.env`
+   as `SOCIAL_SHOW_HOST` and then into the settings file the same day; the variable is still read when the
+   file does not set the key. Threads links
    the site name as written, with no tag. The facets are made from the approved text by code at post
    time; they are not part of the approval hash, so a change to that code changes where an approved
    link points.
@@ -113,9 +115,10 @@ runner posts approved rows at their slot, with the poster image and alt text.
    "threads": { "enabled": true, "account": "<your Threads username>", "liveStatusUrl": "https://djhouser.live/api/status" }
    ```
 
-   With no `publish` key both are dry runs. In `.env`, set `SOCIAL_SHOW_HOST=djhouser.live` (your
-   show's site) so mentions of it become tagged links, and `SOCIAL_SHOW_NAME="DJ Houser Live"` so a
-   poster's default alt text names the show; restart the dashboard after.
+   With no `publish` key both are dry runs. Copy `settings/social.example.json` to
+   `settings/social.json` and set `showHost` (your show's site) so mentions of it become tagged links,
+   and `showName` so a poster's default alt text names the show; restart the dashboard after. A broken
+   file stops the social posts with an error that names it, rather than posting without links.
 2. **Bluesky app password.** In Bluesky: Settings > Privacy and security > App passwords > Add.
    Then, on the AgentSpine host, paste it when the command waits, and press Ctrl-D:
    `npm run bluesky -- token`, then `npm run bluesky -- verify`.

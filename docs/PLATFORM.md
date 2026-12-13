@@ -201,7 +201,7 @@ The costs, stated plainly:
   homes/<home id>/
     spine.db
     policy.json  modes.json  profile.md  goals.md  inbox-rules.md  watch-list.md  meeting-moves.md  agents/
-    plugins/<id>.json   one settings file per plugin, checked against its schema (section 9)
+    settings/<id>.json  one settings file per plugin, checked against its schema (section 9)
     secrets/            this person's tokens: Google read and write, social, their own provider keys
     attachments/  inbox/  images/  drafts/  backups/  files/  meeting-audio/  site-audits/
 ```
@@ -218,7 +218,7 @@ Rules:
   `src/protected-paths.ts` names files relative to a checkout and would not cover a home somewhere else.
 - A second rule is new: **no tool may read or write anything under the data root outside its own home**, for
   every tool that takes a path or an address, whatever the policy says.
-- Inside its own home a tool still may not touch `spine.db`, `plugins/` or `secrets/`. They join the
+- Inside its own home a tool still may not touch `spine.db`, `settings/` or `secrets/`. They join the
   control files. Settings change from a person's click, as policy does.
 
 ## 5. Isolation: what is promised and what is not
@@ -502,13 +502,21 @@ it:
 
 `.env` keeps what belongs to the machine: ports, model addresses, paths, the bind host, and the feature
 ceilings and guard floors (`src/modes.ts`), which move to `instance.json` in hub mode. Everything a feature
-needs to know about the person goes in that person's `plugins/<id>.json`, checked against the schema the
+needs to know about the person goes in that person's `settings/<id>.json`, checked against the schema the
 plugin declares with `settings.define`, and edited through the form every client draws from that schema.
 Secrets a plugin needs go in the home's `secrets/<id>.json` (0600), never in the settings file, so a settings
 file can be shown, diffed and backed up. Both are control files: a person's click changes them, no tool does.
 In solo mode, until a feature moves, its existing environment variables still work, and the settings file
-wins where both are set. The first to move are `SOCIAL_SHOW_HOST` and `SOCIAL_SHOW_NAME`, which went into
-`.env` on 2026-12-13 only because this file did not exist yet.
+wins where both are set.
+
+The folder is `settings/`, not `plugins/`: `plugins/<id>/` is kept for feature code if it ever moves there (L1),
+and a tool must still be able to write code where a control folder would forbid it. Built 2026-12-13 for solo
+mode, where the home is the checkout (`src/settings.ts`, `SETTINGS_DIR` to point elsewhere): a feature
+declares its fields with `defineSettings`, the file is read once on first use and kept until a restart, a
+missing file is normal, and a broken one (not JSON, not one object, a field of the wrong type) throws, naming
+the file, so a typo cannot quietly drop a setting. The first feature moved is `social` (`settings/social.json`:
+`showHost`, `showName`, which had been `SOCIAL_SHOW_HOST` and `SOCIAL_SHOW_NAME` in `.env` for a day). Not
+built yet: the form, secrets per feature, and the other features' variables.
 
 ### Out-of-process plugins
 
@@ -518,7 +526,7 @@ spine enforces rather than trusts:
 - **identity**: id, version, publisher, source address, and the hash of the package;
 - **tools**: name, description, argument schema, reversibility tier, `privateOutput`, `confirmWhenUnattended`;
   the broker classifies and confirms them like any tool, and a tool the manifest does not declare is refused;
-- **settings**: the schema for `plugins/<id>.json`, and the names of any secrets it needs;
+- **settings**: the schema for `settings/<id>.json`, and the names of any secrets it needs;
 - **network**: the hosts it may reach;
 - **core requests**: which of the narrow `core.*` requests it may make (below);
 - **platforms**, and any jobs with their intervals, which the spine runs for it.

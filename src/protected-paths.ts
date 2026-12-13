@@ -70,6 +70,8 @@ const CONTROL_PATHS = ["policy.json", "profile.md", "goals.md", "modes.json", "m
 // The units folder, relative to a checkout. Not config.ts's AGENTS_DIR (this install's own folder, which only
 // agents.ts reads): this is the same folder in whichever checkout a command ran in, and it is only ever put back.
 const UNITS_FOLDER = "agents";
+// Each feature's settings (src/settings.ts), relative to a checkout, the same way: `settings/*.json`.
+const SETTINGS_FOLDER = "settings";
 
 const LOWER = new Set(PROTECTED_PATHS.map((p) => p.toLowerCase()));
 
@@ -180,16 +182,17 @@ export const keepingProtected = async <T>(
   if (!base) return { putBack: [], value: await fn() };
 
   const abs = (rel: string): string => path.join(base, ...rel.split("/"));
-  const agentFiles = (): string[] => {
+  const folderFiles = (folder: string, ext: string): string[] => {
     try {
       return fs
-        .readdirSync(abs(UNITS_FOLDER))
-        .filter((f) => f.toLowerCase().endsWith(".md"))
-        .map((f) => `${UNITS_FOLDER}/${f}`);
+        .readdirSync(abs(folder))
+        .filter((f) => f.toLowerCase().endsWith(ext))
+        .map((f) => `${folder}/${f}`);
     } catch {
       return [];
     }
   };
+  const agentFiles = (): string[] => [...folderFiles(UNITS_FOLDER, ".md"), ...folderFiles(SETTINGS_FOLDER, ".json")];
   const before = new Map<string, Buffer | null>();
   const linkedBefore = new Set<string>();
   for (const rel of [...PROTECTED_PATHS, ...CONTROL_PATHS, ...agentFiles()]) {
@@ -199,7 +202,7 @@ export const keepingProtected = async <T>(
 
   const restore = (): string[] => {
     const putBack: string[] = [];
-    // A unit file the command created is as much a change as one it edited.
+    // A unit or settings file the command created is as much a change as one it edited.
     for (const rel of agentFiles()) if (!before.has(rel)) before.set(rel, null);
     for (const [rel, was] of before) {
       const now = readOrNull(abs(rel));

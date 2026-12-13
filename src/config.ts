@@ -1126,6 +1126,10 @@ export const DB_PATH = env.SPINE_DB_PATH ?? path.join(BASE, "spine.db");
 export const POLICY_PATH = env.POLICY_PATH ?? path.join(BASE, "policy.json");
 // The trust dials' store (src/modes.ts). Overridable for the same reason as POLICY_PATH.
 export const MODES_PATH = env.MODES_PATH ?? path.join(BASE, "modes.json");
+// Each feature's settings, one JSON file per feature (src/settings.ts, PLATFORM section 9). A control
+// folder like agents/. Overridable for the same reason as POLICY_PATH. Not `plugins/`: that name is kept
+// for feature code if it ever moves there (PLAN-open-work section 22, L1), which tools must still write.
+export const SETTINGS_DIR = env.SETTINGS_DIR ?? path.join(BASE, "settings");
 export const GOALS_PATH = path.join(BASE, "goals.md");
 // The moves you make in a meeting, in your words (section 18, W4). Yours, gitignored, and no tool may write it.
 export const MEETING_MOVES_PATH = env.MEETING_MOVES_PATH ?? path.join(BASE, "meeting-moves.md");
@@ -1198,14 +1202,6 @@ export const INSTAGRAM_TOKEN_PATH = env.INSTAGRAM_TOKEN_PATH ?? path.join(CONFIG
 // long-lived token. Neither goes in policy.json, the database or a log line.
 export const BLUESKY_TOKEN_PATH = env.BLUESKY_TOKEN_PATH ?? path.join(CONFIG_DIR, "bluesky-session.json");
 export const THREADS_TOKEN_PATH = env.THREADS_TOKEN_PATH ?? path.join(CONFIG_DIR, "threads-token.json");
-// The show's site, such as `example.com`: each mention of it (or a subdomain) in a post becomes a link
-// tagged `?src=<platform>`, so the site's source tracking can say which platform a listener came from.
-// It lives here and not in src/social/rules.ts because it names you (test/personal-tripwire.test.mjs).
-// Empty = no show links: the text is posted as written and hashtags still work.
-export const SOCIAL_SHOW_HOST = (env.SOCIAL_SHOW_HOST ?? "").trim().toLowerCase();
-// The show's name, which starts a poster's alt text when the kit gives none: "<name> poster. <first
-// paragraph>". Here and not in src/social/text.ts for the same reason. Empty = "Poster. <first paragraph>".
-export const SOCIAL_SHOW_NAME = (env.SOCIAL_SHOW_NAME ?? "").trim();
 // Where a picture chosen in the dashboard's post editor is hosted: the key, bucket and public address of one
 // object store bucket that holds nothing else. Same handling as the token above, and named by
 // src/instagram/media.ts alone. Absent, the editor takes an address and offers no file picker.

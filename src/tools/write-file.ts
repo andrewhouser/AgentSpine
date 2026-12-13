@@ -34,7 +34,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { BASE, MEETING_MOVES_PATH } from "../config.ts";
+import { BASE, MEETING_MOVES_PATH, SETTINGS_DIR } from "../config.ts";
 import { recordDeliverable } from "../deliverables.ts";
 import { expand, insideWritable, real, realForWrite } from "../fs-scope.ts";
 import { listSources } from "../projects/store.ts";
@@ -230,6 +230,10 @@ export const isManifest = (target: string): boolean => {
  *                      (PLAN-open-work section 18, W4). It goes into a prompt as ours, and a move a
  *                      tool could add there is advice put in your ear mid-meeting.
  *
+ *   - `settings/*.json` — each feature's settings (src/settings.ts, M3.9). Like `.env`, which they
+ *                      replace for a feature: a host a tool could change there is where a post's
+ *                      links point, and a setting is changed by a person, as a policy is.
+ *
  * `.env` needs no entry: it is hidden, and hidden paths are refused below.
  *
  * Source under `src/` is deliberately NOT here. Changing this project's code is work the
@@ -250,7 +254,9 @@ export const isControlFile = (target: string): boolean => {
   const t = realForWrite(target);
   if (controlFiles().includes(t)) return true;
   const agents = path.join(real(BASE), "agents");
-  return t === agents || t.startsWith(agents + path.sep);
+  if (t === agents || t.startsWith(agents + path.sep)) return true;
+  const settings = realForWrite(SETTINGS_DIR);
+  return t === settings || t.startsWith(settings + path.sep);
 };
 
 export const WRITE_EXTENSIONS = [...DOCUMENT_EXTENSIONS, ...WEB_EXTENSIONS, ...CODE_EXTENSIONS];
@@ -318,7 +324,7 @@ export const textTargetGate = (policy: Policy, target: string, { ext = true } = 
     return {
       allowed: false,
       reason:
-        `${target} is one of AgentSpine's own control files (policy.json, profile.md, goals.md, modes.json, agents/*.md, src/area-map.md). ` +
+        `${target} is one of AgentSpine's own control files (policy.json, profile.md, goals.md, modes.json, agents/*.md, settings/*.json, src/area-map.md). ` +
         `No tool may write them — permissions and trusted context are changed in the dashboard, by a person. ` +
         `Say what you would change and why, and let the user make the edit.`,
     };

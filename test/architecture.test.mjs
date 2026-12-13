@@ -289,6 +289,11 @@ check("area-map.ts makes no file-writing call", FS_WRITE.test(sources["src/area-
 check("the map is a control file", /real\(AREA_MAP_PATH\)/.test(sources["src/tools/write-file.ts"]), true);
 check("only the runner asks for it", filesMatching(/\bareaMapFor\s*\(/).filter((f) => f !== "src/area-map.ts"), ["src/runner.ts"]);
 check("the committed map exists", fs.existsSync(path.join(SRC, "area-map.md")), true);
+console.log("\nA FEATURE'S SETTINGS: READ BY ONE MODULE, WRITTEN BY NONE");
+check("SETTINGS_DIR is named only where it is defined, read and guarded", filesMatching(/\bSETTINGS_DIR\b/), ["src/config.ts", "src/settings.ts", "src/tools/write-file.ts"]);
+check("settings.ts makes no file-writing call", FS_WRITE.test(sources["src/settings.ts"]), false);
+check("the settings folder is a control folder", /realForWrite\(SETTINGS_DIR\)/.test(sources["src/tools/write-file.ts"]), true);
+check("a command's changes there are put back", /SETTINGS_FOLDER/.test(sources["src/protected-paths.ts"]), true);
 console.log("\nEVERY SUITE RUNS: npm test lists each test/*.test.mjs");
 {
   // `npm test` is a hand-kept list, so a new suite that is not added to it never runs in `npm run check` and its

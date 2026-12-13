@@ -25,6 +25,8 @@ export const isolate = (name) => {
   process.env.MEDIA_STORE_PATH = path.join(root, "config", "r2-upload.json");
   process.env.EMBEDDINGS_URL = "";
   // An invented show site, so a suite never depends on (or names) the one in this machine's .env.
+  // Settings files from this suite's own folder, never this machine's settings/ (src/settings.ts).
+  process.env.SETTINGS_DIR = path.join(root, "settings");
   process.env.SOCIAL_SHOW_HOST = SHOW_HOST;
   process.env.SOCIAL_SHOW_NAME = SHOW_NAME;
   return root;

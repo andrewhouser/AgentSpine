@@ -8,8 +8,8 @@
  * `bluesky` or `threads` text instead, used as it is. Whatever comes out is what a person reads
  * and approves, verbatim; nothing is rewritten after approval.
  */
-import { SOCIAL_SHOW_HOST, SOCIAL_SHOW_NAME } from "../config.ts";
 import { MAX_TAGS, TEXT_MAX } from "./rules.ts";
+import { socialSettings } from "./settings.ts";
 import type { Platform } from "./rules.ts";
 
 const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -79,7 +79,8 @@ export const deriveText = (platform: Platform, caption: string, override?: null 
 export const deriveAlt = (caption: string, override?: null | string): string => {
   if (typeof override === "string" && override.trim()) return override.trim();
   const first = splitCaption(caption).body.split("\n\n")[0] ?? "";
-  const lead = SOCIAL_SHOW_NAME ? `${SOCIAL_SHOW_NAME} poster.` : "Poster.";
+  const { showName } = socialSettings.get();
+  const lead = showName ? `${showName} poster.` : "Poster.";
   return first ? `${lead} ${first}` : lead;
 };
 
@@ -90,10 +91,15 @@ export interface Facet {
   index: { byteEnd: number; byteStart: number };
 }
 
-// Null when no show host is set (config.ts SOCIAL_SHOW_HOST): then nothing in a post is a show link.
-const SHOW_LINK = SOCIAL_SHOW_HOST
-  ? new RegExp(`(?<![\\w.@/-])((?:[a-z0-9-]+\\.)?${SOCIAL_SHOW_HOST.replace(/\./g, "\\.")})(/[A-Za-z0-9\\-_/]*)?`, "giu")
-  : null;
+// Null when no show host is set (settings/social.json `showHost`): then nothing in a post is a show link.
+// Made on first use, not at import, so the settings file is read only by a run that posts or previews.
+let showLink_: null | RegExp | undefined;
+const showLinkPattern = (): null | RegExp => {
+  if (showLink_ !== undefined) return showLink_;
+  const host = socialSettings.get().showHost;
+  showLink_ = host ? new RegExp(`(?<![\\w.@/-])((?:[a-z0-9-]+\\.)?${host.replace(/\./g, "\\.")})(/[A-Za-z0-9\\-_/]*)?`, "giu") : null;
+  return showLink_;
+};
 const HASHTAG = /(?<![\p{L}\p{N}_&])#([\p{L}\p{N}_]+)/gu;
 
 /** Where a mention of the show's site in a post links to, tagged with the platform for the site's source tracking. */
@@ -103,8 +109,10 @@ export const showLink = (host: string, path: string | undefined, platform: Platf
 };
 
 /** The links a post's text will carry, for the approval card: what a reader taps is part of what is approved. */
-export const linksIn = (text: string, platform: Platform): string[] =>
-  SHOW_LINK ? [...text.matchAll(SHOW_LINK)].map((m) => showLink(m[1], m[2], platform)) : [];
+export const linksIn = (text: string, platform: Platform): string[] => {
+  const pattern = showLinkPattern();
+  return pattern ? [...text.matchAll(pattern)].map((m) => showLink(m[1], m[2], platform)) : [];
+};
 
 /**
  * Facets for a Bluesky post: each mention of the show's site (or one of its subdomains) becomes a
@@ -114,7 +122,8 @@ export const linksIn = (text: string, platform: Platform): string[] =>
 export const blueskyFacets = (text: string): Facet[] => {
   const bytesTo = (i: number): number => Buffer.byteLength(text.slice(0, i), "utf8");
   const out: Facet[] = [];
-  for (const m of SHOW_LINK ? text.matchAll(SHOW_LINK) : []) {
+  const pattern = showLinkPattern();
+  for (const m of pattern ? text.matchAll(pattern) : []) {
     const start = m.index;
     out.push({
       features: [{ $type: "app.bsky.richtext.facet#link", uri: showLink(m[1], m[2], "bluesky") }],

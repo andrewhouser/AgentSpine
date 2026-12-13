@@ -85,7 +85,7 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   `src/instagram/api.ts` without a new recorded decision. Bluesky and Threads follow the same rules
   (`docs/SOCIAL.md`): Bluesky retries only under the record key stored before the first try, and
   `src/bluesky/api.ts` and `src/threads/api.ts` get no third kind of write without a decision.
-- **No tool may write** `policy.json`, `profile.md`, `goals.md`, `modes.json`, `meeting-moves.md` or `agents/*.md`. That's on
+- **No tool may write** `policy.json`, `profile.md`, `goals.md`, `modes.json`, `meeting-moves.md`, `agents/*.md` or `settings/*.json`. That's on
   purpose (LEARNING invariant 1; `modes.json` holds the trust dials, `src/modes.ts`, where `.env` is a
   feature's ceiling and a guard's floor).
 - **Scheduled runs are pre-approved, but they can't write standing work.** A tool that creates
@@ -99,9 +99,11 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   The ordinary loop does the same: only what holds for the whole thread goes
   in the system block; anything recalled per message goes in `turnContext`, after the history.
   Putting a per-turn block back in the system message costs ~30 s on every turn.
-- **Root runtime files** (`policy.json`, `goals.md`, `profile.md`, `inbox-rules.md`, `meeting-moves.md`) are yours and
-  gitignored; their committed starting copies are the `*.example.*` files, and `npm run setup` copies
-  them into place. Leave them at the root. Personal details (names, addresses, accounts, employers)
+- **Root runtime files** (`policy.json`, `goals.md`, `profile.md`, `inbox-rules.md`, `meeting-moves.md`) and each
+  feature's `settings/<id>.json` (`src/settings.ts`) are yours and gitignored; their committed starting copies
+  are the `*.example.*` files, and `npm run setup` copies the root ones into place (a feature's settings file
+  is copied by hand when you switch it on). Leave them at the root. A feature's per-person values (a show's
+  site, a name) go in its settings file, not `.env`, which keeps what belongs to the machine. Personal details (names, addresses, accounts, employers)
   go in those files, never in `src/`, tests or prompts in code: use invented names in tests.
   `test/personal-tripwire.test.mjs` fails on a term from the gitignored `personal-terms.txt` beyond
   its allowlist of the hits that already existed; lower that list with `--update` after removing one, never raise it to pass.

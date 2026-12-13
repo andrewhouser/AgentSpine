@@ -1524,12 +1524,17 @@ This comes first because it stands alone and gives you the cloud harness soonest
   sites are the frozen baseline. Steps add and never rewrite, so the previous commit can still open the
   database. A non-empty set backs up that file first, and `update.sh` restores that copy when it is asked
   to move to an older commit.
-- **M3.9 [Fable, M]** Settings per feature: one JSON file per plugin, `plugins/<id>.json` in the home,
+- **M3.9 [Fable, M]** Settings per feature: one JSON file per plugin, `settings/<id>.json` in the home,
   checked against the schema the feature declares, changed from a person's click and by no tool; its secrets
   in `secrets/<id>.json`, never in the settings file (PLATFORM section 9, "Settings"). Guard floors and
   feature ceilings (the `.env` rule in `src/modes.ts`) stay in the environment in solo mode and in
   `instance.json` in hub mode, never in these files. In solo, existing variables keep working and the file
-  wins where both are set. First to move: `SOCIAL_SHOW_HOST` and `SOCIAL_SHOW_NAME`, into `social.json`.
+  wins where both are set. *Started 2026-12-13 (by Opus, at your request): `src/settings.ts`
+  (`defineSettings`, read once, a broken file throws), `settings/` a control folder for `write_file` and
+  `keepingProtected`, `test/settings.test.mjs`; `social` moved first, to `settings/social.json`
+  (`showHost`, `showName`). Its gate edits want a Fable read: `src/tools/write-file.ts`,
+  `src/protected-paths.ts`, `test/architecture.test.mjs`.* Left: the form on all three clients (and the
+  route that is the one writer), secrets per feature, and the other features' variables.
 - **M3.10 [Fable, L]** The switch. A home has a list of features that are on; a feature that is off
   registers nothing, so its tools, routes, jobs and menu items do not exist in that spine. The list is a
   control file. Changing it restarts the spine. With everything on, the parity test matches.
