@@ -4,16 +4,19 @@
  *
  * Run with `node test/social-text.test.mjs`.
  */
-import { checker } from "./instagram-fixtures.mjs";
+import { SHOW_HOST, checker } from "./instagram-fixtures.mjs";
+
+// Before the import: config.ts reads it once. The suite needs no other isolation (text.ts touches nothing).
+process.env.SOCIAL_SHOW_HOST = SHOW_HOST;
 
 const { blueskyFacets, deriveAlt, deriveText, graphemes, linksIn, splitCaption, threadsLength } = await import("../src/social/text.ts");
 const { check, done } = checker(70);
 
-const CAPTION = "Tomorrow night. 7 PM Eastern / midnight London.\n\nSet is coming together. DJHouser.live. Link in bio.\n\n#breaks #housemusic #bassmusic #djlivestream #djlife";
+const CAPTION = "Tomorrow night. 7 PM Eastern / midnight London.\n\nSet is coming together. NightOwl.test. Link in bio.\n\n#breaks #housemusic #bassmusic #djlivestream #djlife";
 
 console.log("\nSPLITTING AN INSTAGRAM CAPTION");
 const split = splitCaption(CAPTION);
-check("the hashtag line is taken off the body", split.body, "Tomorrow night. 7 PM Eastern / midnight London.\n\nSet is coming together. DJHouser.live.");
+check("the hashtag line is taken off the body", split.body, "Tomorrow night. 7 PM Eastern / midnight London.\n\nSet is coming together. NightOwl.test.");
 check("and its tags kept in order", split.tags, ["#breaks", "#housemusic", "#bassmusic", "#djlivestream", "#djlife"]);
 check("a caption with no tag line keeps all its text", splitCaption("Just words.\n\nMore words.").body, "Just words.\n\nMore words.");
 check("a lone 'Link in bio.' paragraph disappears", splitCaption("Hi.\n\nLink in bio.\n\n#a").body, "Hi.");
@@ -40,17 +43,17 @@ check("alt text is made from the first paragraph", deriveAlt(CAPTION), "DJ House
 check("the kit's own alt wins", deriveAlt(CAPTION, "A speaker."), "A speaker.");
 
 console.log("\nBLUESKY FACETS");
-const text = "Live 🎧 at DJHouser.live/archive now. #breaks";
+const text = "Live 🎧 at NightOwl.test/archive now. #breaks";
 const facets = blueskyFacets(text);
 const bytes = Buffer.from(text, "utf8");
 const slice = (f, b = bytes) => b.subarray(f.index.byteStart, f.index.byteEnd).toString("utf8");
 check("one link and one tag", facets.map((f) => f.features[0].$type), ["app.bsky.richtext.facet#link", "app.bsky.richtext.facet#tag"]);
-check("the link's byte range covers the site name after an emoji", slice(facets[0]), "DJHouser.live/archive");
-check("the link carries the platform's source tag", facets[0].features[0].uri, "https://djhouser.live/archive?src=bluesky");
+check("the link's byte range covers the site name after an emoji", slice(facets[0]), "NightOwl.test/archive");
+check("the link carries the platform's source tag", facets[0].features[0].uri, "https://nightowl.test/archive?src=bluesky");
 check("the tag's range covers '#breaks' and the tag drops the '#'", [slice(facets[1]), facets[1].features[0].tag], ["#breaks", "breaks"]);
-check("a sentence-ending dot is not part of the link", slice(blueskyFacets("Go to DJHouser.live.")[0], Buffer.from("Go to DJHouser.live.")), "DJHouser.live");
-check("an email-like or URL-embedded mention is not linked twice", blueskyFacets("mail@djhouser.live or https://x.test/djhouser.live").length, 0);
-check("a subdomain of the site is linked too", blueskyFacets("Free for Mac. cueforge.djhouser.live")[0]?.features[0].uri, "https://cueforge.djhouser.live/?src=bluesky");
-check("the approval card lists the same links", linksIn(text, "threads"), ["https://djhouser.live/archive?src=threads"]);
+check("a sentence-ending dot is not part of the link", slice(blueskyFacets("Go to NightOwl.test.")[0], Buffer.from("Go to NightOwl.test.")), "NightOwl.test");
+check("an email-like or URL-embedded mention is not linked twice", blueskyFacets("mail@nightowl.test or https://x.test/nightowl.test").length, 0);
+check("a subdomain of the site is linked too", blueskyFacets("Free for Mac. app.nightowl.test")[0]?.features[0].uri, "https://app.nightowl.test/?src=bluesky");
+check("the approval card lists the same links", linksIn(text, "threads"), ["https://nightowl.test/archive?src=threads"]);
 
 done();

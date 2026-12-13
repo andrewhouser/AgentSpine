@@ -9,6 +9,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+/** The show site the social suites link to (config.ts SOCIAL_SHOW_HOST). Invented, under the reserved `.test`. */
+export const SHOW_HOST = "nightowl.test";
+
 /** Point every path the Instagram code reads at a throwaway directory. Call before importing src/. */
 export const isolate = (name) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `agentspine-${name}-`));
@@ -19,6 +22,8 @@ export const isolate = (name) => {
   process.env.INSTAGRAM_TOKEN_PATH = path.join(root, "config", "instagram-token.json");
   process.env.MEDIA_STORE_PATH = path.join(root, "config", "r2-upload.json");
   process.env.EMBEDDINGS_URL = "";
+  // An invented show site, so a suite never depends on (or names) the one in this machine's .env.
+  process.env.SOCIAL_SHOW_HOST = SHOW_HOST;
   return root;
 };
 

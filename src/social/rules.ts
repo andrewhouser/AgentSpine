@@ -44,11 +44,6 @@ export const IMAGE_MAX_BYTES: Record<Platform, number> = { bluesky: 1_000_000, t
 /** Alt text: app.bsky.embed.images `alt` has no grapheme cap that matters here; Threads caps alt_text at 1,000 characters. */
 export const ALT_MAX_CHARS = 1000;
 
-/**
- * The tag every link to the show carries, so the site's source tracking (djlive, `?src=`) can
- * say which platform a listener came from.
- */
-export const SHOW_HOST = "djhouser.live";
 
 /** Same windows as Instagram, by kind, when the plan gives none: a service down for two days must not fire a backlog. */
 export const WINDOW_MINUTES_BY_KIND: Record<string, number> = {

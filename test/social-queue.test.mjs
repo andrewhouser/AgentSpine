@@ -65,8 +65,8 @@ check("a changed caption voids the approval", [changed.voided, q.isApproved(q.ge
 kit.file.posts[0].caption = "Every Friday at 7 PM Eastern.\n\nLink in bio. #breaks #house";
 seed("bluesky");
 q.approve(e1.id, "test", NOW);
-kit.file.posts[0].bluesky = "Fridays, 7 PM Eastern. DJHouser.live";
-check("a kit post's own bluesky text replaces the rule, and voids the approval", [seed("bluesky").voided, q.getRow(e1.id).text], [[e1.id], "Fridays, 7 PM Eastern. DJHouser.live"]);
+kit.file.posts[0].bluesky = "Fridays, 7 PM Eastern. NightOwl.test";
+check("a kit post's own bluesky text replaces the rule, and voids the approval", [seed("bluesky").voided, q.getRow(e1.id).text], [[e1.id], "Fridays, 7 PM Eastern. NightOwl.test"]);
 check("but does not touch the Threads row", q.getRow("2026-12-01T12:00/E1/threads").text, "Every Friday at 7 PM Eastern.");
 delete kit.file.posts[0].bluesky;
 
@@ -88,8 +88,8 @@ const long = q.getRow(LID);
 check("a stale page cannot edit", q.editText(LID, { altText: "Poster.", hash: "nope", text: "Short." }, NOW).ok, false);
 check("an edit over the limit is refused, and says why", q.editText(LID, { altText: "Poster.", hash: hashOf(LID), text: "x".repeat(301) }, NOW), { ok: false, reason: "the text is 301 graphemes, over Bluesky's 300" });
 check("an empty alt text is refused", q.editText(LID, { altText: "  ", hash: hashOf(LID), text: "Short." }, NOW).ok, false);
-const ed = q.editText(LID, { altText: "  The   poster. ", hash: hashOf(LID), text: "Fridays at 7 PM Eastern.\r\n\nDJHouser.live " }, NOW);
-check("a good edit is saved, tidied", [ed.ok, ed.row?.text, ed.row?.alt_text], [true, "Fridays at 7 PM Eastern.\n\nDJHouser.live", "The poster."]);
+const ed = q.editText(LID, { altText: "  The   poster. ", hash: hashOf(LID), text: "Fridays at 7 PM Eastern.\r\n\nNightOwl.test " }, NOW);
+check("a good edit is saved, tidied", [ed.ok, ed.row?.text, ed.row?.alt_text], [true, "Fridays at 7 PM Eastern.\n\nNightOwl.test", "The poster."]);
 check("and clears the text problem the seed found", [long.problem != null, q.blockers(q.getRow(LID))], [true, []]);
 check("so it can be approved now", q.approve(LID, "test", NOW).ok, true);
 const again = q.editText(LID, { altText: "The poster.", hash: hashOf(LID), text: "Fridays, 7 PM Eastern." }, NOW);

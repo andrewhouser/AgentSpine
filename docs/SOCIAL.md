@@ -49,9 +49,11 @@ runner posts approved rows at their slot, with the poster image and alt text.
    own `bluesky` or `threads` text, used as written; a row over the limit is blocked with a message
    that says to add one. Alt text is the kit's `alt` if present, else "DJ Houser Live poster." and the
    caption's first paragraph.
-4. **Links carry the platform as a source tag.** On Bluesky each mention of `djhouser.live` (or a
-   subdomain, such as `cueforge.djhouser.live`) becomes a link facet to
-   `https://…?src=bluesky`, so the site's source tracking can count Bluesky listeners. Threads links
+4. **Links carry the platform as a source tag.** On Bluesky each mention of the show's site,
+   `SOCIAL_SHOW_HOST` in `.env` (for example `djhouser.live`, or a subdomain such as
+   `cueforge.djhouser.live`), becomes a link facet to `https://…?src=bluesky`, so the site's source
+   tracking can count Bluesky listeners. With it unset no mention is a link. It moved out of
+   `src/social/rules.ts` on 2026-12-13 because it names you (the personal-details tripwire). Threads links
    the site name as written, with no tag. The facets are made from the approved text by code at post
    time; they are not part of the approval hash, so a change to that code changes where an approved
    link points.
@@ -111,7 +113,8 @@ runner posts approved rows at their slot, with the poster image and alt text.
    "threads": { "enabled": true, "account": "<your Threads username>", "liveStatusUrl": "https://djhouser.live/api/status" }
    ```
 
-   With no `publish` key both are dry runs.
+   With no `publish` key both are dry runs. In `.env`, set `SOCIAL_SHOW_HOST=djhouser.live` (your
+   show's site) so mentions of it become tagged links; restart the dashboard after.
 2. **Bluesky app password.** In Bluesky: Settings > Privacy and security > App passwords > Add.
    Then, on the AgentSpine host, paste it when the command waits, and press Ctrl-D:
    `npm run bluesky -- token`, then `npm run bluesky -- verify`.

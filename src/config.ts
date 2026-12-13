@@ -1198,6 +1198,11 @@ export const INSTAGRAM_TOKEN_PATH = env.INSTAGRAM_TOKEN_PATH ?? path.join(CONFIG
 // long-lived token. Neither goes in policy.json, the database or a log line.
 export const BLUESKY_TOKEN_PATH = env.BLUESKY_TOKEN_PATH ?? path.join(CONFIG_DIR, "bluesky-session.json");
 export const THREADS_TOKEN_PATH = env.THREADS_TOKEN_PATH ?? path.join(CONFIG_DIR, "threads-token.json");
+// The show's site, such as `example.com`: each mention of it (or a subdomain) in a post becomes a link
+// tagged `?src=<platform>`, so the site's source tracking can say which platform a listener came from.
+// It lives here and not in src/social/rules.ts because it names you (test/personal-tripwire.test.mjs).
+// Empty = no show links: the text is posted as written and hashtags still work.
+export const SOCIAL_SHOW_HOST = (env.SOCIAL_SHOW_HOST ?? "").trim().toLowerCase();
 // Where a picture chosen in the dashboard's post editor is hosted: the key, bucket and public address of one
 // object store bucket that holds nothing else. Same handling as the token above, and named by
 // src/instagram/media.ts alone. Absent, the editor takes an address and offers no file picker.
