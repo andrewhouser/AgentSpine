@@ -508,7 +508,7 @@ const main = [
   '    check("an edited post has a new hash and says so", ig.rows[2].approvedChanged && ig.rows[2].hash != post.hash)',
   '    let off = InstagramWords.mode(enabled: false, live: false), live = InstagramWords.mode(enabled: true, live: true), dry = InstagramWords.mode(enabled: true, live: false)',
   '    check("off, live and dry run are told apart", off == InstagramWords.off && live == InstagramWords.live && dry == InstagramWords.dryRun)',
-  '    check("the title, picture and time of a post decode", post.title == "A" && post.imageLink?.absoluteString == "https://img.example/a.jpg" && ig.rows[3].imageLink == nil && post.publishLocal == "2026-11-27T12:00")',
+  '    check("the title, picture and time of a post decode", post.title == "A" && post.imageLink?.absoluteString == "https://img.example/a.jpg?v=ab" && ig.rows[3].imageLink == nil && post.publishLocal == "2026-11-27T12:00")',
   '    check("only a finished post is closed, and only a waiting one is edited", ig.rows.map(\\.isClosed) == [false, false, false, false, true] && ig.rows.map(\\.canEdit) == [true, true, true, true, false] && !ig.rows[4].canDelete)',
   '    var draft = InstagramDraft(post)',
   '    check("an untouched draft sends nothing", draft.changes(from: post).isEmpty && draft.canSave)',

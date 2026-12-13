@@ -3586,8 +3586,15 @@ struct InstagramPost: Codable, Identifiable, Hashable {
     /// Finished one way or the other. Kept out of the way unless asked for.
     var isClosed: Bool { status == "published" || status == "skipped" }
     var isStory: Bool { surface == "story" }
-    /// The picture, when its address is one the screen will load: https only, as on the web.
-    var imageLink: URL? { InstagramWords.pictureLink(imageUrl ?? "") }
+    /// The picture, when its address is one the screen will load: https only, as on the web. Asked
+    /// for by fingerprint, as the web's card does: a kit image is replaced in place at the same
+    /// address and the old copy stays cached, so the screen showed a picture the queue no longer
+    /// held. The query is for the screen only; what is posted is still `imageUrl` exactly.
+    var imageLink: URL? {
+        guard let address = imageUrl else { return nil }
+        guard let sha = imageSha256, !sha.isEmpty else { return InstagramWords.pictureLink(address) }
+        return InstagramWords.pictureLink("\(address)\(address.contains("?") ? "&" : "?")v=\(sha.prefix(12))")
+    }
 }
 
 struct InstagramQueue: Codable, Hashable {
