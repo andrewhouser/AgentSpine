@@ -1,4 +1,9 @@
+import ImageIO
+#if os(iOS)
+import PhotosUI
+#endif
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A light client list, the next thing to do for each, and where the last 30 days went.
 struct ClientsView: View {
@@ -360,11 +365,18 @@ private struct ProspectReasonStyle: LabelStyle {
 /// The Instagram posting queue (docs/INSTAGRAM.md), shared by the iPhone and the Mac. In this file
 /// because a new one needs a project edit.
 ///
-/// This list only finds a post. Approving makes it public, so that is done one post at a time on
-/// `InstagramPostView`, under the whole of it: no swipe, no button on a row, nothing in bulk.
+/// The list is the web's cards: the picture, where and when it goes, the title and the start of the
+/// caption. It only finds a post. Approving makes it public, so that is done one post at a time on
+/// `InstagramPostView`, under the whole of it: no swipe, no button on a row, nothing in bulk. A new
+/// post is written from the toolbar (decision of 2026-12-11) and arrives unapproved.
 struct InstagramView: View {
     @State private var queue: InstagramQueue?
     @State private var error: String?
+    @State private var showClosed = false
+    @State private var writing = false
+
+    private var closed: [InstagramPost] { queue?.rows.filter(\.isClosed) ?? [] }
+    private var shown: [InstagramPost] { showClosed ? queue?.rows ?? [] : queue?.rows.filter { !$0.isClosed } ?? [] }
 
     var body: some View {
         List {
@@ -375,19 +387,20 @@ struct InstagramView: View {
             }
             if let queue {
                 InstagramModeLine(queue: queue)
-                if queue.rows.isEmpty {
-                    EmptyNotice(
-                        symbol: "camera",
-                        title: "The queue is empty",
-                        detail: "Seed it with npm run instagram -- seed."
-                    )
-                    .listRowBackground(Color.clear)
+                if shown.isEmpty {
+                    EmptyNotice(symbol: "camera", title: "The queue is empty", detail: InstagramWords.empty)
+                        .listRowBackground(Color.clear)
                 }
-                ForEach(queue.rows) { post in
+                ForEach(shown) { post in
                     NavigationLink {
                         InstagramPostView(postID: post.id)
                     } label: {
                         row(post)
+                    }
+                }
+                if !closed.isEmpty {
+                    Button(showClosed ? "Hide posted and skipped" : "Show posted and skipped (\(closed.count))") {
+                        showClosed.toggle()
                     }
                 }
             } else if error == nil {
@@ -398,18 +411,39 @@ struct InstagramView: View {
         .refreshable { await load() }
         // Runs again on the way back from a post, so a row says what the server now says.
         .onAppear { Task { await load() } }
+        .toolbar {
+            ToolbarItem(placement: .spineTrailing) {
+                Button { writing = true } label: { Label("New post", systemImage: "plus") }
+            }
+        }
+        .sheet(isPresented: $writing) {
+            InstagramEditor(post: nil, canUpload: queue?.canUpload == true) { await load() }
+        }
     }
 
     private func row(_ post: InstagramPost) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(post.id)
-                .font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
-                .foregroundStyle(Spine.Palette.text)
-            Text(InstagramWords.statusLine(post.status, approved: post.approved, approvedChanged: post.approvedChanged))
-                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                .foregroundStyle(Spine.Palette.textDim)
+        HStack(alignment: .top, spacing: Spine.Space.md) {
+            InstagramPicture(link: post.imageLink)
+                .frame(width: 56, height: post.isStory ? 100 : 70)
+            VStack(alignment: .leading, spacing: 4) {
+                InstagramChips(post: post)
+                Text(post.title)
+                    .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                    .foregroundStyle(Spine.Palette.text)
+                Text(post.dueLabel)
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                    .foregroundStyle(Spine.Palette.textDim)
+                // Cut short here and nowhere else: the post's own page has every word, above Approve.
+                if !post.isStory {
+                    Text(verbatim: post.caption.isEmpty ? InstagramWords.noCaption : post.caption)
+                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                        .foregroundStyle(Spine.Palette.textDim)
+                        .lineLimit(2)
+                }
+            }
         }
         .padding(.vertical, 2)
+        .opacity(post.isClosed ? 0.6 : 1)
     }
 
     private func load() async {
@@ -434,17 +468,69 @@ private struct InstagramModeLine: View {
     }
 }
 
+/// The picture a post will go out with. `AsyncImage` is right here, unlike for attachments: the
+/// address is the public one Meta fetches, not an `/api` path behind the dashboard token.
+private struct InstagramPicture: View {
+    let link: URL?
+
+    var body: some View {
+        if let link {
+            AsyncImage(url: link) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Spine.Radius.sm))
+                case .failure: note("The picture did not load")
+                default: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .accessibilityLabel("The picture for this post")
+        } else {
+            note(InstagramWords.noPicture)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2))
+            .foregroundStyle(Spine.Palette.textFaint)
+            .multilineTextAlignment(.center)
+            .padding(4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
+    }
+}
+
+/// Where it goes, how far along it is and, for a waiting post, whether it is approved.
+private struct InstagramChips: View {
+    let post: InstagramPost
+
+    var body: some View {
+        FlowLayout(spacing: 4) {
+            StatusChip(text: post.isStory ? InstagramWords.story : InstagramWords.feed)
+            StatusChip(text: InstagramWords.status(post.status))
+            if post.status == "pending" {
+                StatusChip(
+                    text: InstagramWords.approval(approved: post.approved, approvedChanged: post.approvedChanged),
+                    tone: post.approved ? .ok : .warn
+                )
+            }
+            if post.requireLive { StatusChip(text: InstagramWords.waitsForStream) }
+        }
+    }
+}
+
 /// One post in full, and the only place to approve it.
 ///
-/// What is approved is what was read. The card is the server's own text, caption and image line
-/// included, never shortened, and Approve comes after it on the page, so reaching it means passing
-/// all of it. It sends the hash of the post on screen, and the server refuses if the post has
-/// changed. When different content loads, the page goes back to its top and any hold in progress
-/// is dropped. It is live only while the last load succeeded, nothing here is saved, and the page
-/// changes only when the server has answered.
+/// What is approved is what was read. The picture, the time and the caption are the server's own,
+/// the caption never shortened, and Approve comes after them on the page, so reaching it means
+/// passing all of it. It sends the hash of the post on screen, and the server refuses if the post
+/// has changed. When different content loads, the page goes back to its top and any hold in progress
+/// is dropped: that includes a change made in the editor here, which also ends the approval. It is
+/// live only while the last load succeeded, and the page changes only when the server has answered.
 struct InstagramPostView: View {
     let postID: String
 
+    @Environment(\.dismiss) private var dismiss
     @State private var queue: InstagramQueue?
     @State private var post: InstagramPost?
     /// The post on screen is what the last load returned.
@@ -457,6 +543,9 @@ struct InstagramPostView: View {
     @State private var problem: String?
     /// The newest load; an older one that finishes late is ignored.
     @State private var loads = 0
+    /// The post as it was when Edit was pressed: the editor sends what differs from this.
+    @State private var editing: InstagramPost?
+    @State private var removing: InstagramPost?
 
     var body: some View {
         ScrollView {
@@ -469,6 +558,7 @@ struct InstagramPostView: View {
                     VStack(alignment: .leading, spacing: Spine.Space.lg) {
                         content(post)
                         actions(post)
+                        details(post)
                     }
                     .id(post)
                 } else if error == nil && changed == nil {
@@ -483,6 +573,19 @@ struct InstagramPostView: View {
         .spineInlineTitle()
         .refreshable { await load() }
         .task(id: postID) { await load() }
+        .sheet(item: $editing) { shown in
+            InstagramEditor(post: shown, canUpload: queue?.canUpload == true) { await load() }
+        }
+        .confirmationDialog(
+            "Delete from the queue",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible,
+            presenting: removing
+        ) { shown in
+            Button("Delete", role: .destructive) { Task { await remove(shown) } }
+        } message: { shown in
+            Text("Delete “\(shown.title)” (\(shown.dueLabel)) from the queue? \(InstagramWords.deleteNote)")
+        }
     }
 
     @ViewBuilder private var notices: some View {
@@ -499,27 +602,46 @@ struct InstagramPostView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Says so when it is only what was last loaded: an answer whose reply was lost may have gone through.
-    private func statusText(_ post: InstagramPost) -> String {
-        let line = InstagramWords.statusLine(post.status, approved: post.approved, approvedChanged: post.approvedChanged)
-        return isCurrent || busy ? line : "When last loaded: \(line)"
+    private func quiet(_ text: String) -> some View {
+        Text(text)
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+            .foregroundStyle(Spine.Palette.textDim)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private func content(_ post: InstagramPost) -> some View {
-        Text(statusText(post))
-            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-            .foregroundStyle(Spine.Palette.textDim)
-        if let link = post.permalink, let url = URL(string: link) {
-            Link("View the post", destination: url)
+        // Says so when it is only what was last loaded: an answer whose reply was lost may have gone through.
+        if isCurrent || busy {
+            InstagramChips(post: post)
+        } else {
+            let line = InstagramWords.statusLine(post.status, approved: post.approved, approvedChanged: post.approvedChanged)
+            quiet("When last loaded: \(line)")
         }
-        Text(verbatim: post.card)
-            .font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption))
-            .foregroundStyle(Spine.Palette.text)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Spine.Space.md)
-            .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.md))
+        InstagramPicture(link: post.imageLink)
+            .frame(maxWidth: 420, minHeight: 120, maxHeight: 420, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(post.title)
+                .font(SpineFont.sans(Spine.TypeSize.title3, relativeTo: .title3).weight(.semibold))
+                .foregroundStyle(Spine.Palette.text)
+            quiet(post.dueLabel)
+        }
+        if post.isStory {
+            quiet(InstagramWords.storyAlone)
+        } else {
+            Text(verbatim: post.caption.isEmpty ? InstagramWords.noCaption : post.caption)
+                .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body))
+                .foregroundStyle(Spine.Palette.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Spine.Space.md)
+                .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.md))
+        }
+        if let condition = post.condition { quiet("Only if: \(condition)") }
+        if let held = post.held { warning("Held: \(held)") }
+        if let link = post.permalink, let url = URL(string: link) {
+            Link("View on Instagram", destination: url)
+        }
     }
 
     @ViewBuilder private func actions(_ post: InstagramPost) -> some View {
@@ -533,12 +655,59 @@ struct InstagramPostView: View {
                 HoldToApprove(busy: busy) { Task { await approve(post) } }
                     .frame(maxWidth: 320)
             } else {
-                Text("This can be approved once it loads again.")
-                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
-                    .foregroundStyle(Spine.Palette.textDim)
+                quiet("This can be approved once it loads again.")
             }
         } else if post.status == "pending" {
             warning("This cannot be approved: \(post.blockers.joined(separator: "; "))")
+        }
+        if post.canEdit || post.canDelete {
+            HStack(spacing: Spine.Space.md) {
+                // Only from a fresh load: the editor sends what differs from the post it was given.
+                if post.canEdit {
+                    Button("Edit") { editing = post }
+                        .buttonStyle(.bordered)
+                        .disabled(busy || !isCurrent)
+                }
+                if post.canDelete {
+                    Button("Delete", role: .destructive) { removing = post }
+                        .buttonStyle(.bordered)
+                        .disabled(busy)
+                }
+            }
+        }
+    }
+
+    /// The ids and fingerprints a person rarely needs, as under the web card's Details.
+    private func details(_ post: InstagramPost) -> some View {
+        DisclosureGroup("Details") {
+            VStack(alignment: .leading, spacing: Spine.Space.sm) {
+                fact("Queue id", post.id)
+                fact("Account", "@\(post.account)")
+                fact("Not posted after", post.untilLabel)
+                if post.approved { fact("Approved", "\(post.approvedAt ?? "") by \(post.approvedBy ?? "")") }
+                if let note = post.note { fact("Note", note) }
+                if let last = post.lastError { fact("Last result", last) }
+                fact("Picture address", post.imageUrl ?? "(none yet)")
+                fact("Kit file", post.imageFile ?? "(set by address, not from the kit)")
+                fact("Picture fingerprint", post.imageSha256 ?? "(none)")
+                fact("Source", post.edited ? "changed or written here, so an import leaves it alone" : "the marketing kit")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Spine.Space.sm)
+        }
+        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+    }
+
+    private func fact(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name)
+                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.textFaint)
+            Text(verbatim: value)
+                .font(SpineFont.mono(Spine.TypeSize.caption, relativeTo: .caption))
+                .foregroundStyle(Spine.Palette.textDim)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -552,6 +721,22 @@ struct InstagramPostView: View {
     private func takeBack(_ shown: InstagramPost) async {
         guard !busy else { return }
         await answer { try await APIClient.shared.revokeInstagram(shown.id) }
+    }
+
+    /// Deleting is of the queue entry only, and like taking back it makes nothing public. The page
+    /// closes once the server says it is gone; a refusal stays here, on what the server now says.
+    private func remove(_ shown: InstagramPost) async {
+        guard !busy else { return }
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do {
+            try await APIClient.shared.removeInstagram(shown.id)
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+            await load()
+        }
     }
 
     /// Send it, then load again whatever happened, so a refusal, a timeout and a success all end
@@ -591,6 +776,249 @@ struct InstagramPostView: View {
             guard mine == loads else { return }
             isCurrent = false
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// The editor's time is a clock reading in the queue's zone, which the server owns and the device
+/// may not share. So it is held as that reading in GMT, shown by a picker told it is in GMT, and
+/// sent as its digits: the device never converts it.
+private enum InstagramClock {
+    static let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .gmt
+        return c
+    }()
+
+    private static let format: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .gmt
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return f
+    }()
+
+    static func date(_ local: String) -> Date? { format.date(from: local) }
+    static func text(_ date: Date) -> String { format.string(from: date) }
+
+    /// The next full hour on this device's clock, as a reading: where a new post's time starts.
+    static func nextHour(after now: Date = Date()) -> Date {
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour], from: now)
+        return (calendar.date(from: parts) ?? now).addingTimeInterval(3600)
+    }
+}
+
+/// The image host takes a JPEG and nothing else, and a phone's library is mostly HEIC. A JPEG goes
+/// up as it is, byte for byte, as the web's picker sends it. Anything else is redrawn upright as a
+/// JPEG, its long side capped so a 48 MP photo stays well under Instagram's 8 MB.
+private enum InstagramJPEG {
+    static let longSide = 2160
+    static let quality = 0.9
+
+    static func data(from data: Data) -> Data? {
+        if data.starts(with: [0xFF, 0xD8, 0xFF]) { return data }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: longSide,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+}
+
+/// The form for a new post or a change to a waiting one, as the web's editor. Only what changed is
+/// sent, and the server decides the rest (account, zone, window). Saving a change to the caption,
+/// image, time or live gate ends the post's approval, so it has to be read and approved again on
+/// its page: what is approved is always the exact content.
+private struct InstagramEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    /// The post being changed, or nil for a new one.
+    let post: InstagramPost?
+    /// The server can host a picture, so offer a picker beside the address.
+    let canUpload: Bool
+    let saved: () async -> Void
+
+    @State private var draft: InstagramDraft
+    @State private var when: Date
+    @State private var busy = false
+    @State private var uploading = false
+    @State private var problem: String?
+    #if os(iOS)
+    @State private var picked: PhotosPickerItem?
+    #else
+    @State private var choosing = false
+    #endif
+
+    init(post: InstagramPost?, canUpload: Bool, saved: @escaping () async -> Void) {
+        self.post = post
+        self.canUpload = canUpload
+        self.saved = saved
+        var draft = post.map(InstagramDraft.init) ?? InstagramDraft()
+        let start = InstagramClock.date(draft.publishLocal) ?? InstagramClock.nextHour()
+        // A new post starts at the time the picker shows. An existing one keeps the server's own
+        // text until the picker is moved, so opening and saving never sends a time.
+        if post == nil { draft.publishLocal = InstagramClock.text(start) }
+        _draft = State(initialValue: draft)
+        _when = State(initialValue: start)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if post == nil {
+                    Section {
+                        Picker("Where it goes", selection: $draft.story) {
+                            Text(InstagramWords.feed).tag(false)
+                            Text(InstagramWords.story).tag(true)
+                        }
+                    }
+                }
+                Section {
+                    TextField("Title", text: $draft.title)
+                        .onChange(of: draft.title) { _, now in
+                            if now.count > InstagramWords.titleMax { draft.title = String(now.prefix(InstagramWords.titleMax)) }
+                        }
+                } header: {
+                    heading(InstagramWords.titleLabel)
+                }
+                Section {
+                    DatePicker("When", selection: $when, displayedComponents: [.date, .hourAndMinute])
+                        .environment(\.calendar, InstagramClock.calendar)
+                        .environment(\.timeZone, .gmt)
+                        .onChange(of: when) { _, now in draft.publishLocal = InstagramClock.text(now) }
+                } header: {
+                    heading("Date and time (\(post?.tz ?? "the queue's time zone"))")
+                }
+                if draft.story {
+                    Section { Text(InstagramWords.storyHint).foregroundStyle(Spine.Palette.textDim) }
+                } else {
+                    Section {
+                        TextEditor(text: $draft.caption)
+                            .frame(minHeight: 140)
+                            .accessibilityLabel("Caption")
+                    } header: {
+                        // UTF-16 units, the web's count and the one Instagram's limit is checked in.
+                        heading("Caption, exactly as it will be posted (\(draft.caption.utf16.count) of \(InstagramWords.captionMax))")
+                    }
+                }
+                Section {
+                    // `verbatim`, or the placeholder is read as a link and drawn like a filled field.
+                    TextField("Image address", text: $draft.imageUrl, prompt: Text(verbatim: "https://cdn.example.com/posts/my-post.jpg"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        #endif
+                    if let link = InstagramWords.pictureLink(draft.imageUrl) {
+                        InstagramPicture(link: link)
+                            .frame(maxWidth: .infinity, minHeight: 80, maxHeight: 220)
+                    }
+                    if canUpload { picker }
+                } header: {
+                    heading(InstagramWords.imageLabel)
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Instagram fetches the picture from this address itself, so it has to be hosted somewhere public first. Feed pictures must be between 4:5 and 1.91:1.")
+                        if canUpload { Text(uploading ? "Uploading…" : InstagramWords.uploadHint) }
+                    }
+                }
+                Section {
+                    Toggle(InstagramWords.holdForStream, isOn: $draft.requireLive)
+                } footer: {
+                    if post?.approved == true { Text(InstagramWords.approvedHint) }
+                }
+                if let problem {
+                    Section {
+                        Text(problem)
+                            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                            .foregroundStyle(Spine.Palette.danger)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(post == nil ? "New post" : "Edit post")
+            .spineInlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(post == nil ? "Add to the queue" : "Save changes") { Task { await save() } }
+                        .disabled(busy || uploading || !draft.canSave)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 640)
+        #endif
+    }
+
+    private func heading(_ text: String) -> some View { Text(text).textCase(nil) }
+
+    /// The phone picks from its photo library and the Mac from its files, where a post's picture
+    /// is likelier to be. Either way it is hosted first and the post saved second, so a failed
+    /// save leaves the address in the field.
+    @ViewBuilder private var picker: some View {
+        #if os(iOS)
+        PhotosPicker(selection: $picked, matching: .images) {
+            Label("Or choose a picture from this phone", systemImage: "photo")
+        }
+        .disabled(busy || uploading)
+        .onChange(of: picked) { _, item in
+            guard let item else { return }
+            picked = nil
+            Task { await upload { try await item.loadTransferable(type: Data.self) } }
+        }
+        #else
+        Button("Or choose a picture from this computer…") { choosing = true }
+            .disabled(busy || uploading)
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.image]) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    await upload {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        return try Data(contentsOf: url)
+                    }
+                }
+            }
+        #endif
+    }
+
+    private func upload(_ read: () async throws -> Data?) async {
+        uploading = true
+        problem = nil
+        defer { uploading = false }
+        do {
+            guard let raw = try await read(), let jpeg = InstagramJPEG.data(from: raw) else {
+                problem = "That picture could not be read."
+                return
+            }
+            draft.imageUrl = try await APIClient.shared.uploadInstagramImage(jpeg, story: draft.story).url
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func save() async {
+        busy = true
+        problem = nil
+        do {
+            if let post {
+                let fields = draft.changes(from: post)
+                if !fields.isEmpty { try await APIClient.shared.editInstagram(post.id, fields: fields) }
+            } else {
+                try await APIClient.shared.createInstagram(draft.created)
+            }
+            await saved()
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+            busy = false
         }
     }
 }

@@ -3532,34 +3532,124 @@ nonisolated enum RunNoteWords {
 
 // MARK: - Instagram queue
 
-/// One post in the queue (`GET /api/instagram/queue`, docs/INSTAGRAM.md). Every field an approval
-/// rests on is required: a reply this build cannot read in full shows an error, not a post.
+/// One post in the queue (`GET /api/instagram/queue`, src/instagram/queue.ts `rowForClient`). Every
+/// field an approval rests on is required: a reply this build cannot read in full shows an error,
+/// not a post.
 struct InstagramPost: Codable, Identifiable, Hashable {
+    let account: String
     let approved: Bool
+    let approvedAt: String?
+    let approvedBy: String?
     /// Approved once, but the content changed since, so the approval no longer counts.
     let approvedChanged: Bool
     /// Why it cannot be approved as it stands; empty when nothing is in the way.
     let blockers: [String]
-    /// The post exactly as it will go out: the approval card's text, caption and image and all.
+    /// Exactly what will be posted. Empty for a Story, which takes no caption through the API.
+    let caption: String
+    /// The post as the CLI and the approval card print it.
     let card: String
+    let condition: String?
+    /// When it is due, written out in the row's own zone.
+    let dueLabel: String
+    /// Changed or made by hand on a queue screen, so a seed leaves it alone.
+    let edited: Bool
     /// The content digest an approval must name.
     let hash: String
+    let held: String?
     let id: String
+    /// The kit file the image came from, or nil when it was set by address.
+    let imageFile: String?
+    let imageSha256: String?
+    /// The public address Meta fetches the image from.
+    let imageUrl: String?
     let kind: String
+    let lastError: String?
+    let note: String?
     let permalink: String?
     let publishAt: String
+    /// "YYYY-MM-DD HH:mm" in the row's zone: what the editor's time field holds.
+    let publishLocal: String
+    let requireLive: Bool
     let status: String
     let surface: String
+    /// A private label, never posted. Read off the image's file name when nobody has set one.
+    let title: String
+    let titleSet: Bool
+    let tz: String
+    let untilLabel: String
 
     /// The web shows its buttons on the same terms.
     var canApprove: Bool { status == "pending" && !approved && blockers.isEmpty && !hash.isEmpty && !card.isEmpty }
     var canTakeBack: Bool { status == "pending" && approved }
+    var canEdit: Bool { status == "pending" }
+    var canDelete: Bool { status == "pending" || status == "skipped" || status == "failed" }
+    /// Finished one way or the other. Kept out of the way unless asked for.
+    var isClosed: Bool { status == "published" || status == "skipped" }
+    var isStory: Bool { surface == "story" }
+    /// The picture, when its address is one the screen will load: https only, as on the web.
+    var imageLink: URL? { InstagramWords.pictureLink(imageUrl ?? "") }
 }
 
 struct InstagramQueue: Codable, Hashable {
+    /// The server has somewhere to host a picture, so the editor can take a file as well as an address.
+    let canUpload: Bool?
     let enabled: Bool
     let live: Bool
     let rows: [InstagramPost]
+}
+
+/// What `POST /api/instagram/upload` answers: where the picture now is, for the editor's address field.
+struct InstagramUpload: Codable, Hashable {
+    let sha256: String
+    let url: String
+}
+
+/// What the editor holds, and what it sends (src/instagram/edit.ts). Only what changed goes up for an
+/// edit, and the server decides the rest: the account, the zone and the window.
+struct InstagramDraft: Hashable {
+    var caption = ""
+    var imageUrl = ""
+    /// "YYYY-MM-DDTHH:mm", wall-clock time in the queue's zone.
+    var publishLocal = ""
+    var requireLive = false
+    var story = false
+    var title = ""
+
+    init() {}
+
+    init(_ post: InstagramPost) {
+        caption = post.caption
+        imageUrl = post.imageUrl ?? ""
+        publishLocal = post.publishLocal.replacingOccurrences(of: " ", with: "T")
+        requireLive = post.requireLive
+        story = post.isStory
+        title = post.titleSet ? post.title : ""
+    }
+
+    private var image: String { imageUrl.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The web's Save is live on the same terms: a time and a picture address.
+    var canSave: Bool { !publishLocal.isEmpty && !image.isEmpty }
+
+    /// A new post. A Story takes no caption, so none is sent whatever was typed before the switch.
+    var created: [String: Any] {
+        [
+            "caption": story ? "" : caption, "imageUrl": image, "publishLocal": publishLocal,
+            "requireLive": requireLive, "surface": story ? "story" : "feed", "title": title,
+        ]
+    }
+
+    /// What differs from `post`. Empty means there is nothing to save.
+    func changes(from post: InstagramPost) -> [String: Any] {
+        let was = InstagramDraft(post)
+        var out: [String: Any] = [:]
+        if title != was.title { out["title"] = title }
+        if publishLocal != was.publishLocal { out["publishLocal"] = publishLocal }
+        if !story && caption != was.caption { out["caption"] = caption }
+        if image != was.image { out["imageUrl"] = image }
+        if requireLive != was.requireLive { out["requireLive"] = requireLive }
+        return out
+    }
 }
 
 /// The web's words (`InstagramView.tsx`; test/ios-models.test.mjs checks they are still there).
@@ -3570,11 +3660,57 @@ nonisolated enum InstagramWords {
     static let approved = "approved"
     static let changed = "approval no longer matches: the post changed"
     static let notApproved = "not approved"
+    static let preparing = "being prepared"
+    static let failed = "failed"
+    static let waiting = "waiting"
+    static let posted = "posted"
+    static let posting = "posting"
+    static let skipped = "skipped"
+    static let feed = "Feed post"
+    static let story = "Story"
+    static let waitsForStream = "waits for the stream"
+    static let empty = "Nothing is waiting. Add a post here, or seed the queue with npm run instagram -- seed."
+    static let noCaption = "(no caption)"
+    static let noPicture = "No picture yet"
+    static let storyAlone = "No caption: a Story is the picture alone."
+    static let storyHint = "A Story is the image alone. Instagram's API takes no caption, link or sticker for one."
+    static let titleLabel = "Title (for this page only, never posted)"
+    static let imageLabel = "Image address (a public https link to a JPEG)"
+    static let uploadHint = "It is uploaded to your image host and its address is filled in above. The picture is public as soon as it uploads."
+    static let holdForStream = "Hold it until the stream is live"
+    static let approvedHint = "This post is approved. Changing anything but the title takes the approval away until you approve it again."
+    static let deleteNote = "This deletes the queue entry only. Nothing on Instagram is touched."
+    static let captionMax = 2200
+    static let titleMax = 80
 
     static func mode(enabled: Bool, live isLive: Bool) -> String { !enabled ? off : isLive ? live : dryRun }
 
+    static func status(_ status: String) -> String {
+        switch status {
+        case "container": return preparing
+        case "failed": return failed
+        case "pending": return waiting
+        case "published": return posted
+        case "publishing": return posting
+        case "skipped": return skipped
+        default: return status
+        }
+    }
+
+    static func approval(approved isApproved: Bool, approvedChanged: Bool) -> String {
+        isApproved ? approved : approvedChanged ? changed : notApproved
+    }
+
+    /// The approval is said only of a waiting post, as on the web: nothing else can be approved.
     static func statusLine(_ status: String, approved isApproved: Bool, approvedChanged: Bool) -> String {
-        "\(status) · \(isApproved ? approved : approvedChanged ? changed : notApproved)"
+        status == "pending" ? "\(self.status(status)) · \(approval(approved: isApproved, approvedChanged: approvedChanged))" : self.status(status)
+    }
+
+    /// An address a screen may load a picture from: https, as the server requires of one.
+    static func pictureLink(_ text: String) -> URL? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.lowercased().hasPrefix("https://") else { return nil }
+        return URL(string: t)
     }
 }
 

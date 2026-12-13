@@ -354,11 +354,12 @@ Not verified, because nothing has been published through the API yet:
 - Pictures hosted from the editor are never cleaned up. A post that is deleted, or a picture that is replaced
   before saving, leaves its object in the bucket.
 - The image host was written for and tested against Cloudflare R2 only (region `auto`, path-style address).
-- The iPhone and Mac queue screens cannot edit, add or remove, and do not show the new title or picture.
 
-- The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, with the hash of the
-  card on screen. They show the image as its URL, file and sha256, not as a picture, as the dashboard does. They
-  have not been seen running or used on a real queue.
+- The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, by a held button,
+  with the hash of the post on screen. Since 2026-12-11 they show what the dashboard's cards show (picture, title,
+  time, caption, and the ids under Details) and can edit, add and delete through the same routes. Their picker
+  takes any picture: a JPEG is uploaded as it is, and anything else (an iPhone's HEIC) is redrawn as a JPEG on
+  the device first, long side at most 2160 px. The editor and Delete have not been used on a real queue.
 - Nothing pins a post. S01, S02 and C01 are marked "Pin it" in the plan as a reminder.
 - Release conditions such as "only if the show is confirmed" are shown at approval and enforced
   by your approval, not by code. Code enforces the window and the live gate.

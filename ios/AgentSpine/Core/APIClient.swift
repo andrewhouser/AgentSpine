@@ -1265,7 +1265,50 @@ final class APIClient {
         try await answerInstagram(id, action: "revoke", body: [:])
     }
 
+    /// Write a new post by hand (src/instagram/edit.ts). It arrives unapproved. A refusal (409) is
+    /// the server's sentence saying what is wrong with it.
+    @discardableResult
+    func createInstagram(_ fields: [String: Any]) async throws -> InstagramPost {
+        do {
+            return try await send(jsonRequest("/api/instagram/queue", method: "POST", body: fields), as: InstagramPost.self)
+        } catch APIError.server(409, let reason) {
+            throw APIError.refused(reason)
+        }
+    }
+
+    /// Change a waiting post. Anything but the title ends its approval, on the server.
+    @discardableResult
+    func editInstagram(_ id: String, fields: [String: Any]) async throws -> InstagramPost {
+        try await answerInstagram(id, action: "edit", body: fields)
+    }
+
+    /// Delete the queue entry. Nothing on Instagram is touched.
+    func removeInstagram(_ id: String) async throws {
+        _ = try await answerInstagram(id, action: "remove", body: [:], as: InstagramRemoved.self)
+    }
+
+    /// Host a JPEG for a post and get its public address back (src/instagram/media.ts). The picture
+    /// is public as soon as this returns; nothing is queued or approved by it.
+    func uploadInstagramImage(_ jpeg: Data, story: Bool) async throws -> InstagramUpload {
+        var req = try request("/api/instagram/upload", query: ["surface": story ? "story" : "feed"])
+        req.httpMethod = "POST"
+        req.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        req.httpBody = jpeg
+        req.timeoutInterval = 120
+        do {
+            return try await send(req, as: InstagramUpload.self, using: longSession)
+        } catch APIError.server(409, let reason) {
+            throw APIError.refused(reason)
+        }
+    }
+
+    private struct InstagramRemoved: Decodable { let ok: Bool }
+
     private func answerInstagram(_ id: String, action: String, body: [String: Any]) async throws -> InstagramPost {
+        try await answerInstagram(id, action: action, body: body, as: InstagramPost.self)
+    }
+
+    private func answerInstagram<T: Decodable>(_ id: String, action: String, body: [String: Any], as type: T.Type) async throws -> T {
         // A row id has slashes and colons in it ("2026-11-27T12:00/S14/feed") and must stay one path
         // segment. `request` sets `path`, which would escape the escapes, so the path goes on here.
         guard let segment = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics), !segment.isEmpty else {
@@ -1279,7 +1322,7 @@ final class APIClient {
         guard let url = parts.url else { throw APIError.badURL }
         req.url = url
         do {
-            return try await send(req, as: InstagramPost.self)
+            return try await send(req, as: type)
         } catch APIError.server(409, let reason) {
             throw APIError.refused(reason)
         }

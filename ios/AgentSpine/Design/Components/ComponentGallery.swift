@@ -105,7 +105,10 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
             maxX = max(maxX, x - spacing)
         }
-        return (CGSize(width: maxX, height: y + rowHeight), origins)
+        // Rounded up: a row that fits exactly reports a fractional width, the bounds it is then placed
+        // in are a hair narrower, and its last chip wrapped onto a line no height was kept for
+        // (seen under the Instagram post's picture, 2026-12-11).
+        return (CGSize(width: maxX.rounded(.up), height: y + rowHeight), origins)
     }
 }
 

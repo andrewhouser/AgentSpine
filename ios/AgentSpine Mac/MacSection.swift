@@ -88,7 +88,7 @@ enum MacSection: String, CaseIterable, Hashable {
         case .clients: return "People and accounts you work with, and the ones you might. Tell it in a thread (\"log 2 hours for Acme\")."
         case .meetings: return "Captured on this Mac or the server's microphone, and transcribed locally. Audio isn't kept unless you turn that on; the words are."
         case .activity: return "Every agent cycle (chat turns, scheduled jobs, watchers) with the broker's decision on each tool call."
-        case .instagram: return "Posts waiting for their slot. Read each one in full before approving: what you approve is exactly this text and image."
+        case .instagram: return "Posts waiting for their slot. What you approve is exactly the picture, caption and time on the post's page."
         case .people: return "What is due and whose it is, then the people behind it. Built from meeting claims you reviewed."
         case .proposals: return "Rules it suggests so a repeat approval need not be asked again. Nothing changes until you accept one."
         case .agents: return "The sub-agents it can hand work to, and the model tier each one uses."
