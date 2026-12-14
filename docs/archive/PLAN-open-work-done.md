@@ -2321,3 +2321,26 @@ What is left is in `PLAN-open-work.md` section 20.
   providers, model profiles, embeddings, then the Mini as the worked example with every measurement kept; the
   model section of `.env.example` is grouped by provider with its class and what a missing one means, and its
   example addresses are invented. Acceptance is described as coming (M1.10).
+- **M1.10 [Fable, M]** Accepting a cloud provider (D3): the record in the home's policy, written from a
+  person's click (a second writer beside `promote.ts`, so the architecture test's pin changes on purpose);
+  reflection and the learners stay local-only (LEARNING invariant 4); tools that return private material
+  explain themselves when no provider is eligible.
+  *Built 2026-12-13 (Fable; `test/acceptance.test.mjs`). The record is `policy.acceptance`: provider id -> kind ->
+  `{ at }`, the date it was turned on; off removes it. Six kinds, closed (`src/source-kinds.ts`): mail, calendar,
+  files, meetings, sources (a project's documents), memories. The writer is `setAcceptance` in `src/acceptance.ts`
+  (owner-only, fresh name renamed into place, never over a missing, broken or symlinked policy, every other key
+  kept), called only by `POST /api/providers/:id/acceptance {kind, on}` behind the token (GET the same path lists
+  the six with `on` and `at`); declared cloud providers only. The architecture test pins it as the second policy
+  writer. The reader (`acceptedFor`) never throws and says no to anything outside the six, to `unknown`, to a
+  provider id with a colon (direct endpoints are `endpoint:<service>`, so embeddings, speech, images and meeting
+  extraction stay local), and to an entry without a real date. Content carries its kinds (`Carrying.kinds`,
+  `RouteOpts.kinds`, the run's pin through `railFor`), and a cloud provider takes private content only when EVERY
+  kind is accepted; no kind means none. Never-leaves still wins (`mayCarry` asks it first), and reflection and the
+  learners are sealed (M1.4 above). A private tool whose output nothing could then read (a cloud-only home without
+  the acceptance, or a marked project with no local model) is not run: the loop answers with a sentence the model
+  passes on, and `RailRefusal` names the kinds and the Providers screen. Nothing is accepted on any install until
+  a person clicks, so behaviour is unchanged (`test/routing-table.test.mjs` untouched). Fail-closed choices to
+  know: private calls that name no kind (mail sorting in the check-in, vision, the profile, styles, heads-up, MCP,
+  boards, drafts, web sources) are never accepted; a run in an unmarked project holds sources and meetings; a
+  memory recall seals while any sealed memory is recalled, and every memory from before this is sealed.
+  The switches are on Settings → Models under each cloud provider, with that sentence (M1.11).*

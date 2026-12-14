@@ -123,3 +123,45 @@
   color: var(--text-dim);
   font-weight: 500;
 }
+
+.accept {
+  border-left: 2px solid var(--border);
+  margin-top: 10px;
+  padding-left: 12px;
+}
+
+.acceptHead {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.kinds {
+  display: grid;
+  gap: 6px 18px;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.toggle {
+  align-items: center;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  font-size: 0.8125rem;
+  gap: 8px;
+}
+
+.toggle input {
+  accent-color: var(--accent);
+  height: 16px;
+  margin: 0;
+  width: 16px;
+}
+
+.since {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { ProviderRow, ProvidersView } from "../../lib/types.ts";
+import type { ProviderAcceptance, ProviderRow, ProvidersView } from "../../lib/types.ts";
 
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
@@ -55,6 +55,7 @@ export const ProvidersPanel = () => {
               </p>
               <p className={p.state === "ready" ? styles.ok : styles.warn}>{stateLine(p)}</p>
               {p.state !== "ready" && p.why && <p className={styles.about}>{p.why}</p>}
+              {p.class === "cloud" && <Acceptance id={p.id} />}
             </div>
             {p.state === "broken" && (
               <button
@@ -99,3 +100,56 @@ export const ProvidersPanel = () => {
     </section>
   );
 };
+
+const dateOf = (iso: null | string): string => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "");
+
+/**
+ * Accepting a cloud provider for kinds of private material (D3, M1.10). Off by default, one kind at a time, each
+ * recorded with its date by the server (src/acceptance.ts), and only by this click: no tool can turn one on.
+ */
+const Acceptance = ({ id }: { id: string }) => {
+  const load = (): Promise<ProviderAcceptance> => api.providerAcceptance(id);
+  const [view, , setView] = useResource(load, { kinds: [], provider: id });
+  const [busy, setBusy] = useState<null | string>(null);
+  const [error, setError] = useState<null | string>(null);
+  const anyOn = view.kinds.some((k) => k.on);
+
+  return (
+    <div className={styles.accept}>
+      <p className={styles.acceptHead}>Private material it may see</p>
+      <p className={styles.about}>
+        Off, it never sees mail, meetings, files or anything else private: that work stays on your machine. Turning a kind on
+        sends that kind to this company when the work calls for it. Projects marked &quot;never leaves this machine&quot;,
+        meetings not yet filed under a project, and the assistant&apos;s own reflection and learning never go, whatever is on
+        here.
+      </p>
+      {error && <p className={styles.error}>{error}</p>}
+      <ul className={styles.kinds}>
+        {view.kinds.map((k) => (
+          <li key={k.kind}>
+            <label className={styles.toggle}>
+              <input
+                checked={k.on}
+                disabled={busy !== null}
+                onChange={(e) => {
+                  setBusy(k.kind);
+                  setError(null);
+                  void api
+                    .setProviderAcceptance(id, k.kind, e.target.checked)
+                    .then(setView)
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+                    .finally(() => setBusy(null));
+                }}
+                type="checkbox"
+              />
+              {k.label}
+              {k.on && k.at && <span className={styles.since}>since {dateOf(k.at)}</span>}
+            </label>
+          </li>
+        ))}
+      </ul>
+      {!anyOn && view.kinds.length > 0 && <p className={styles.ok}>Nothing private is sent here.</p>}
+    </div>
+  );
+};
+

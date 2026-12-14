@@ -26,7 +26,7 @@ struct ModelsSettingsView: View {
                                     .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                                     .foregroundStyle(p.isLocal ? Spine.Palette.textDim : Spine.Palette.danger)
                             }
-                            Text("\(p.host) · set by \(p.declaredBy)")
+                            Text("\(p.host) · set by \(p.declaredBy)\(leaseNote(p))")
                                 .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
                                 .foregroundStyle(Spine.Palette.textDim)
                             Text(p.stateLine)
@@ -37,6 +37,7 @@ struct ModelsSettingsView: View {
                                     .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
                                     .foregroundStyle(Spine.Palette.textDim)
                             }
+                            if !p.isLocal { AcceptanceSection(id: p.id) }
                         }
                         if p.state == "broken" {
                             Spacer()
@@ -73,6 +74,12 @@ struct ModelsSettingsView: View {
         .task { if !loaded { await load() } }
     }
 
+    /// As the web panel: " · one run at a time" when the provider has a single slot.
+    private func leaseNote(_ p: ProviderRow) -> String {
+        guard let slots = p.lease?.slots else { return "" }
+        return slots == 1 ? " · one run at a time" : " · \(slots) runs at a time"
+    }
+
     private func load() async {
         do {
             view = try await APIClient.shared.providers()
@@ -89,6 +96,69 @@ struct ModelsSettingsView: View {
         do {
             view = try await APIClient.shared.clearProvider(id)
             error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Accepting a cloud provider for kinds of private material. Off by default, one kind at a time, each
+/// recorded with its date by the server; only this switch turns one on. Same words as the web's `Acceptance`.
+private struct AcceptanceSection: View {
+    let id: String
+    @State private var view: ProviderAcceptance?
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.xs) {
+            Text("Private material it may see").fontWeight(.semibold).padding(.top, Spine.Space.xs)
+            Text("Off, it never sees mail, meetings, files or anything else private: that work stays on your machine. Turning a kind on sends that kind to this company when the work calls for it. Projects marked \"never leaves this machine\", meetings not yet filed under a project, and the assistant's own reflection and learning never go, whatever is on here.")
+                .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                .foregroundStyle(Spine.Palette.textDim)
+            if let error {
+                Text(error)
+                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                    .foregroundStyle(Spine.Palette.danger)
+            }
+            if let view {
+                ForEach(view.kinds) { k in
+                    Toggle(isOn: Binding(get: { k.on }, set: { on in Task { await set(k.kind, on) } })) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(k.label)
+                            if k.on, let at = k.at, let date = SpineDate.parse(at) {
+                                Text("since \(date.formatted(date: .abbreviated, time: .omitted))")
+                                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                    .foregroundStyle(Spine.Palette.textDim)
+                            }
+                        }
+                    }
+                    .disabled(busy)
+                }
+                if !view.kinds.isEmpty, !view.kinds.contains(where: { $0.on }) {
+                    Text("Nothing private is sent here.")
+                        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                        .foregroundStyle(Spine.Palette.textDim)
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            view = try await APIClient.shared.providerAcceptance(id)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func set(_ kind: String, _ on: Bool) async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            view = try await APIClient.shared.setProviderAcceptance(id, kind: kind, on: on)
         } catch {
             self.error = error.localizedDescription
         }

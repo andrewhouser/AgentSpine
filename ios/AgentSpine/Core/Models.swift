@@ -3407,6 +3407,8 @@ struct ProviderRow: Codable, Hashable, Identifiable {
     /// Cooling: when it is tried again. Broken: since when. ISO time.
     let at: String?
     let why: String?
+    /// The shared model slot this provider's runs queue for; absent from older servers and for a provider with none.
+    let lease: ProviderLease?
 
     var isLocal: Bool { `class` == "local" }
 
@@ -3417,6 +3419,28 @@ struct ProviderRow: Codable, Hashable, Identifiable {
         if state == "cooling" { return "At its limit, tried again at \(when)" }
         return "Not working since \(when): it will not be tried again until you say it is fixed"
     }
+}
+
+struct ProviderLease: Codable, Hashable {
+    let held: Bool
+    let pool: String
+    let slots: Int
+}
+
+/// One kind of private material a cloud provider may see, and since when (`at` is nil while off).
+struct AcceptanceKind: Codable, Hashable, Identifiable {
+    let kind: String
+    let label: String
+    let on: Bool
+    let at: String?
+
+    var id: String { kind }
+}
+
+/// `GET /api/providers/:id/acceptance`, and what the POST answers with: six kinds, in a fixed order.
+struct ProviderAcceptance: Codable, Hashable {
+    let provider: String
+    let kinds: [AcceptanceKind]
 }
 
 /// One role's list, first choice first, for ordinary and for private content.

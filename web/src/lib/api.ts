@@ -73,6 +73,7 @@ import type {
   ProjectSource,
   PromotionProposal,
   ProspectPaste,
+  ProviderAcceptance,
   ProvidersView,
   Recipe,
   Refusal,
@@ -271,14 +272,14 @@ export const api = {
   createConversation: (projectId?: number) => post<Conversation>("/api/conversations", { projectId }),
   /** Write, change or remove a queued post by hand. An edit ends the post's approval (src/instagram/edit.ts). */
   createInstagram: (fields: InstagramPostFields) => post<InstagramQueueRow>("/api/instagram/queue", fields),
-
   createProject: (name: string, instructions = "") =>
     post<Project>("/api/projects", { instructions, name }),
-
   createSchedule: (name: string, schedule: string, task: string) =>
     post<Schedule>("/api/schedules", { name, schedule, task }),
+
   /** The decision card: one queued action and its four facts from code (section 15, R2). */
   decisionCard: (id: number) => request<DecisionCard>(`/api/confirmations/${id}`),
+
   deleteBoard: (id: number) => request<{ ok: boolean }>(`/api/boards/${id}`, { method: "DELETE" }),
   deleteBoardNote: (id: number) => request<{ ok: boolean }>(`/api/boards/notes/${id}`, { method: "DELETE" }),
   deleteClient: (id: number) => request<{ ok: boolean }>(`/api/clients/${id}`, { method: "DELETE" }),
@@ -294,11 +295,11 @@ export const api = {
   deleteSchedule: (id: number) => request<{ ok: boolean }>(`/api/schedules/${id}`, { method: "DELETE" }),
   deleteStyle: (name: string) => request<{ name: string; removed: boolean }>(`/api/styles/${encodeURIComponent(name)}`, { method: "DELETE" }),
   deleteTask: (id: number) => request<{ ok: boolean }>(`/api/tasks/${id}`, { method: "DELETE" }),
-
   /** Forget a learned voice (every sample of it). The names in transcripts stay. */
   deleteVoice: (name: string) => request<{ deleted: number }>("/api/meetings/voices", { body: JSON.stringify({ name }), method: "DELETE" }),
   /** The trust dials (src/modes.ts). Moving one is refused past what .env allows; the error says why. */
   dials: () => request<Dial[]>("/api/modes"),
+
   /**
    * Upload a recording made in the browser and get the words back.
    *
@@ -311,7 +312,6 @@ export const api = {
       headers: { "Content-Type": audio.type || "application/octet-stream" },
       method: "POST",
     }),
-
   dictationStatus: () => request<DictationStatus>("/api/dictate"),
   dismissMeetingQuestion: (id: number) => post<{ ok: boolean }>(`/api/study/questions/${id}/dismiss`),
 
@@ -320,26 +320,25 @@ export const api = {
     post<MeetingSpeaker[]>(`/api/meetings/${id}/speakers/${index}/dismiss`, { name }),
   // "Draft a reply" on one unread mail (section 14, U7). Queues a draft to read; sends nothing.
   draftCheckinReply: (messageId: string) => post<CheckinReply>(`/api/checkin/mail/${encodeURIComponent(messageId)}/reply`),
+
   /** Ask for a draft of first outreach to one prospect. It arrives in a new thread as an approval; nothing is sent. */
   draftOutreach: (id: number) => post<{ conversationId: number; runId: number }>(`/api/clients/${id}/outreach`, {}),
-
   editInstagram: (id: string, fields: InstagramPostFields) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/edit`, fields),
   /** Change a waiting Bluesky or Threads post's text; refused (409) if it changed since the page loaded. */
   editSocial: (platform: SocialPlatform, id: string, fields: { altText: string; hash: string; text: string }) =>
     post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/edit`, fields),
+
   /** Re-run extraction. Returns as soon as it has started; the event stream reports the end. */
   extractMeeting: (id: number) => post<{ meetingId: number; started: boolean }>(`/api/meetings/${id}/extract`),
   /** Every feature's per-person settings (Settings → Features). Secrets come as set or not, never their values. */
   featureSettings: () => request<FeatureForm[]>("/api/settings"),
-
   fileContent: (path: string) =>
     request<{ path: string; text: string; truncated: boolean }>(`/api/files/content?path=${encodeURIComponent(path)}`),
-
   fixMemory: (id: number, text: string) => request<{ id: number }>(`/api/memories/${id}`, { body: JSON.stringify({ text }), method: "PATCH" }),
+
   formats: () => request<{ pdf: boolean; rich: boolean }>("/api/formats"),
 
   getBoard: (id: number) => request<BoardPage>(`/api/boards/${id}`),
-
   headsupPrefs: () => request<HeadsupPrefs>("/api/headsups/prefs"),
 
   importMeeting: (file: Blob, opts: { name: string; projectId: null | number; started?: string; title?: string }) => {
@@ -376,13 +375,13 @@ export const api = {
     request<{ duplicate: boolean; item: InboxItem }>("/api/inbox/paste", { body: JSON.stringify({ text, ...opts }), method: "POST" }),
 
   inboxReprocess: (id: number) => request<InboxItem>(`/api/inbox/${id}/reprocess`, { method: "POST" }),
+
   inboxStatus: () => request<InboxStatus>("/api/inbox/status"),
+
   inboxTags: (id: number, tags: string[]) =>
     request<InboxItem>(`/api/inbox/${id}`, { body: JSON.stringify({ tags }), method: "PATCH" }),
   instagramQueue: () => request<InstagramQueue>("/api/instagram/queue"),
-
   keepMemoryLocal: (id: number) => post<{ id: number }>(`/api/memories/${id}/local-only`),
-
   /**
    * Upload a recording made elsewhere (Voice Memos, say) as a new meeting. The raw file is the
    * body, as with dictation. 202 means decoded and queued; the meeting stream reports the rest.
@@ -392,11 +391,11 @@ export const api = {
     request<{ markdown: string }>(`/api/knowledge/briefs/${kind}/${encodeURIComponent(subject)}?${new URLSearchParams({ ...params, format: "md" })}`),
 
   knowledgeClaims: (params: Record<string, string> = {}) => request<KnowledgeClaim[]>(`/api/knowledge/claims?${new URLSearchParams(params)}`),
+
   knowledgeConflicts: () => request<KnowledgeConflict[]>("/api/knowledge/conflicts"),
 
   /** People, teams and topics the knowledge layer has resolved; the person picker reads this. */
   knowledgeEntities: () => request<KnowledgeEntity[]>("/api/knowledge/entities"),
-
   /** A written plan against what the meetings recorded, as Markdown. Matching words is not agreement; it says so. */
   knowledgePlanBrief: (plan: string, project: null | number) =>
     request<{ markdown: string }>("/api/knowledge/briefs/plan?format=md", { body: JSON.stringify({ plan, project }), method: "POST" }),
@@ -430,6 +429,7 @@ export const api = {
    */
   listConfirmations: (state?: string) =>
     request<Confirmation[]>(`/api/confirmations${state ? `?state=${encodeURIComponent(state)}` : ""}`),
+
   listConversations: () => request<Conversation[]>("/api/conversations"),
 
   listenForTurn: (audio: Blob, wake: string, aliases: string[], sounds: boolean) =>
@@ -451,41 +451,41 @@ export const api = {
     }),
 
   listFiles: () => request<SavedFile[]>("/api/files"),
-
   listHeadsupDates: () => request<HeadsupDates>("/api/headsups/dates"),
+
   listHeadsups: (state: "all" | "open" = "open") => request<Headsup[]>(`/api/headsups?state=${state}`),
 
   listMeetings: (limit = 50, tags: string[] = []) =>
     request<Meeting[]>(`/api/meetings?limit=${limit}${tags.length ? `&tag=${encodeURIComponent(tags.join(","))}` : ""}`),
-
   listMemories: (query?: string, unusedDays?: number) =>
     request<Memory[]>(`/api/memories?${new URLSearchParams({ ...(query ? { query } : {}), ...(unusedDays ? { unusedDays: String(unusedDays) } : {}) })}`),
 
   listProjects: () => request<Project[]>("/api/projects"),
+
   /** Shapes that have earned an auto-approval rule. Recomputed server-side on every call. */
   listProposals: () => request<PromotionProposal[]>("/api/proposals"),
+
   /** Prospects only, in the order to look at them (ranked by the server over each one's site audit). */
   listProspects: () => request<Client[]>("/api/clients/prospects"),
   listRecipes: () => request<Recipe[]>("/api/recipes"),
-
   listRefusals: (limit = 20) => request<Refusal[]>(`/api/refusals?limit=${limit}`),
   listRuns: (limit = 100) => request<Run[]>(`/api/runs?limit=${limit}`),
-  listSchedules: () => request<Schedule[]>("/api/schedules"),
 
+  listSchedules: () => request<Schedule[]>("/api/schedules"),
   listStudyDue: (topic?: number) => request<StudyDueCard[]>(`/api/study/due${topic ? `?topic=${topic}` : ""}`),
   /** One utterance said to an assistant that is already listening. */
   listStyles: () => request<StylesState>("/api/styles"),
 
   listTasks: (status: "all" | "done" | "open" = "open", projectId?: number) =>
     request<Task[]>(`/api/tasks?status=${status}${projectId ? `&projectId=${projectId}` : ""}`),
-
   listTime: (days = 30) => request<TimeSummary>(`/api/time?days=${days}`),
+
   /** You are looking at this thread: its finished replies are read (clears the unread dot). */
   markConversationRead: (id: number) => post<{ ok: boolean }>(`/api/conversations/${id}/read`),
+
   /** Your verdict on one whisper; null takes it back. */
   markWhisper: (meetingId: number, whisperId: number, mark: null | WhisperMark) =>
     post<{ ok: boolean }>(`/api/meetings/${meetingId}/whispers/${whisperId}/mark`, { mark }),
-
   meeting: (id: number, pass: "final" | "live" = "final") =>
     request<{
       chat?: ChatMessage[];
@@ -507,9 +507,9 @@ export const api = {
   meetingDevices: () => request<AudioDevices>("/api/meetings/devices"),
   /** What you still owe the people in this meeting, from reviewed claims. Code, not the coach. */
   meetingHistory: (id: number) => request<HistoryLine[]>(`/api/meetings/${id}/history`),
+
   meetingLive: () => request<LiveStatus>("/api/meetings/live"),
   meetingMarks: (id: number) => request<MeetingMark[]>(`/api/meetings/${id}/marks`),
-
   /**
    * Look (again) for questions put to you in a meeting. A 409 carries the reason it can't
    * (no project, nobody named "me"), worth showing as is.
@@ -518,12 +518,11 @@ export const api = {
     post<{ pairs: number; questions: MeetingQuestion[]; saved: number }>(`/api/meetings/${id}/questions`),
   /** Write a draft runbook from the recording. A 409 carries the reason nothing was written. */
   meetingRunbook: (id: number) => post<RunbookSaved>(`/api/meetings/${id}/runbook`),
+
   /** Every meeting tag in use, with counts. */
   meetingTags: () => request<{ count: number; tag: string }[]>("/api/meetings/tags"),
-
   /** The lines offered unasked in this meeting, and whether they are shown live yet (section 18). */
   meetingWhispers: (id: number) => request<WhisperList>(`/api/meetings/${id}/whispers`),
-
   /** The last 7 days of messages you can vote on. Opening it marks what it lists as seen. */
   outboxReview: () => request<OutboxReview>("/api/outbox/review"),
 
@@ -534,8 +533,10 @@ export const api = {
 
   /** Every open commitment, grouped late, this week, later, undated (section 15, R12). */
   peopleDue: () => request<DueGroups>("/api/people/due"),
+
   /** Your open commitments owed to nobody yet (section 15, R7). Set one with `knowledgeReview`'s `owedTo`. */
   peopleUnplaced: () => request<UnplacedItem[]>("/api/people/unplaced"),
+
   person: (id: number) => request<Person>(`/api/people/${id}`),
   /**
    * What to say aloud for a reply: cleaned of markup and cut into pieces to synthesise in turn,
@@ -547,9 +548,7 @@ export const api = {
   planSpeechNext: (text: string, spoken: string, done: boolean) =>
     post<{ changed: boolean; chunks: string[]; spoken: string }>("/api/voice/plan", { done, spoken, text }),
   policy: () => request<Record<string, unknown>>("/api/policy"),
-
   previewCheckin: () => request<CheckinPreview>("/api/checkin/preview"),
-
   previewHeadsups: () => request<HeadsupPreview>("/api/headsups/preview"),
 
   /** How the briefs would change. Writes nothing. */
@@ -560,35 +559,39 @@ export const api = {
     request<{ chunks: number; conversations: Conversation[]; project: Project; sources: ProjectSource[] }>(
       `/api/projects/${id}`,
     ),
+
   projectPage: (id: number) => request<ProjectPage>(`/api/projects/${id}/page`),
 
+  /** Which kinds of private material a cloud provider is accepted for (M1.10). */
+  providerAcceptance: (id: string) => request<ProviderAcceptance>(`/api/providers/${encodeURIComponent(id)}/acceptance`),
   /** A project's decision log, open questions, risks and who is waiting, from reviewed claims (section 15, R8). */
   /** Settings → Models: each model provider and its state, and each role's order (M1.11). */
   providers: () => request<ProvidersView>("/api/providers"),
 
   reindexProject: (id: number, force = false) =>
     post<{ result: IngestResult }>(`/api/projects/${id}/sources/reindex`, { force }),
+
   rejectConfirmation: (id: number, reason: string) =>
     post<{ message: string; ok: boolean }>(`/api/confirmations/${id}/reject`, { reason }),
   rejectStyleProposal: (name: string) => request<{ name: string; removed: boolean }>(`/api/style-proposals/${encodeURIComponent(name)}`, { method: "DELETE" }),
   removeInstagram: (id: string) => post<{ ok: boolean }>(`/api/instagram/queue/${encodeURIComponent(id)}/remove`),
   removeProjectSource: (projectId: number, sourceId: number) =>
     request<{ ok: boolean }>(`/api/projects/${projectId}/sources/${sourceId}`, { method: "DELETE" }),
-
   renameBoard: (id: number, name: string) => patch<Board>(`/api/boards/${id}`, { name }),
 
   renameConversation: (id: number, title: string) =>
     request<Conversation>(`/api/conversations/${id}`, { body: JSON.stringify({ title }), method: "PATCH" }),
+
   /** Re-make the final transcript from kept audio; `speakers` pins the head count (omit to detect). */
   reprocessMeeting: (id: number, speakers?: number) =>
     post<{ started: boolean }>(`/api/meetings/${id}/reprocess`, speakers ? { speakers } : {}),
   researchHeadsup: (id: number) => post<{ cards: number; error?: string; status: string }>(`/api/headsups/${id}/research`),
-
   /** Queue a job's earlier text for approval. It changes nothing by itself. */
   restoreScheduleVersion: (id: number, versionId: number) =>
     post<{ confirmationId: number; message: string }>(`/api/schedules/${id}/versions/${versionId}/restore`),
 
   retention: () => request<RetentionRule[]>("/api/retention"),
+
   /**
    * Grade a recall and reschedule the card, exactly as `study_cards review` does in chat. An
    * empty answer counts as forgotten. A 503 means the model gave no usable grade; the card is
@@ -597,11 +600,11 @@ export const api = {
   reviewStudyCard: (id: number, answer: string) => post<StudyReview>(`/api/study/cards/${id}/review`, { answer }),
   revokeInstagram: (id: string) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/revoke`),
   revokeSocial: (platform: SocialPlatform, id: string) => post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/revoke`),
-
   run: (id: number) => request<{ actions: unknown[]; notes?: RunNote[]; run: Run; trace: unknown[] }>(`/api/runs/${id}`),
-  runCheckin: () => post<CheckinResult>("/api/checkin/run"),
 
+  runCheckin: () => post<CheckinResult>("/api/checkin/run"),
   runHeadsups: () => post<HeadsupRun>("/api/headsups/run"),
+
   runSchedule: (id: number) => post<unknown>(`/api/schedules/${id}/run`),
   /** Set a feature's secrets; null removes one. The response says only whether each is set. */
   saveFeatureSecrets: (id: string, values: Record<string, null | string>) =>
@@ -609,18 +612,17 @@ export const api = {
   /** Set keys in a feature's settings file; null removes one. Applies when the dashboard restarts. */
   saveFeatureSettings: (id: string, values: Record<string, FieldValue | null>) =>
     post<FeatureForm>(`/api/settings/${encodeURIComponent(id)}`, { values }),
-
   /** Save the close-out, all of it or none. */
   saveMeetingCloseout: (id: number, plan: CloseoutPlan & { keepTranscript: boolean }) =>
     request<CloseoutSaved>(`/api/meetings/${id}/closeout`, { body: JSON.stringify(plan), method: "POST" }),
 
   saveReplyAsFile: (runId: number, name: string, projectId?: null | number) =>
     post<{ message: string; path: string }>("/api/files/save", { name, projectId, runId }),
+
   saveStyle: (name: string, body: { appliesTo: StyleAppliesTo; note: string }) =>
     request<WritingStyle>(`/api/styles/${encodeURIComponent(name)}`, { body: JSON.stringify(body), method: "PUT" }),
   /** A job's task changes, newest first. */
   scheduleVersions: (id: number) => request<{ versions: ScheduleVersion[] }>(`/api/schedules/${id}/versions`),
-
   search: (q: string) => request<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`),
 
   /**
@@ -651,25 +653,25 @@ export const api = {
       attachmentIds,
       task,
     }),
+
   /** "Something I wish I'd been told", stored as a preference memory. */
   sendOutboxWish: (text: string) => post<{ remembered: boolean }>("/api/outbox/wish", { text }),
   /** Switch check-in sources on or off; the server keeps the rest as they were and returns all of them. */
   setCheckinSources: (change: Partial<Record<CheckinSource, boolean>>) => post<Record<CheckinSource, boolean>>("/api/checkin/sources", change),
-
   /** Put a client in a project, or take it out with null. The server refuses a project that does not exist. */
   setClientProject: (id: number, projectId: null | number) => post<Client>(`/api/clients/${id}/project`, { projectId }),
 
   setConversationTier: (id: number, tier: null | string) =>
     request<Conversation>(`/api/conversations/${id}`, { body: JSON.stringify({ tier }), method: "PATCH" }),
-  setDefaultStyle: (name: string) => request<{ defaultStyle: string }>("/api/style-default", { body: JSON.stringify({ name }), method: "PUT" }),
 
+  setDefaultStyle: (name: string) => request<{ defaultStyle: string }>("/api/style-default", { body: JSON.stringify({ name }), method: "PUT" }),
   setDial: (feature: string, mode: DialLevel) => post<Dial>(`/api/modes/${encodeURIComponent(feature)}`, { mode }),
 
   setHeadsupPrefs: (patch: Record<string, unknown>) => post<HeadsupPrefs>("/api/headsups/prefs", patch),
+
   /** Change what a filed meeting keeps in its project: the full transcript, or only the summary. */
   setMeetingKeep: (id: number, keepTranscript: boolean) =>
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ keepTranscript }), method: "PATCH" }),
-
   /** File a finished meeting under a project, and say whether its full transcript stays searchable there. */
   setMeetingProject: (id: number, projectId: null | number, keepTranscript?: boolean) =>
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ keepTranscript, projectId }), method: "PATCH" }),
@@ -682,8 +684,12 @@ export const api = {
     request<Meeting>(`/api/meetings/${id}`, { body: JSON.stringify({ title }), method: "PATCH" }),
 
   setOnTeam: (id: number, on: boolean) => post<Person>(`/api/people/${id}/team`, { on }),
+
   /** The project's "never leaves" mark. A person's click only: no tool can change it (M1.4). */
   setProjectNeverLeaves: (id: number, on: boolean) => post<{ id: number; neverLeaves: boolean }>(`/api/projects/${id}/never-leaves`, { on }),
+  /** A person accepts a cloud provider for one kind of private material, or takes it back (M1.10). */
+  setProviderAcceptance: (id: string, kind: string, on: boolean) =>
+    post<ProviderAcceptance>(`/api/providers/${encodeURIComponent(id)}/acceptance`, { kind, on }),
   /** Name a speaker in a finished meeting; an empty name goes back to "Speaker N". */
   setSpeakerName: (id: number, index: number, name: string) =>
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),

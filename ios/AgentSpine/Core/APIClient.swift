@@ -1237,6 +1237,19 @@ final class APIClient {
         try await send(jsonRequest("/api/providers/\(id)/clear", method: "POST", body: [:]), as: ProvidersView.self)
     }
 
+    /// Which kinds of private material this cloud provider may see. A local provider answers 400.
+    func providerAcceptance(_ id: String) async throws -> ProviderAcceptance {
+        try await send(request("/api/providers/\(id)/acceptance"), as: ProviderAcceptance.self)
+    }
+
+    /// Accept or withdraw one kind. Answers with the whole list, as the GET does.
+    func setProviderAcceptance(_ id: String, kind: String, on: Bool) async throws -> ProviderAcceptance {
+        try await send(
+            jsonRequest("/api/providers/\(id)/acceptance", method: "POST", body: ["kind": kind, "on": on]),
+            as: ProviderAcceptance.self
+        )
+    }
+
     // MARK: - Weekly review
 
     /// The last 7 days of messages you can vote on. Opening it marks what it lists as seen.

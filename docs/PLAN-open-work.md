@@ -1534,30 +1534,6 @@ This comes first because it stands alone and gives you the cloud harness soonest
   tests for those three first. Holding the slot during a single fall-through call is harmless (the rule forbids
   holding one lease while waiting for another, and a free lease never waits), so only a run that stays moved
   frees anything.*
-- **M1.10 [Fable, M]** Accepting a cloud provider (D3): the record in the home's policy, written from a
-  person's click (a second writer beside `promote.ts`, so the architecture test's pin changes on purpose);
-  reflection and the learners stay local-only (LEARNING invariant 4); tools that return private material
-  explain themselves when no provider is eligible.
-  *Built 2026-12-13 (Fable; `test/acceptance.test.mjs`). The record is `policy.acceptance`: provider id -> kind ->
-  `{ at }`, the date it was turned on; off removes it. Six kinds, closed (`src/source-kinds.ts`): mail, calendar,
-  files, meetings, sources (a project's documents), memories. The writer is `setAcceptance` in `src/acceptance.ts`
-  (owner-only, fresh name renamed into place, never over a missing, broken or symlinked policy, every other key
-  kept), called only by `POST /api/providers/:id/acceptance {kind, on}` behind the token (GET the same path lists
-  the six with `on` and `at`); declared cloud providers only. The architecture test pins it as the second policy
-  writer. The reader (`acceptedFor`) never throws and says no to anything outside the six, to `unknown`, to a
-  provider id with a colon (direct endpoints are `endpoint:<service>`, so embeddings, speech, images and meeting
-  extraction stay local), and to an entry without a real date. Content carries its kinds (`Carrying.kinds`,
-  `RouteOpts.kinds`, the run's pin through `railFor`), and a cloud provider takes private content only when EVERY
-  kind is accepted; no kind means none. Never-leaves still wins (`mayCarry` asks it first), and reflection and the
-  learners are sealed (M1.4 above). A private tool whose output nothing could then read (a cloud-only home without
-  the acceptance, or a marked project with no local model) is not run: the loop answers with a sentence the model
-  passes on, and `RailRefusal` names the kinds and the Providers screen. Nothing is accepted on any install until
-  a person clicks, so behaviour is unchanged (`test/routing-table.test.mjs` untouched). Fail-closed choices to
-  know: private calls that name no kind (mail sorting in the check-in, vision, the profile, styles, heads-up, MCP,
-  boards, drafts, web sources) are never accepted; a run in an unmarked project holds sources and meetings; a
-  memory recall seals while any sealed memory is recalled, and every memory from before this is sealed.
-  Left for M1.11: per cloud provider, a row of six switches from that GET, each showing its date, and the
-  sentence that a marked project, reflection and the learners are never covered.*
 - **M1.11 [Opus, M; You build]** The list on screen, all three clients: order the providers, see each one's
   state and when it comes back, accept or withdraw a provider per kind of content, and the one quiet line
   in a thread when the first choice did not answer. *Started 2026-12-13: `GET /api/providers` and
@@ -1565,8 +1541,12 @@ This comes first because it stands alone and gives you the cloud harness soonest
   state, and each role's order for ordinary and private work), and Settings → Models on the web, which shows them
   and clears a broken one. Built 2026-12-13, compile only, not yet run on a device: Settings → Models on the Mac and iPhone
   (`ModelsSettingsView`) and the quiet line beside "Local"/"Cloud" on a reply there (web: from
-  `runs.served.firstChoice`, "first choice at its limit"). Left: acceptance per kind once M1.10 lands, and
-  ordering providers from the screen (needs the provider registry beyond `.env`).*
+  `runs.served.firstChoice`, "first choice at its limit"). Acceptance per kind, built 2026-12-13: under each cloud
+  provider, six switches with the date each was turned on, saying what never goes whatever is on (a marked
+  project, an unfiled meeting, reflection and the learners), on the web, Mac and iPhone; checked on the web
+  against a scratch copy of `policy.json` (the Swift screens compile, not yet run on a device). The "Private" column of the order table lists where private work goes with nothing accepted; it
+  does not yet show a kind that is. Left: ordering providers from the screen (needs the provider registry beyond
+  `.env`).*
 - **M1.14 [Opus, M; You run]** The answer-key and injection evals take a provider. You run them on the Mini
   and against one cloud model; the results go in `docs/MODELS.md`.
 - **M1.15 [Fable, M]** Security and privacy read of M1: every way text leaves, by class and acceptance.

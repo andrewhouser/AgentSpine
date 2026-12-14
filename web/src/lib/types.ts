@@ -1652,3 +1652,17 @@ export interface ProvidersView {
   order: Record<string, { normal: string[]; private: string[] }>;
   providers: ProviderRow[];
 }
+
+/** One kind of private material and whether a cloud provider is accepted for it (src/acceptance.ts, M1.10). */
+export interface AcceptanceKind {
+  /** When it was turned on; null while off. */
+  at: null | string;
+  kind: string;
+  label: string;
+  on: boolean;
+}
+
+export interface ProviderAcceptance {
+  kinds: AcceptanceKind[];
+  provider: string;
+}
