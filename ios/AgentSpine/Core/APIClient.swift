@@ -1225,6 +1225,18 @@ final class APIClient {
         try await send(jsonRequest("/api/settings/\(id)/secrets", method: "POST", body: ["values": values]), as: FeatureSecrets.self)
     }
 
+    // MARK: - Model providers
+
+    /// Which providers this server has, whether each is answering, and each role's order.
+    func providers() async throws -> ProvidersView {
+        try await send(request("/api/providers"), as: ProvidersView.self)
+    }
+
+    /// Say a broken provider is fixed, so it is tried again. Answers with the whole view.
+    func clearProvider(_ id: String) async throws -> ProvidersView {
+        try await send(jsonRequest("/api/providers/\(id)/clear", method: "POST", body: [:]), as: ProvidersView.self)
+    }
+
     // MARK: - Weekly review
 
     /// The last 7 days of messages you can vote on. Opening it marks what it lists as seen.

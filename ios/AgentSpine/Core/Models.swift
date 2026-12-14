@@ -238,6 +238,17 @@ struct ServedModel: Codable, Hashable {
     let model: String
     let tier: String
     let via: String
+    /// Why the first provider in the role's list did not answer (M1.5); absent when it did, and from older servers.
+    let firstChoice: FirstChoice?
+}
+
+/// The data for the quiet line on a reply: which way it went and why. `until` is when a cool-down ends.
+struct FirstChoice: Codable, Hashable {
+    let provider: String
+    /// "cooling", "broken", "failed" or "moved".
+    let reason: String
+    let until: String?
+    let why: String?
 }
 
 /// Whether the server has a Cloud tier at all. When it does not, a thread pinned to Cloud runs
@@ -3367,6 +3378,71 @@ enum PrivacyWords {
     static func turnWhere(cloud: Bool?, via: String?) -> String {
         guard let cloud, let via else { return "" }
         return cloud || via == "cloud" ? "Cloud" : "Local"
+    }
+
+    /// The quiet line when a turn's first-choice model did not answer; "" when it did. Mirrors `turnDetour`.
+    static func turnDetour(reason: String?) -> String {
+        switch reason {
+        case nil: return ""
+        case "cooling": return "first choice at its limit"
+        case "broken": return "first choice not working"
+        case "failed": return "first choice did not answer"
+        default: return "stayed where this run moved"
+        }
+    }
+}
+
+// MARK: - Model providers (Settings → Models)
+
+/// One model provider as `GET /api/providers` reports it. Never carries a key, only the host.
+struct ProviderRow: Codable, Hashable, Identifiable {
+    let id: String
+    /// "local" or "cloud".
+    let `class`: String
+    let model: String
+    let host: String
+    let declaredBy: String
+    /// "ready", "cooling" or "broken".
+    let state: String
+    /// Cooling: when it is tried again. Broken: since when. ISO time.
+    let at: String?
+    let why: String?
+
+    var isLocal: Bool { `class` == "local" }
+
+    /// The same sentences as the web panel's `stateLine`.
+    var stateLine: String {
+        if state == "ready" { return "Answering" }
+        let when = SpineDate.timeOfDay(at)
+        if state == "cooling" { return "At its limit, tried again at \(when)" }
+        return "Not working since \(when): it will not be tried again until you say it is fixed"
+    }
+}
+
+/// One role's list, first choice first, for ordinary and for private content.
+struct ProviderOrder: Codable, Hashable {
+    let normal: [String]
+    let `private`: [String]
+}
+
+/// `GET /api/providers`, and what `POST /api/providers/:id/clear` answers with.
+struct ProvidersView: Codable, Hashable {
+    let order: [String: ProviderOrder]
+    let providers: [ProviderRow]
+
+    /// The roles in the order the screen lists them, with the web panel's labels.
+    static let roles: [(key: String, label: String)] = [
+        ("fast", "Quick steps"), ("standard", "Most work"), ("deep", "Hard questions"), ("vision", "Pictures"),
+    ]
+
+    /// A provider's name in the order table: its model, and where it runs.
+    func name(_ id: String) -> String {
+        guard let p = providers.first(where: { $0.id == id }) else { return id }
+        return "\(p.model) (\(p.isLocal ? "your machine" : p.host))"
+    }
+
+    func list(_ ids: [String], none: String) -> String {
+        ids.isEmpty ? none : ids.map(name).joined(separator: " → ")
     }
 }
 

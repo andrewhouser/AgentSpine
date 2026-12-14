@@ -97,6 +97,7 @@
 				Views/KnowledgeView.swift,
 				Views/MeetingsView.swift,
 				Views/MemoryView.swift,
+				Views/ModelsSettingsView.swift,
 				Views/ProjectsView.swift,
 				Views/ProposalsView.swift,
 				Views/RecipesView.swift,

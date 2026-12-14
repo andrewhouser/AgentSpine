@@ -918,6 +918,9 @@ struct TurnView: View {
                 // Where it ran (section 15, R10), from what the server recorded.
                 let whereRan = PrivacyWords.turnWhere(cloud: turn.served?.cloud, via: turn.served?.via)
                 if !whereRan.isEmpty { Text("·"); Text(whereRan) }
+                // When the first-choice model did not answer, one quiet line says so (PLATFORM section 7, M1.5).
+                let detour = PrivacyWords.turnDetour(reason: turn.served?.firstChoice?.reason)
+                if !whereRan.isEmpty, !detour.isEmpty { Text("·"); Text(detour) }
                 if !turn.actions.isEmpty {
                     Text("·")
                     Text("\(turn.actions.count) tool call\(turn.actions.count == 1 ? "" : "s")")

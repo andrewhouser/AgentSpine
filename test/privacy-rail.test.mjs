@@ -48,8 +48,14 @@ const threads = [
   { local_only: null, project_id: 4, ran_cloud: 0 },
 ];
 const turns = [null, { cloud: false, via: "local" }, { cloud: true, via: "local" }, { cloud: false, via: "cloud" }];
-const webLines = [...threads.map(words.threadWhere), ...turns.map(words.turnWhere)];
-check("the words", webLines, ["Local so far", "Cloud used", "Local only", "Local only", "", "Local", "Cloud", "Cloud"]);
+const reasons = [undefined, "cooling", "broken", "failed", "moved"];
+const webLines = [
+  ...threads.map(words.threadWhere),
+  ...turns.map(words.turnWhere),
+  ...reasons.map((reason) => words.turnDetour(reason ? { firstChoice: { reason } } : null)),
+];
+check("the words", webLines.slice(0, 8), ["Local so far", "Cloud used", "Local only", "Local only", "", "Local", "Cloud", "Cloud"]);
+check("the detour lines", webLines.slice(8), ["", "first choice at its limit", "first choice not working", "first choice did not answer", "stayed where this run moved"]);
 
 const swiftc = (() => {
   try {
@@ -83,6 +89,7 @@ if (!swiftc) {
       [
         ...threads.map((t) => `print(PrivacyWords.threadWhere(localOnly: ${opt(t.local_only)}, projectID: ${opt(t.project_id)}, ranCloud: ${opt(t.ran_cloud)}))`),
         ...turns.map((t) => `print(PrivacyWords.turnWhere(cloud: ${opt(t?.cloud)}, via: ${opt(t?.via)}))`),
+        ...reasons.map((r) => `print(PrivacyWords.turnDetour(reason: ${opt(r)}))`),
       ].join("\n") + "\n",
     );
     const bin = path.join(tmp, "run");

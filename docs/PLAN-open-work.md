@@ -1525,9 +1525,10 @@ This comes first because it stands alone and gives you the cloud harness soonest
   in a thread when the first choice did not answer. *Started 2026-12-13: `GET /api/providers` and
   `POST /api/providers/:id/clear` (`src/provider-view.ts`: each provider's class, model and host, never a key, its
   state, and each role's order for ordinary and private work), and Settings → Models on the web, which shows them
-  and clears a broken one. Left: the Mac and iPhone screen, acceptance per kind once M1.10 lands, ordering
-  providers from the screen (needs the provider registry beyond `.env`), and the quiet line on the Mac and
-  iPhone (the web reply's footer shows it, from `runs.served.firstChoice`: "first choice at its limit").*
+  and clears a broken one. Built 2026-12-13, compile only, not yet run on a device: Settings → Models on the Mac and iPhone
+  (`ModelsSettingsView`) and the quiet line beside "Local"/"Cloud" on a reply there (web: from
+  `runs.served.firstChoice`, "first choice at its limit"). Left: acceptance per kind once M1.10 lands, and
+  ordering providers from the screen (needs the provider registry beyond `.env`).*
 - **M1.14 [Opus, M; You run]** The answer-key and injection evals take a provider. You run them on the Mini
   and against one cloud model; the results go in `docs/MODELS.md`.
 - **M1.15 [Fable, M]** Security and privacy read of M1: every way text leaves, by class and acceptance.

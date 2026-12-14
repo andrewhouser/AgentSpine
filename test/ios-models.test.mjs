@@ -378,6 +378,11 @@ const clientSection = `${cut("struct Client:", "\n}\n")}\n}\n`;
 const projectSection = `${cut("struct Project:", "\n}\n")}\n}\n`;
 const socialSection = cut("// MARK: - Social queues (Bluesky, Threads)", "\n// MARK:");
 const featureSection = cut("// MARK: - Feature settings (the Features screen)", "\n// MARK:");
+// Settings → Models: the providers view, the quiet line's data on a served model, and the dates the state line prints.
+const providersSection = cut("// MARK: - Model providers (Settings → Models)", "\n// MARK:");
+const datesSection = cut("// MARK: - Dates", "\n// MARK:");
+const servedSection = `${cut("struct ServedModel:", "\n}\n")}\n}\n\n${cut("struct FirstChoice:", "\n}\n")}\n}\n`;
+const privacySection = cut("// MARK: - Privacy rail", "\n// MARK:");
 
 // The web's sentences are in its component, so they are looked for there rather than imported.
 const igWeb = fs.readFileSync(path.join(REPO, "web/src/components/InstagramView/InstagramView.tsx"), "utf8");
@@ -445,6 +450,30 @@ const main = [
   '    check("a missing never_leaves reads as on", try pj("").neverLeavesOn == true)',
   "} catch {",
   '    print("  FAIL  project threw: \\(error)")',
+  "    failed += 1",
+  "}",
+  "do {",
+  '    let v = try dec.decode(ProvidersView.self, from: Data("""',
+  '    {"order":{"standard":{"normal":["local","cloud"],"private":["local"]},"deep":{"normal":["cloud"],"private":[]}},',
+  '     "providers":[{"id":"local","class":"local","model":"m1","host":"10.0.0.9:8080","declaredBy":"LOCAL_LLM_URL","state":"ready"},',
+  '                  {"id":"cloud","class":"cloud","model":"gpt-x","host":"api.example.com","declaredBy":"OPENAI_API_KEY","state":"broken","at":"2026-12-13T15:10:00.000Z","why":"401 invalid_api_key"}]}',
+  '    """.utf8))',
+  '    check("providers decode with their class and state", v.providers.map { "\\($0.id):\\($0.class):\\($0.state)" } == ["local:local:ready", "cloud:cloud:broken"])',
+  '    check("a private list may be empty", v.order["deep"]?.private == [] && v.order["standard"]?.private == ["local"])',
+  '    check("the order table names a provider by model and place", v.name("local") == "m1 (your machine)" && v.name("cloud") == "gpt-x (api.example.com)")',
+  '    check("an empty private list reads as refused", v.list(v.order["deep"]!.private, none: "Nowhere: private work is refused") == "Nowhere: private work is refused")',
+  '    check("a list reads in order with arrows", v.list(["local", "cloud"], none: "None") == "m1 (your machine) → gpt-x (api.example.com)")',
+  '    check("a ready provider reads Answering", v.providers[0].stateLine == "Answering")',
+  '    check("a broken one says it stays down until fixed", v.providers[1].stateLine.hasPrefix("Not working since ") && v.providers[1].stateLine.hasSuffix("until you say it is fixed"))',
+  '    check("the roles are labelled as on the web", ProvidersView.roles.map { $0.label } == ["Quick steps", "Most work", "Hard questions", "Pictures"])',
+  '    let cooling = try dec.decode(ProviderRow.self, from: Data("{\\"id\\":\\"c\\",\\"class\\":\\"cloud\\",\\"model\\":\\"m\\",\\"host\\":\\"h\\",\\"declaredBy\\":\\"K\\",\\"state\\":\\"cooling\\",\\"at\\":\\"2026-12-13T15:10:00.000Z\\"}".utf8))',
+  '    check("a cooling one says when it is tried again", cooling.stateLine.hasPrefix("At its limit, tried again at "))',
+  '    let sv = try dec.decode(ServedModel.self, from: Data("{\\"cloud\\":false,\\"model\\":\\"m\\",\\"tier\\":\\"standard\\",\\"via\\":\\"local\\",\\"firstChoice\\":{\\"provider\\":\\"cloud\\",\\"reason\\":\\"cooling\\",\\"until\\":\\"2026-12-13T15:10:00.000Z\\"}}".utf8))',
+  '    check("a served model carries its first choice", sv.firstChoice?.reason == "cooling" && sv.firstChoice?.provider == "cloud")',
+  '    let plain = try dec.decode(ServedModel.self, from: Data("{\\"cloud\\":false,\\"model\\":\\"m\\",\\"tier\\":\\"standard\\",\\"via\\":\\"local\\"}".utf8))',
+  '    check("a served model without one still decodes", plain.firstChoice == nil && PrivacyWords.turnDetour(reason: plain.firstChoice?.reason) == "")',
+  "} catch {",
+  '    print("  FAIL  providers threw: \\(error)")',
   "    failed += 1",
   "}",
   "do {",
@@ -622,7 +651,7 @@ const main = [
 ].join("\n");
 
 const swiftFile = path.join(root, "decode.swift");
-fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + projectSection + "\n" + instagramSection + "\n" + socialSection + "\n" + featureSection + main);
+fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + projectSection + "\n" + instagramSection + "\n" + socialSection + "\n" + featureSection + "\n" + providersSection + "\n" + datesSection + "\n" + servedSection + "\n" + privacySection + main);
 
 // --- compile and run ---
 const binary = path.join(root, "decode");

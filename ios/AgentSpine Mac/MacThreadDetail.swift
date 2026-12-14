@@ -585,8 +585,9 @@ private struct TurnBlock: View {
 
             // Where it ran (section 15, R10), from what the server recorded.
             let whereRan = PrivacyWords.turnWhere(cloud: turn.served?.cloud, via: turn.served?.via)
+            let detour = PrivacyWords.turnDetour(reason: turn.served?.firstChoice?.reason)
             if !whereRan.isEmpty {
-                Text(whereRan)
+                Text(detour.isEmpty ? whereRan : "\(whereRan) · \(detour)")
                     .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
                     .foregroundStyle(Spine.Palette.textFaint)
             }
