@@ -2264,3 +2264,34 @@ What is left is in `PLAN-open-work.md` section 20.
   first answer either way, 0.6 s, and a 165 MB idle footprint. RSS undercounts on a host that is swapping,
   so read the first-answer figure there. The numbers and the sum (about 58 idle spines on 16 GB, 38 with
   room held for busy runs and the hub) are in PLATFORM section 3.
+
+- **M0.5 [Fable, S] Widen the protected list. Done 2026-12-13 (by Opus; Fable had reviewed the gates the same
+  night).** `PROTECTED_PATHS` and the architecture test's pin gained what the multi-user work makes
+  load-bearing: `src/router.ts`, `src/tiers.ts`, `src/llm.ts`, `src/cloud-cap.ts`, `src/memory/rag.ts`,
+  `src/http-guard.ts` and `src/tools/web-read.ts`, and with M3.9 `src/settings.ts`, `src/secrets.ts`,
+  `src/feature-settings.ts` and `src/dashboard-address.ts`. An edit to one is a card with the change shown. The
+  paths module, the route dispatcher, the plugin loader and `src/hub/` join as each appears (left in the plan).
+
+- **M0.4 [Fable, M] The parity test. Done 2026-12-13 (by Opus).** `test/parity-snapshot.test.mjs` records, in
+  `test/fixtures/parity-snapshot/`: the tools in registry order (name, description, argument-schema hash, and
+  whether `privateOutput` and `confirmWhenUnattended` are declared, as a rule or a constant), the system prompt
+  built from the real registry in chat and job mode, every table the modules create when loaded with its columns
+  plus every table named in a `CREATE TABLE` in `src/`, every environment variable `src/` reads with its default,
+  the `package.json` scripts, and the menus of web, Mac and iPhone. `test/prompt-snapshot.test.mjs` stays as it
+  was rather than folded in: it pins the prompt's own wording over stand-in tools, so rewording a tool does not
+  fail it, where this one pins the whole thing. The test and its recorded files are on the protected list.
+  `UPDATE_SNAPSHOT=1` re-records. Routes join in M3.2 and jobs in M3.3 (left in the plan).
+
+- **M0.3 [Fable, S] Three more guards. Done 2026-12-13.** Three more guards, also solo: compare the dashboard token with `timingSafeEqual`;
+  accept `?token=` only for GET on the image, audio and stream routes the web client needs it for; record
+  what reads `/images/*`, which has no guard (fixed in M2.6).
+  Built and restarted 2026-12-13: `src/server.ts` compares SHA-256 digests of the offered and real token
+  with `timingSafeEqual`; `?token=` opens only GET `/api/runs/:id/stream`, `/api/meetings/stream`,
+  `/api/meetings/:id/audio`, `/api/attachments/:id` and `/api/headsups/images/:id` (`queryTokenAllowed`,
+  every URL token the web client builds in `web/src/lib/api.ts`; the apps send the header), and a header,
+  when present, is the only token read. `test/dashboard-auth.test.mjs`. Readers of `/images/*`, noted at
+  the route: the web client's markdown `<img>`, the apps' `MarkdownText` and `generatedImageData`, all with
+  no token; anyone who reaches the port and knows a file name can read a picture. Same day, the
+  dashboard-address check (`src/dashboard-address.ts`) compares addresses rather than strings (an
+  IPv4-mapped `[::ffff:7f00:1]` was missed) and the browser tool and `web_read` resolve the name and check
+  the address Chrome connected to (`serverAddr()`), so a name resolving here on the dashboard's port is refused.

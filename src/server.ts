@@ -12,6 +12,7 @@
  *     separate frontend (e.g. Next.js on :3000) can call this API cross-origin instead;
  *     CORS is allowed for localhost.
  */
+import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -170,6 +171,28 @@ const PORT = DASHBOARD_PORT;
 // the agent, approve actions, and read your mail/calendar traces.
 const HOST = process.env.DASHBOARD_HOST ?? "127.0.0.1";
 const TOKEN = process.env.DASHBOARD_TOKEN ?? "";
+// Compared as SHA-256 digests so both sides are 32 bytes: timingSafeEqual needs equal lengths, and a
+// length check before it would say how long the token is. Hashed once here, the offered one per request.
+const TOKEN_DIGEST = createHash("sha256").update(TOKEN).digest();
+const tokenMatches = (offered: string): boolean => timingSafeEqual(createHash("sha256").update(offered).digest(), TOKEN_DIGEST);
+
+/**
+ * The GET routes that take the token as `?token=` (M0.3). Each is one the browser fetches by itself,
+ * where nothing can attach the header: the two EventSource streams, the meeting recording's <audio>,
+ * and the <img> of an attachment or a heads-up's product photo (web/src/lib/api.ts: runStreamUrl,
+ * meetingStreamUrl, meetingAudioUrl, attachmentUrl, authedPath). Everything else wants the header,
+ * so a token copied out of an image URL, or a tool that opened the dashboard with one in the address,
+ * cannot POST to the approval queue or read the settings. A new route the web client loads by URL
+ * goes here and in test/dashboard-auth.test.mjs, or it 401s once the token is set. The apps always
+ * send the header.
+ */
+const queryTokenAllowed = (method: string, seg: string[]): boolean =>
+  method === "GET" &&
+  ((seg[1] === "runs" && seg.length === 4 && seg[3] === "stream") ||
+    (seg[1] === "meetings" && seg.length === 3 && seg[2] === "stream") ||
+    (seg[1] === "meetings" && seg.length === 4 && seg[3] === "audio") ||
+    (seg[1] === "attachments" && seg.length === 3) ||
+    (seg[1] === "headsups" && seg.length === 4 && seg[2] === "images"));
 const IS_LOCAL = HOST === "127.0.0.1" || HOST === "localhost";
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 
@@ -483,6 +506,11 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
   // as the static shell, and the guard inside serveImage is what keeps this to real files
   // under that one directory. Checked before serveStatic so an /images path is never handed
   // the SPA index fallback.
+  // Who reads /images/* (recorded for M0.3; the guard comes in M2.6, PLAN-open-work section 22):
+  // the web client's markdown <img> (web/src/lib/markdown.ts, a same-origin /images/<uuid>.png
+  // only), the iPhone/Mac app's MarkdownText and APIClient image fetch, and generate_image's
+  // source_image, which reads the file from disk, not over HTTP. Anyone who can reach the port
+  // and knows (or guesses) a uuid file name can read the picture.
   if (seg[0] === "images") {
     if (serveImage(res, p)) return;
     return sendJson(res, 404, { error: "image not found" });
@@ -546,8 +574,11 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
   }
 
   if (TOKEN && !authedByApproval) {
-    const provided = (req.headers["x-dashboard-token"] as string | undefined) ?? url.searchParams.get("token");
-    if (provided !== TOKEN) return sendJson(res, 401, { error: "unauthorized: missing or invalid dashboard token" });
+    // The header when there is one (a wrong header is not rescued by a right query); the query only where allowed.
+    const header = req.headers["x-dashboard-token"];
+    const provided = typeof header === "string" ? header : queryTokenAllowed(m, seg) ? url.searchParams.get("token") : null;
+    if (provided === null || !tokenMatches(provided))
+      return sendJson(res, 401, { error: "unauthorized: missing or invalid dashboard token" });
   }
 
   try {

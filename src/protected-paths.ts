@@ -13,7 +13,12 @@
  *   - the path a model's call takes to reach them: the loop, the runner, the run facts (`harness.ts`), the registry;
  *   - the tools that can change a checkout or start the builder: the write tools (which enforce this list), git,
  *     the builder's check (`build-check.ts`), declared commands, `propose_change`, and the folder scoping they share;
- *   - the modules that hold the Google and Instagram write tokens, the browser, and the test that pins all of it.
+ *   - the modules that hold the Google and Instagram write tokens, the browser, and the test that pins all of it;
+ *   - (M0.5, 2026-12-13) what the multi-user work makes load-bearing: the model rail that keeps private text local
+ *     (`router.ts`, `tiers.ts`, `llm.ts`, `cloud-cap.ts`, the embedder in `memory/rag.ts`), the API's own guard
+ *     (`http-guard.ts`), `web_read`, and the settings and secrets readers and writers. The paths module, the route
+ *     dispatcher, the plugin loader and `src/hub/` join as each appears. And the parity snapshot (M0.4), so the
+ *     record of what the work must not change cannot be rewritten to match a change without a card.
  * It is still not a sandbox. The builder works in a second clone and merging stays with the person, which is the
  * real gate; this makes sure a change to one of these is seen as a card on the way.
  *
@@ -35,6 +40,7 @@ export const PROTECTED_PATHS = [
   "src/bluesky/token.ts",
   "src/broker.ts",
   "src/build-check.ts",
+  "src/cloud-cap.ts",
   "src/config.ts",
   "src/confirmations.ts",
   "src/dashboard-address.ts",
@@ -43,13 +49,17 @@ export const PROTECTED_PATHS = [
   "src/fs-scope.ts",
   "src/google/write.ts",
   "src/harness.ts",
+  "src/http-guard.ts",
   "src/instagram/api.ts",
   "src/instagram/token.ts",
   "src/learn/promote.ts",
+  "src/llm.ts",
+  "src/memory/rag.ts",
   "src/modes.ts",
   "src/outgoing.ts",
   "src/projects/narrow-policy.ts",
   "src/protected-paths.ts",
+  "src/router.ts",
   "src/runner.ts",
   "src/secrets.ts",
   "src/sensitivity.ts",
@@ -62,8 +72,18 @@ export const PROTECTED_PATHS = [
   "src/tools/web-read.ts",
   "src/threads/api.ts",
   "src/threads/token.ts",
+  "src/tiers.ts",
   "src/tools/write-file.ts",
   "test/architecture.test.mjs",
+  "test/fixtures/parity-snapshot/env.json",
+  "test/fixtures/parity-snapshot/menus.json",
+  "test/fixtures/parity-snapshot/prompt-chat.txt",
+  "test/fixtures/parity-snapshot/prompt-job.txt",
+  "test/fixtures/parity-snapshot/scripts.json",
+  "test/fixtures/parity-snapshot/tables.json",
+  "test/fixtures/parity-snapshot/test-suites.json",
+  "test/fixtures/parity-snapshot/tools.json",
+  "test/parity-snapshot.test.mjs",
 ] as const;
 
 /**

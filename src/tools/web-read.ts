@@ -9,7 +9,7 @@
  * than the cap keeps its tail where read_more can reach it.
  */
 import { urlOutgoingParts } from "../outgoing.ts";
-import { DASHBOARD_REFUSED, isDashboardUrl } from "../dashboard-address.ts";
+import { DASHBOARD_REFUSED, isDashboardUrl, landedOnDashboard, reachesDashboard } from "../dashboard-address.ts";
 import { isWebUrl, NOT_WEB_URL, openScratchPage } from "./browser.ts";
 import { clip } from "../stash.ts";
 import { saveSource } from "../research/sources.ts";
@@ -60,12 +60,17 @@ const run = async (args: Args, ctx: ToolContext): Promise<string> => {
   const url = String(args?.url ?? "").trim();
   if (!url) return "ERROR: no url.";
   if (!isWebUrl(url)) return `ERROR: ${NOT_WEB_URL}.`;
-  if (isDashboardUrl(url)) return `ERROR: ${DASHBOARD_REFUSED}.`;
+  // By name, then by what the name resolves to (a *.nip.io name, an /etc/hosts entry): src/dashboard-address.ts.
+  if (await reachesDashboard(url)) return `ERROR: ${DASHBOARD_REFUSED}.`;
   const { page, close } = await openScratchPage();
   try {
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    // A public page can redirect to the dashboard; what it lands on is checked, not only what was asked for.
-    if (isDashboardUrl(page.url())) return `ERROR: ${url} went to this dashboard, which a tool may not open. Nothing was read.`;
+    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    // A public page can redirect to the dashboard, and a rebinding name can resolve here for Chrome after
+    // resolving elsewhere for the check above: where it landed, and the address it connected to, are
+    // checked too. With no address reported, the landed name is resolved again.
+    const addr = response ? await response.serverAddr().catch(() => null) : null;
+    if (landedOnDashboard(addr) || (addr ? isDashboardUrl(page.url()) : await reachesDashboard(page.url())))
+      return `ERROR: ${url} went to this dashboard, which a tool may not open. Nothing was read.`;
     const text = await page.evaluate(() => document.body?.innerText ?? "");
     // Kept, so a report can cite it and it can be re-read later (src/research/sources.ts).
     let tag = "";

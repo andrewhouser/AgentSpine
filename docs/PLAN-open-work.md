@@ -1393,18 +1393,9 @@ Most Opus and Sonnet tasks that touch a screen or your data also name a Fable re
 
 - **M0.1 [You]** Decide D1 to D24 below. Answered 2026-12-13: D1, D3, D15, D20, D21. Still open: D4 (reworded 2026-12-13), D22, D23 and D24
   among those that gate later stages, and the rest.
-- **M0.3 [Fable, S]** Three more guards, also solo: compare the dashboard token with `timingSafeEqual`;
-  accept `?token=` only for GET on the image, audio and stream routes the web client needs it for; record
-  what reads `/images/*`, which has no guard (fixed in M2.6).
-- **M0.4 [Fable, M]** The parity test: `test/parity-snapshot.test.mjs` records the tools in order (name,
-  description, argument-schema hash, `privateOutput`, `confirmWhenUnattended`), the assembled prompt (fold
-  in `test/prompt-snapshot.test.mjs`), tables and columns, environment names with defaults, the `package.json`
-  scripts, and the menu items the three clients share. Routes and jobs join in M3.2 and M3.3. The recorded
-  file goes on the protected list, so changing it is a card you see.
-- **M0.5 [Fable, S]** Widen `PROTECTED_PATHS` and the architecture test to what this work makes
-  load-bearing: `src/router.ts`, `src/tiers.ts`, `src/llm.ts`, `src/cloud-cap.ts`, `src/memory/rag.ts`,
-  `src/http-guard.ts`, `src/tools/web-read.ts`, and, as each appears, the paths module, the route
-  dispatcher, the plugin loader and `src/hub/`.
+- **M0.4, continuing** Routes join the parity snapshot in M3.2 and jobs in M3.3.
+- **M0.5, continuing** As each appears, the paths module (M2), the route dispatcher (M3.2), the plugin loader
+  (M8) and `src/hub/` (M4) join `PROTECTED_PATHS` and the architecture test's pin, in the same change.
 - **M0.7 [You, then Sonnet, S]** `docs/` holds files that are not AgentSpine's: four Metronome Swift files, a
   Metronome `README.md`, `PET_BUSINESS_RESEARCH.md`, `CX_Hub_Confluence_Prompt.md`. Say which to keep
   elsewhere; Sonnet removes the rest and writes a real `docs/README.md` index.

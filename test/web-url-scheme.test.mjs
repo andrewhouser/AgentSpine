@@ -12,7 +12,8 @@ process.env.DASHBOARD_PORT = "8787";
 process.env.DASHBOARD_PUBLIC_URL = "https://spine.nightowl.test";
 const os = await import("node:os");
 const { browserControl: browser, isWebUrl } = await import("../src/tools/browser.ts");
-const { isDashboardUrl } = await import("../src/dashboard-address.ts");
+const addressModule = await import("../src/dashboard-address.ts");
+const { isDashboardUrl } = addressModule;
 const { webRead } = await import("../src/tools/web-read.ts");
 
 let passed = 0;
@@ -72,6 +73,19 @@ const dashboard = [
   `http://${os.hostname()}:8787/`,
   "https://spine.nightowl.test/api/modes",
   ...(lan ? [`http://${lan}:8787/`] : []),
+  // Other spellings URL accepts for the same addresses. The mapped IPv6 form arrives as hex
+  // ([::ffff:7f00:1]), which a regex on "::ffff:127." never saw (found in review, 2026-12-13).
+  "http://[::ffff:127.0.0.1]:8787/",
+  "http://[0:0:0:0:0:ffff:7f00:1]:8787/",
+  "http://[::ffff:0.0.0.0]:8787/",
+  "http://[0:0:0:0:0:0:0:1]:8787/",
+  "http://[::]:8787/",
+  "http://2130706433:8787/",
+  "http://0x7f.1:8787/",
+  "http://127.1:8787/",
+  "http://0:8787/",
+  "http://localhost.:8787/",
+  ...(lan ? [`http://[::ffff:${lan}]:8787/`] : []),
 ];
 for (const url of dashboard) {
   check(`is the dashboard: ${url.replace(os.hostname(), "<hostname>").replace(lan ?? "\u0000", "<lan>")}`, isDashboardUrl(url), true);
@@ -81,6 +95,48 @@ for (const url of dashboard) {
 check("web_read run refuses it too, if the policy check were skipped", /this dashboard/.test(await webRead.run({ url: dashboard[0] }, { policy })), true);
 for (const url of ["http://localhost:5173/", "http://127.0.0.1:3000/", "https://example.com:8787/", "http://nightowl.test/"])
   check(`not the dashboard, still allowed: ${url}`, [isDashboardUrl(url), browser.checkPolicy(policy, { action: "navigate", url }).allowed], [false, true]);
+
+console.log("\na name that resolves to this machine on the dashboard's port is refused too\n");
+// The name check sees only the name; a *.nip.io-style name or an /etc/hosts entry reaches the
+// dashboard all the same. The tools resolve the host before opening it and check the address the
+// browser actually connected to after. No network here: the lookup is given, and so is the address.
+const { landedOnDashboard, reachesDashboard } = addressModule;
+check("the resolving check exists", typeof reachesDashboard === "function" && typeof landedOnDashboard === "function", true);
+if (typeof reachesDashboard === "function") {
+  const answers = {
+    "rebind.nightowl.test": [{ address: "127.0.0.1", family: 4 }],
+    "mapped.nightowl.test": [{ address: "::ffff:7f00:1", family: 6 }],
+    "six.nightowl.test": [{ address: "::1", family: 6 }],
+    "mixed.nightowl.test": [{ address: "93.184.216.34", family: 4 }, { address: "127.0.0.1", family: 4 }],
+    "radio.nightowl.test": [{ address: "93.184.216.34", family: 4 }],
+    ...(lan ? { "lan.nightowl.test": [{ address: lan, family: 4 }] } : {}),
+  };
+  const asked = [];
+  const lookup = async (host, opts) => {
+    asked.push(host);
+    if (!opts?.all) throw new Error("expected { all: true }");
+    if (!(host in answers)) throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: "ENOTFOUND" });
+    return answers[host];
+  };
+  for (const host of ["rebind", "mapped", "six", "mixed", ...(lan ? ["lan"] : [])])
+    check(`resolves to this machine: ${host}.nightowl.test:8787`, await reachesDashboard(`http://${host}.nightowl.test:8787/approve`, lookup), true);
+  check("a public address on 8787 is not the dashboard", await reachesDashboard("http://radio.nightowl.test:8787/", lookup), false);
+  check("this machine on another port is not (dev servers stay open)", await reachesDashboard("http://rebind.nightowl.test:5173/", lookup), false);
+  check("a name that does not resolve is left to fail on its own", await reachesDashboard("http://gone.nightowl.test:8787/", lookup), false);
+  check("the name check still answers without a lookup", await reachesDashboard("http://127.0.0.1:8787/", lookup), true);
+  asked.length = 0;
+  await reachesDashboard("http://rebind.nightowl.test:3000/", lookup);
+  check("no lookup at all off the dashboard's port", asked.length, 0);
+
+  console.log("\nand the address the browser connected to\n");
+  check("landed on 127.0.0.1:8787", landedOnDashboard({ ipAddress: "127.0.0.1", port: 8787 }), true);
+  check("landed on [::1]:8787 (Chromium brackets IPv6)", landedOnDashboard({ ipAddress: "[::1]", port: 8787 }), true);
+  check("landed on ::ffff:7f00:1 port 8787", landedOnDashboard({ ipAddress: "::ffff:7f00:1", port: 8787 }), true);
+  if (lan) check("landed on <lan>:8787", landedOnDashboard({ ipAddress: lan, port: 8787 }), true);
+  check("landed on 127.0.0.1:5173 is a dev server", landedOnDashboard({ ipAddress: "127.0.0.1", port: 5173 }), false);
+  check("landed on a public address on 8787", landedOnDashboard({ ipAddress: "93.184.216.34", port: 8787 }), false);
+  check("no address known", landedOnDashboard(null), false);
+}
 
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);

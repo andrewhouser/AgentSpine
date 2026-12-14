@@ -22,7 +22,7 @@
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import { CHROME_CDP_URL, BROWSER_MODE, CHROME_PATH } from "../config.ts";
-import { DASHBOARD_REFUSED, isDashboardUrl } from "../dashboard-address.ts";
+import { DASHBOARD_REFUSED, isDashboardUrl, landedOnDashboard, reachesDashboard } from "../dashboard-address.ts";
 import { urlOutgoingParts } from "../outgoing.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool, ToolContext } from "../types.ts";
@@ -235,29 +235,68 @@ const checkPolicy = (policy: Policy, args: Args): PolicyDecision => {
   return { allowed: true, reason: "browser control permitted" };
 };
 
+/**
+ * Where each page's main frame was last served from, so an action can refuse a page that a click
+ * or a redirect brought to the dashboard under a name that resolved elsewhere a moment before
+ * (DNS rebinding beats any lookup of our own). Set from the final, non-redirect document response.
+ */
+const servedFrom = new WeakMap<Page, { ipAddress: string; port: number } | null>();
+const watched = new WeakSet<Page>();
+const watchLanding = (p: Page): void => {
+  if (watched.has(p)) return;
+  watched.add(p);
+  p.on("response", (r) => {
+    try {
+      if (r.frame() !== p.mainFrame() || !r.request().isNavigationRequest() || (r.status() >= 300 && r.status() < 400)) return;
+    } catch {
+      return; // a service worker's response has no frame
+    }
+    void r.serverAddr().then(
+      (a) => servedFrom.set(p, a),
+      () => {},
+    );
+  });
+};
+
+/** Back out to a blank page, and forget where the last one was served from. */
+const backOut = async (p: Page): Promise<void> => {
+  await p.goto("about:blank");
+  servedFrom.delete(p);
+};
+
+/** The current page is this dashboard: by name, by the address it was served from, or by what its name resolves to now. */
+const onDashboard = async (p: Page): Promise<boolean> =>
+  isDashboardUrl(p.url()) || landedOnDashboard(servedFrom.get(p)) || (await reachesDashboard(p.url()));
+
 const run = async (args: Args, ctx: ToolContext): Promise<string> => {
   const p = await getPage();
+  watchLanding(p);
   // A page can end up on a never-domain by a redirect or a link, which `refuse` could not see
   // from the arguments. Nothing is done on one, and a navigation that lands on one is backed out.
   if (args.action !== "navigate" && isNever(ctx?.policy, hostOf(p.url())))
     return `ERROR: this page is on ${hostOf(p.url())}, which is on browser.neverDomains. Nothing was done on it.`;
   // The same for this dashboard: a link or a redirect may have brought the page there.
-  if (args.action !== "navigate" && isDashboardUrl(p.url())) {
-    await p.goto("about:blank");
+  if (args.action !== "navigate" && (await onDashboard(p))) {
+    await backOut(p);
     return `ERROR: this page was this dashboard, which a tool may not use. Nothing was done on it, and the page was closed.`;
   }
   switch (args.action) {
     case "navigate": {
       if (!isWebUrl(args.url)) return `ERROR: ${NOT_WEB_URL}.`;
-      if (isDashboardUrl(args.url)) return `ERROR: ${DASHBOARD_REFUSED}.`;
-      await p.goto(String(args.url), { waitUntil: "domcontentloaded", timeout: 30_000 });
-      if (isDashboardUrl(p.url())) {
-        await p.goto("about:blank");
+      // By name, then by what the name resolves to (a *.nip.io name, an /etc/hosts entry).
+      if (await reachesDashboard(args.url)) return `ERROR: ${DASHBOARD_REFUSED}.`;
+      const response = await p.goto(String(args.url), { waitUntil: "domcontentloaded", timeout: 30_000 });
+      // Then by where Chrome actually connected, which a rebinding name can make differ from the lookup.
+      // With no address to read (no response, or none reported), the landed name is resolved again.
+      const addr = response ? await response.serverAddr().catch(() => null) : null;
+      if (addr) servedFrom.set(p, addr);
+      if (landedOnDashboard(addr) || (addr ? isDashboardUrl(p.url()) : await reachesDashboard(p.url()))) {
+        await backOut(p);
         return `ERROR: that address went to this dashboard, which a tool may not open. Backed out.`;
       }
       if (isNever(ctx?.policy, hostOf(p.url()))) {
         const landed = hostOf(p.url());
-        await p.goto("about:blank");
+        await backOut(p);
         return `ERROR: that address went to ${landed}, which is on browser.neverDomains. Backed out.`;
       }
       return `navigated to ${p.url()}`;

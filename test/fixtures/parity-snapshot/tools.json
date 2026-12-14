@@ -1,0 +1,639 @@
+[
+  {
+    "argsSchema": "4f607e4dd8629b5e",
+    "confirmWhenUnattended": "rule",
+    "description": "Act in the user's own Mac apps: Apple Mail, Messages, Calendar, Reminders and Notes. send_mail sends a real email from their Mail account — when the user tells you to email someone, use this, not draft, and pass \"to\" exactly as they said it (a name from their Contacts, or an address). send_message sends an iMessage (or SMS) from Messages with \"text\" — use it when they say text or message someone; pass \"to\" exactly as they said it (a name, a phone number, or an iMessage email). It picks iMessage or a text (RCS/SMS) automatically; set \"via\" to \"sms\" or \"imessage\" only if the user says which. Messages cannot be read, only sent. list_events / list_reminders read what is there; create_event / create_reminder / create_note add to it. Dates are local time as \"YYYY-MM-DDTHH:MM\" (or \"YYYY-MM-DD\" for all day) — work them out from the current time. Also: activate brings an app forward; notify shows a Mac banner.",
+    "name": "mac_control",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "86fd2b06d694fb8f",
+    "confirmWhenUnattended": "no",
+    "description": "Send the user a notification (their phone if push is set up, otherwise a Mac banner). This is for reaching someone who is NOT here — an unattended job that found something: a watcher detecting a real change, a brief finishing at 6am, a problem they'd want to know about now. If they are talking to you right now, answering them IS the delivery, and a push as well is just noise; notify in a live conversation only when they ask you to send it to their phone. Never use it to report progress or to confirm you finished a task. Priority 4-5 overrides Do Not Disturb, so keep those for urgent things.",
+    "name": "notify",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "30c0633a65edc25a",
+    "confirmWhenUnattended": "no",
+    "description": "Search the web (Tavily, headless-browser fallback). Returns untrusted snippets, each with its publish date when known. Set recency to only get results published within that window — use it whenever the question is about a recent period (today, this week, latest news).",
+    "name": "web_search",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "b1340ee35eff9068",
+    "confirmWhenUnattended": "no",
+    "description": "Fetch a known URL with the headless browser and return its readable text.",
+    "name": "web_read",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "a419d92e7c500f20",
+    "confirmWhenUnattended": "no",
+    "description": "List pages you have already fetched with web_read (newest first), as #id, url and title. Pass a query to filter by words in the page. Cite sources in reports as [source #id].",
+    "name": "sources_list",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "d00f0b265810d523",
+    "confirmWhenUnattended": "no",
+    "description": "Read a page you fetched earlier, by its source #id, in windows (pass offset to continue).",
+    "name": "source_read",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "ef8b38bb00d4b7bf",
+    "confirmWhenUnattended": "rule",
+    "description": "Control Chrome (headless by default). Navigate, read page text, type, click, submit. Risky clicks and submits require user confirmation.",
+    "name": "browser",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "76c8c2a5cb326cf9",
+    "confirmWhenUnattended": "no",
+    "description": "Read the text of a file inside an allowlisted directory. Also reads Word (.doc/.docx), RTF, HTML and PDF files as text.",
+    "name": "read_file",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "76c8c2a5cb326cf9",
+    "confirmWhenUnattended": "no",
+    "description": "List the entries of a directory inside an allowlisted directory.",
+    "name": "list_dir",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "fdf4ee260a8fb65d",
+    "confirmWhenUnattended": "no",
+    "description": "Find literal text (not a regex, case-insensitive) in the files under a folder inside an allowlisted directory. Returns path:line: text for each match. Optional ext limits it to one file type, such as \"ts\". Skips dot-folders, dependencies, build output, binaries and credential files.",
+    "name": "search_files",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "fa9a0fa29c06960c",
+    "confirmWhenUnattended": "no",
+    "description": "Continue reading a result that was clipped. Use the ref and offset printed at the end of the clipped result. Only for content clipped in this run — it cannot open anything new.",
+    "name": "read_more",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "af94603305d6ff93",
+    "confirmWhenUnattended": "true",
+    "description": "Save text to a file. Give a bare filename like \"BUSINESSPLAN.md\" to save in the default folder (this project's folder if it has one, otherwise AgentSpine's docs folder), or a full path to put it elsewhere. Provide the text as \"content\", or pass \"from_run\" with the #id of an earlier output to save that output exactly as it was written — prefer this for plans, drafts and reports. mode \"append\" adds to the end of an existing file instead of replacing it. Writes documents (.md .txt .csv .json .yaml .toml .xml .svg) and web source (.html .css .js .jsx .ts .tsx .mjs .vue .svelte .astro and the rest), so a site can be built as real separate files — one call per file is better than cramming a whole page into one. Also writes program source (.rs .swift .go .py .rb .java .kt .c .cpp .sql and more), so it can work in a real codebase. Shell scripts (.sh .command), server-executed source (.php .pl), macOS automation (.plist .scpt) and hidden files are refused. Build manifests (package.json, Cargo.toml, build.rs, Package.swift, lockfiles) can be written but WAIT for the user's approval, because they decide what code the build fetches and runs. So do changes to the files that enforce AgentSpine's own safety gates (the broker, confirmations, the local-only pin and a few more): the user sees the change first. AgentSpine's own policy.json, profile.md, goals.md, agents/*.md and src/area-map.md cannot be written at all. The previous version of a replaced file is backed up automatically, so an ordinary file write never needs to ask first.",
+    "name": "write_file",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "f574cd16bff81b93",
+    "confirmWhenUnattended": "true",
+    "description": "Change part of an existing text document: replace the exact text in \"find\" with \"replace\". \"find\" must match exactly once (pass \"all\": true to replace every occurrence), so quote enough surrounding text to be unambiguous. Use write_file with mode \"append\" to add to the end instead.",
+    "name": "edit_file",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "77ba2a3ee486f869",
+    "confirmWhenUnattended": "true",
+    "description": "Move or rename a text document (both ends must be in a writable folder). The destination must not already exist.",
+    "name": "move_file",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "76c8c2a5cb326cf9",
+    "confirmWhenUnattended": "no",
+    "description": "Create a folder (and missing parents) inside a writable location.",
+    "name": "make_dir",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "e7823b4e2e5cb2a7",
+    "confirmWhenUnattended": "no",
+    "description": "Create a complete, buildable iOS app project: project.yml, the .xcodeproj, Info.plist, an asset catalog, a SwiftUI app + ContentView, and optionally a unit-test target and a push entitlement. Give \"name\" (letters/digits, becomes the target and the folder) and \"bundle_id\" (e.g. com.example.MyApp). Optional: deployment_target (default \"17.0\"), display_name, team_id (10-char Apple team), push (aps-environment), tests (unit-test target), usage (permission prompt strings keyed by NSCameraUsageDescription, NSMicrophoneUsageDescription, NSPhotoLibraryUsageDescription, NSLocationWhenInUseUsageDescription, NSContactsUsageDescription, NSFaceIDUsageDescription, NSSpeechRecognitionUsageDescription, NSCalendarsFullAccessUsageDescription). Refuses a folder that already holds a project. Afterwards add Swift with write_file under <name>/<name>/, and to add files outside that folder, targets or settings edit project.yml with edit_file, then call this tool with mode \"regenerate\" and \"dir\" to rebuild the .xcodeproj. To bring an EXISTING folder of loose Swift files under a project, use mode \"adopt\" with \"dir\", \"name\" and \"bundle_id\" (existing files are never touched; it only adds project.yml, an asset catalog if missing, and the .xcodeproj). Build with run_command if the repo declares an xcodebuild command. Requires XcodeGen (brew install xcodegen).",
+    "name": "scaffold_ios_app",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "c62df6b416d49674",
+    "confirmWhenUnattended": "no",
+    "description": "Read Gmail message headers + snippets for a query, e.g. 'is:unread in:inbox' (read-only).",
+    "name": "gmail_search",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "bb83f280ef08b9e9",
+    "confirmWhenUnattended": "no",
+    "description": "Change Gmail messages found with gmail_search (use the Id line): action archive (out of the inbox), label or unlabel (needs label), trash (recoverable for 30 days, the only removal there is) or spam. Up to 25 ids per call. It refuses mail you have emailed, starred mail, and anything outside the inbox, and says why on each line, so read the result. It cannot send, reply, forward or delete permanently.",
+    "name": "gmail_triage",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "ab7af84d59790077",
+    "confirmWhenUnattended": "no",
+    "description": "Unsubscribe from marketing mail found with gmail_search (use the Id line), then move it to Trash either way. Up to 25 ids per call. It reads the sender's own one-click unsubscribe link itself, so give it ids only. Each line says whether it unsubscribed or needs doing by hand. It has the same refusals as gmail_triage (mail you have emailed, starred mail, anything outside the inbox). Do not use it on bills or anything protected.",
+    "name": "gmail_unsubscribe",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "2542982948816ec0",
+    "confirmWhenUnattended": "no",
+    "description": "List upcoming Google Calendar events (read-only).",
+    "name": "calendar_upcoming",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "c7638f4d6941a68b",
+    "confirmWhenUnattended": "no",
+    "description": "List events on one named calendar between two dates (YYYY-MM-DD), optionally only those whose title contains \"query\". Read-only. Use it to check whether a bill is already on the Bills calendar before creating it.",
+    "name": "calendar_find",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "ef3c67e10dfddfdb",
+    "confirmWhenUnattended": "no",
+    "description": "Create or update an all-day event on a named calendar, normally \"Bills\". action \"create\" needs title and date (YYYY-MM-DD) and adds an email reminder remindDaysBefore days ahead (default 2). action \"update\" needs eventId and any of title, date, description. Call calendar_find first so a bill is not added twice. It never creates a calendar and cannot delete events.",
+    "name": "calendar_write",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "fe22f7ea1b549d26",
+    "confirmWhenUnattended": "no",
+    "description": "Store a durable fact in long-term memory for future runs. From a scheduled run, or after this conversation has read an email, a page or a file, it waits for the user's review first.",
+    "name": "memory_save",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "87ba2db96e42862c",
+    "confirmWhenUnattended": "no",
+    "description": "Retrieve relevant facts from long-term memory.",
+    "name": "memory_recall",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "a37dcd13a266b9e7",
+    "confirmWhenUnattended": "no",
+    "description": "Fetch the full record of one earlier run by the #id shown in the background history list: what was asked, what was concluded, and what each tool call actually returned. Use this ONLY when the current message refers back to a specific detail the one-line background does not carry — the compacted history is enough for almost every turn, and this costs a step.",
+    "name": "conversation_detail",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "42f346d30db75c69",
+    "confirmWhenUnattended": "no",
+    "description": "Return the FULL text of what an earlier turn of this conversation answered (a plan, draft, report, list…) by its #id from the background history. Use it whenever the user refers back to earlier output — 'save the plan', 'send that draft', 'make it shorter'. Long outputs come in windows; pass the offset printed at the end to continue.",
+    "name": "recall_output",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "7c48c6a55766b010",
+    "confirmWhenUnattended": "no",
+    "description": "Search ALL earlier conversations and scheduled jobs for something you wrote, were asked or looked up — a plan, draft, list, decision, a page you read — by keywords (every word must match). Returns run #ids with a snippet; pass an id to recall_output for the full text. Set long_only to restrict to substantial outputs (plans, reports).",
+    "name": "find_past_output",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "6f09dd8c80491aab",
+    "confirmWhenUnattended": "no",
+    "description": "Read the exact value you last stored under a key (see state_set). Use this to detect change: fetch a source, compare it to the stored value, and only act if they differ. If the key has never been set, this says so explicitly — that is a FIRST OBSERVATION, so record the value and do NOT notify anyone about it.",
+    "name": "state_get",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "1cedd46f0ca757bd",
+    "confirmWhenUnattended": "no",
+    "description": "Store an exact value under a key, overwriting whatever was there. Use it to record what a source looked like this time, so the next run can detect a change. Store the smallest thing that actually identifies the state — a version number, a title, a date, an item count — not an entire page, which changes on every ad rotation and would make the watcher fire constantly.",
+    "name": "state_set",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "44136fa355b3678a",
+    "confirmWhenUnattended": "no",
+    "description": "List AgentSpine's scheduled jobs — id, name, when it runs, whether it is enabled, when it next fires, and the task each run is given. Read this before changing or removing one, and before creating a job that may already exist.",
+    "name": "schedule_list",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "b5dff1ba40463a5c",
+    "confirmWhenUnattended": "true",
+    "description": "Create a job that runs later on its own, either repeatedly or exactly once. Use this whenever the user asks for something that is not immediate — 'every morning', 'each day at noon', 'weekly', 'keep an eye on', and equally 'remind me tomorrow at 9', 'check back in an hour', 'on the 15th'. Doing the thing now and describing it is the wrong answer to both. The task is handed VERBATIM to a future run that has no memory of this conversation, so write it as complete standing instructions, not as a reference to what was just discussed. A job that should only speak up when something CHANGED must compare against state_get and notify only on a real difference, or it fires every run. Queued for the user's confirmation, so say it is proposed, never that it is scheduled.",
+    "name": "schedule_create",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "62ce5e97eb77f701",
+    "confirmWhenUnattended": "true",
+    "description": "Change an existing scheduled job: rename it, reword its task, move when it runs, or turn it off with enabled=false. Call schedule_list first to get the id and to see what the job currently says. Prefer enabled=false over deleting when the user just wants it to stop — a disabled job can be turned back on. Only the fields you pass change. Queued for the user's confirmation.",
+    "name": "schedule_update",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "9c442ca8fb841ec2",
+    "confirmWhenUnattended": "true",
+    "description": "Remove a scheduled job permanently. Prefer schedule_update with enabled=false unless the user actually wants it gone — disabling is reversible and deleting is not. Anything the job stored with state_set is left behind. Queued for the user's confirmation.",
+    "name": "schedule_delete",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "48da265c1e09d154",
+    "confirmWhenUnattended": "no",
+    "description": "Current conditions and a short forecast for a place, by name (e.g. 'Asheville, NC'). Omit the location to use the configured default. One call, one place — the place the CURRENT request is about, not every place mentioned earlier; check several only when asked for several. Useful in a morning brief, and worth checking before an outdoor or travel-involving calendar event. Pass days only when the user asked for a span (\"next 3 days\" → 3, \"5-day\" → 5); the chat then shows a forecast strip. For \"the weather\" or \"today\", omit days. The chat draws a weather card from the result by itself, so do not repeat the card data.",
+    "name": "weather",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "145c665602aba87e",
+    "confirmWhenUnattended": "no",
+    "description": "Check the forecast for genuinely notable weather and report only what crosses a threshold: dangerous heat or cold, a sharp cold snap, heavy snow, thunderstorms, or damaging wind gusts. The thresholds are applied in code, so report exactly what this returns and do not add or filter events by your own judgement. Output ends with a 'fingerprint:' line — the value to store with state_set and compare against — and a 'severity:' line of 'severe', 'notable', or 'none', which sets notification priority.",
+    "name": "weather_alerts",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "1aeaf4ef73dd500b",
+    "confirmWhenUnattended": "no",
+    "description": "Read-only status of a local git repository: current branch, uncommitted changes, and recent commits. Use it to answer what you were last working on, or what's left dirty in a project. Cannot modify anything.",
+    "name": "git_status",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "57869eee6ddadc0b",
+    "confirmWhenUnattended": "true",
+    "description": "Work with git in a declared repo: add, branch, commit, diff, push, restore, stash, switch. \"branch\" starts a new agentspine/… branch to work on — do that FIRST, before editing, so your work can be reviewed as a diff and undone in one step. \"commit\" runs without asking while you are on a branch you created, and waits for approval anywhere else. \"diff\" shows what you changed. Cannot reset, clean, rebase, merge, or force anything.",
+    "name": "git_write",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "44136fa355b3678a",
+    "confirmWhenUnattended": "no",
+    "description": "List the repos declared in policy.build and the command names available in each. Call this before run_command so you name a command that exists.",
+    "name": "commands_list",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "77806749050f2765",
+    "confirmWhenUnattended": "no",
+    "description": "Run one of the commands declared for a repo in policy.build — a test suite, a type check, a linter, a build — and read what it printed. You choose the repo and the command NAME; you cannot supply a command line. Call commands_list first to see what exists. Use it after every edit: a change you have not run is not a result.",
+    "name": "run_command",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "f3ccfc10d5a4f23e",
+    "confirmWhenUnattended": "no",
+    "description": "Look again at an image already shared in this conversation, asking a specific question about it. Use this when you need a visual detail the earlier description does not cover — not to re-read something it already told you. Takes the image's numeric id.",
+    "name": "look_at_image",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "ce77dd2e9bd2a6aa",
+    "confirmWhenUnattended": "no",
+    "description": "Look at an image file on disk and answer a question about it — a screenshot you just took, a chart a script rendered, a photo in a folder. Use it to check whether something you built LOOKS right, which no build output can tell you. The image is added to the conversation so the user can see it too, and its id works with look_at_image for a follow-up question.",
+    "name": "look_at_file",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "14402f46846a50c3",
+    "confirmWhenUnattended": "no",
+    "description": "A computed summary of your own recent activity: runs, actions taken, anything blocked by policy, errors, what you learned, and what is waiting on the user's approval. The numbers come from the audit log, so report them as given rather than re-estimating them.",
+    "name": "digest",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "80b2b744ea909099",
+    "confirmWhenUnattended": "rule",
+    "description": "Write a proposed email reply, new email, calendar event, or note for the user to review. NOTHING IS SENT to anyone: an email draft is saved in the user's Gmail Drafts or as a file, and they send it; an event may be put on their calendar, with no one invited. For a reply, pass replyTo with the Id of the message from gmail_search, and for an event give start as an exact local time like 2026-12-02T15:00. The user decides whether to use it. Use this when YOU conclude something should be sent or scheduled and the user has not told you to — drafting is how you act on your own conclusion. When the user tells you to email someone or add an event or reminder, do it with mac_control instead; a draft of something they asked you to do is a chore handed back. This is ONLY for text the user might send onward as their own — never for delivering information TO the user. A brief, digest, report, or answer is not a draft: a draft queues for approval, and information queued for approval is a question with nothing being asked. Deliver information in your reply or summary (or, from an unattended run, with notify). Write the full finished text, in the user's voice, ready to send as-is — a draft they have to rewrite is worse than none. For an email, call style_for with the recipient first, write in the style it gives, and pass that name as `style`. Set `reason` to say what prompted it.",
+    "name": "draft",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "a126e935ebda07fa",
+    "confirmWhenUnattended": "no",
+    "description": "Delegate one self-contained job to a specialist unit and get back only its summary. Use it to keep bulky work — reading several pages, scanning many files — out of your own context. Give a complete brief: the unit cannot see this conversation. Units: builder (Make a change to a codebase and iterate until it builds and its tests pass. For work in a ); chief (The call nobody wants to get wrong — a genuine judgment decision, conflicting requirements); hauler (The standard load — a normal-sized job with a workable brief. Research a question across s); inspector (Sign-off unit. Checks finished work against the brief it was given before it goes back to ); researcher (Research a question across several sources and produce a cited write-up saved as a file. U); runner (Fully-specified, no-judgment work — pull that number, read that page, check that value. If); tracker (Pure lookup — where does X live, what does Y say. Reports what it found and where. Never w)",
+    "name": "subagent",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "b04b92a8bae4c8f2",
+    "confirmWhenUnattended": "no",
+    "description": "Add a to-do or a follow-up to the user's task list. Use kind \"followup\" with waiting_on for something they are waiting on someone else for. due can be an ISO date/time or plain words (\"tomorrow 3pm\", \"friday\", \"in 2 days\"); it triggers a reminder notification when it passes. Inside a project's conversation the task is filed under that project automatically.",
+    "name": "task_add",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "cc1db584ddc89ba9",
+    "confirmWhenUnattended": "no",
+    "description": "List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to \"open\"; due_within_days limits to what is due (or overdue) by then.",
+    "name": "task_list",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "4af5d5614e5fe063",
+    "confirmWhenUnattended": "no",
+    "description": "Find the user's recorded meetings. Filter by tags (a meeting must have ALL the tags given) and by since (a number of days back, e.g. 14, or an ISO date). Returns each meeting's date, title, tags, summary, topics and decisions — enough to summarise many meetings at once. Call with no args to see the tags in use. Pass id with transcript: true to read one meeting's full transcript.",
+    "name": "meeting_list",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "1ae33fc30f04d3a4",
+    "confirmWhenUnattended": "no",
+    "description": "Add or remove tags on a recorded meeting. add and remove are lists of short labels like \"standup\" or \"hooks\"; tags are case-insensitive.",
+    "name": "meeting_tag",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "18015a1aab3e0edd",
+    "confirmWhenUnattended": "no",
+    "description": "Ask what the user's reviewed knowledge says about a question (decisions, commitments, risks from their meetings and notes). Returns reviewed claims with their source and exact words, reports disagreeing claims as a CONFLICT, and says INSUFFICIENT EVIDENCE when nothing reviewed answers it. Use it before answering any question about what was decided, promised or said. Optional asOf (YYYY-MM-DD) answers as of that date. For a question about one person or team (\"what has Priya raised\", \"what does the platform team owe\") pass person or team as a name and kind to narrow (decision, commitment, risk, question, goal, status, claim, measure); the question can then be just the subject, or empty for everything recorded for them.",
+    "name": "knowledge_claims",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "5ea48d4967e6ba48",
+    "confirmWhenUnattended": "no",
+    "description": "Search the text of the user's indexed documents and filed meetings by words or meaning. Returns passages with their source and whether reviewed claims back them. A passage is retrieved text, not an established fact: use knowledge_claims for what was decided or promised. Optional since and until (YYYY-MM-DD) and limit; person or team (a name) keeps passages that name them or, for a team, a member; evidence keeps only sources backed by \"reviewed\" claims, only \"extracted\" ones nobody has reviewed, or \"none\" (never analysed).",
+    "name": "knowledge_search",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "c3eae7477698ac06",
+    "confirmWhenUnattended": "no",
+    "description": "Change a task by id: title, due (\"none\" clears it), notes, waiting_on, or status (\"open\" | \"done\" | \"dropped\"). Moving the due date schedules a fresh reminder. project: \"this\" files it under the current conversation's project (to classify tasks created earlier), \"none\" takes it out of its project.",
+    "name": "task_update",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "9c442ca8fb841ec2",
+    "confirmWhenUnattended": "no",
+    "description": "Mark a task or follow-up done, by id.",
+    "name": "task_done",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "2a9fe37cc2ecfe70",
+    "confirmWhenUnattended": "no",
+    "description": "Read the user's sticky-note boards (whiteboards of short notes: planning objectives, things to keep in view). With no arguments it lists the boards and how many notes each holds; with board (a name or number) it returns that board's notes, each with its id and colour.",
+    "name": "board_read",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "6278d05aea4a4294",
+    "confirmWhenUnattended": "no",
+    "description": "Put a sticky note on one of the user's boards. board is the board's name or number. A note is a few lines at most (500 characters): one objective or one thought per note, so call it once for each. Set \"new_board\": true only when the user asks for a board that does not exist yet; without it an unknown board name is refused, so a misspelt name never starts a second board.",
+    "name": "board_add",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "06693d0654c1a831",
+    "confirmWhenUnattended": "no",
+    "description": "Change a sticky note by its id (board_read shows the ids): its text, its colour, or which board it is on. It cannot delete a note; the user removes one on the Boards page.",
+    "name": "board_update",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "78054f4929aaa6f0",
+    "confirmWhenUnattended": "no",
+    "description": "Create a client/contact or update the one with this name. Fields: email, status (active | lead | paused | done), next_action with next_action_due (plain words or ISO), and note (appended with today's date, never replacing notes). A next action with a due date also becomes a reminder task.",
+    "name": "client_upsert",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "9d6dc1be1201f5bd",
+    "confirmWhenUnattended": "no",
+    "description": "List clients with their status and next action (soonest first). status filters: active | lead | paused | done | all.",
+    "name": "client_list",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "792fa14a741bbca4",
+    "confirmWhenUnattended": "no",
+    "description": "Record time spent. Give minutes or hours, optionally a client (by name) and a note; date defaults to today (YYYY-MM-DD).",
+    "name": "time_log",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "b846bfb0fcb70371",
+    "confirmWhenUnattended": "no",
+    "description": "Total time logged per client over the last N days (default 30), most first.",
+    "name": "time_report",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "916069f0f8f0afc6",
+    "confirmWhenUnattended": "no",
+    "description": "Generate an image from a text prompt and save it, returning a URL to the saved PNG. Use when the user asks you to draw, create, or generate a picture/image/illustration. Describe the subject, style, and composition in the prompt as fully as you can — this is a local model, so a concrete prompt matters. Use quality 'draft' only when the user asks for something quick or rough; otherwise leave it out. To change an existing picture, pass source_image (an image id from this conversation, or the /images/ URL of an earlier result), describe the whole desired picture in prompt, and set change to 'subtle', 'moderate' or 'strong'. A best-quality render can take several minutes. The result is a URL, not the image data; hand it back to the user as a Markdown image so it displays.",
+    "name": "generate_image",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "95c76939e1c35019",
+    "confirmWhenUnattended": "true",
+    "description": "The user's study topics. action \"list\" shows them with cards due; \"get\" shows one topic's goal, level, map, cards and how much they have READ versus PRODUCED lately; \"set\" changes goal, level (0-5) or links the topic to a project (project: \"this\" | \"none\") so questions are drawn from that project's documents; \"delete\" removes a topic with its cards and history (asks the user first). Other study_* tools create a topic on first use, so you rarely need to create one by hand.",
+    "name": "study_topic",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "c0a06ae584feaa2b",
+    "confirmWhenUnattended": "no",
+    "description": "INTERVIEWER. Use when the user is starting a topic and does not know what they need. Call with just topic to get up to 5 questions to put to the user (their real goal, deadline, what they can already do, how they will be tested, time available). Ask the user those, then call again with answers (the questions and the user's replies as plain text) to save their profile. Vague answers are flagged: ask again for specifics.",
+    "name": "study_interview",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "f7ad7a7cf2dbb56e",
+    "confirmWhenUnattended": "no",
+    "description": "MAPMAKER. Break a shapeless topic into an ordered curriculum of modules with dependencies and the places people usually get stuck, fitted to the topic's goal and level. Saved on the topic; set regenerate to rebuild it. If the topic is linked to a project, the map is drawn from that project's documents.",
+    "name": "study_map",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "39ebb576b4d28a74",
+    "confirmWhenUnattended": "no",
+    "description": "EXPLAINER. Explain one concept at a chosen level (child, beginner, teenager, expert), or just the part the user is stuck on. This is the passive tool: it also files a flash card for the concept and returns a 'say it back' instruction. After showing the explanation, make the user explain it back unaided (study_listen) or redo the original task without help before you move on. When the user was stuck partway through a task, pass that task as \"task\": a redo-from-scratch card is filed for tomorrow.",
+    "name": "study_explain",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "91fe8063c5c88958",
+    "confirmWhenUnattended": "no",
+    "description": "EXAMINER or SOCRATIC QUESTIONER. Asks ONE question about a topic; the user answers with study_answer. mode \"examiner\" (default) starts at the topic's level and gets harder each time they are right; it stops when they start guessing or miss twice in a row, and sets their level. mode \"socratic\" asks why/what-if questions that build on their last answer and never gives the answer, to make them find their own gaps. Questions come from the topic's project documents when it has a project. An unanswered question is repeated, not replaced; restart: true abandons it.",
+    "name": "study_quiz",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "3a5cab248c4e9c84",
+    "confirmWhenUnattended": "no",
+    "description": "Answer the open study_quiz question (examiner or socratic). The answer is graded against the question's hidden key points. In examiner mode you get the score, the gap and brief feedback; in socratic mode you get the next question and the gaps only at the end. Gaps become flash cards automatically. Pass the user's answer verbatim; do not improve it.",
+    "name": "study_answer",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "56bd88b5deb91d17",
+    "confirmWhenUnattended": "no",
+    "description": "CHECKER. Assess the user's PROCESS on something they made (a proof, a summary, code, a calculation, a plan): which steps are unjustified or wrong, and whether a shorter route exists. It does not rewrite the work or give the corrected answer. Pass the task and the user's work verbatim.",
+    "name": "study_check",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "d826b17aef6d5e58",
+    "confirmWhenUnattended": "no",
+    "description": "LISTENER. The user explains a topic back in their own words, in one to three forms: verbal (a voice transcript), written (a short summary) and visual (a description of a diagram they drew). It is graded against the source (pass source, or it uses the topic's project documents or its saved key points) and reports what each form missed or got wrong, and where the forms contradict each other. Pass the user's words verbatim.",
+    "name": "study_listen",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "60db20461e4e2282",
+    "confirmWhenUnattended": "no",
+    "description": "DIAGNOSTICIAN. Reads the user's recent misses (quiz answers, checks, explain-backs, sparring, card reviews) and names the shared root misunderstanding behind them, not just the individual wrong answers, with a fix and a few flash cards that test the underlying idea. Needs at least 3 misses. Omit topic to look across all topics.",
+    "name": "study_diagnose",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "4db620661de0aedc",
+    "confirmWhenUnattended": "no",
+    "description": "SPARRING PARTNER. Role-played practice for a real skill (an interview, a negotiation, a sales call, a hard meeting). action \"start\" with a scenario, a persona for the counterpart, difficulty 1-5 and a per-answer time limit in seconds; \"reply\" with the user's answer to the counterpart's last line (the time limit is enforced from the clock, and a slow answer is capped); \"end\" for the debrief. Weak answers become flash cards holding a stronger answer. Pass the user's answers verbatim.",
+    "name": "study_spar",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "ec9c169315343546",
+    "confirmWhenUnattended": "no",
+    "description": "FLASH CARDS with spaced repetition, and the CLERK. action \"due\" shows the next card that is due (the question only, never the answer); \"review\" with card_id and the user's recall grades it and schedules the next review (an empty answer or \"?\" counts as forgotten and shows the answer); \"add\" files a card; \"from_notes\" with notes turns the user's messy notes into cards (as \"cards\", default) or a clean outline (as \"outline\"), adding nothing the notes do not say; \"list\" shows cards. Ask for the recall BEFORE showing any answer.",
+    "name": "study_cards",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "2a136d3499c7af7f",
+    "confirmWhenUnattended": "no",
+    "description": "Find 3 to 5 explanations, tutorials or talks pitched at the user's level for a topic, using what the interviewer recorded they know and don't, plus anything said now. Every link is one a web search actually returned; invented links are dropped in code. Optional \"subject\" narrows it (e.g. \"PKCE\"), and \"know\" / \"dont_know\" add to the profile for this search. Reading is consumption, so follow up with an explain-back or a quiz.",
+    "name": "study_resources",
+    "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "964693e583bf2ec9",
+    "confirmWhenUnattended": "no",
+    "description": "Save the method from THIS conversation as a named recipe the user can ask for later (\"run pi-brief\"). Use it when the user says to save, keep or remember how something was done, or to turn the conversation into a recipe, skill or playbook. Write the steps as complete standing instructions a future run with no memory of this chat can follow: name the tools, files, people and checks, and leave out what was only true today. Never include secrets. Queued for the user's approval, so say it is proposed, not saved. Saving again with an existing name replaces that recipe.",
+    "name": "recipe_save",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "c4bf2c7ecde4337f",
+    "confirmWhenUnattended": "no",
+    "description": "Read a saved recipe by name to follow its steps. Use when the user's request fits a recipe in the saved-recipes list, or names one that isn't already shown in full.",
+    "name": "recipe_use",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "44136fa355b3678a",
+    "confirmWhenUnattended": "no",
+    "description": "List the saved recipes: name, what each is for, and how often it has been used.",
+    "name": "recipe_list",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "44136fa355b3678a",
+    "confirmWhenUnattended": "no",
+    "description": "GET TO KNOW THE USER. Checks what's worth knowing about them (name, location and timezone, role, hours, people, current focus, how they like answers, their setup) against profile.md and memory, and returns the questions for what's missing. Use when they say \"get to know me\" or \"what don't you know about me\". Ask the questions ONE AT A TIME, then save their answers with profile_save.",
+    "name": "profile_gaps",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "265414201e2d17f5",
+    "confirmWhenUnattended": "no",
+    "description": "Save what the user just told you about themselves (from a profile_gaps conversation) as memories. Each fact is one third-person sentence. Queued for their approval, showing every fact, so say it's proposed, not saved.",
+    "name": "profile_save",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "37edce26b9266d09",
+    "confirmWhenUnattended": "true",
+    "description": "Remember a recurring birthday or anniversary so Heads-up can mention it ahead of time each year. Use when the user tells you someone's birthday or their anniversary. It is QUEUED for their approval, so say it is proposed, not saved. Dates already on their calendar are handled automatically and do not need this.",
+    "name": "date_remember",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "c44ce6fbf039b667",
+    "confirmWhenUnattended": "true",
+    "description": "Turn one kind of Heads-up (birthday, bill, appointment, booking, anniversary, flight, recurring) on or off. Use when the user asks to stop or resume a kind. It is QUEUED for their approval, so say it is proposed, not done. It never affects a flight or drive already being watched.",
+    "name": "headsup_kind_set",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "44136fa355b3678a",
+    "confirmWhenUnattended": "no",
+    "description": "How many heads-ups (birthdays, bills, appointments and trips it noticed) are waiting on an answer from the user, with the nearest few named. Use it in the morning brief.",
+    "name": "headsup_status",
+    "privateOutput": "true"
+  },
+  {
+    "argsSchema": "27e69709154500a3",
+    "confirmWhenUnattended": "no",
+    "description": "Before writing a draft email in the user's voice, ask which writing style applies and read it. Pass `to` (the recipient address or addresses). Code chooses the style from rules the user set, then their default; you do not choose. Write the draft in that style and pass its name as `style` to draft. If there is no style, write plainly.",
+    "name": "style_for",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "6c89c84c0f03384f",
+    "confirmWhenUnattended": "no",
+    "description": "Learn a writing style from the user's own sent mail, so drafts sound like them. Use it when the user asks you to learn, build or update a style (for example \"learn my casual style\" or \"learn how I write to clients\"). `name` is free text such as casual, formal or a client's name. `query` is a Gmail search that picks the sample for that style, such as `to:@example.com`, added to in:sent; leave it out for casual and formal and the local model sorts the sample itself. `addresses` and `domains` say which recipients the style applies to. The result is NOT saved: it waits in Settings → Styles for the user to read and accept, and you cannot see the note. Tell the user that it is waiting there.",
+    "name": "style_learn",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "44136fa355b3678a",
+    "confirmWhenUnattended": "no",
+    "description": "Report what this run is: its mode, who receives the result, project, privacy, model tier, what you can and cannot do here, and where the result is kept. Use it to answer a question about your environment.",
+    "name": "harness_status",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "86ec234e8c19647a",
+    "confirmWhenUnattended": "no",
+    "description": "Tell the user that something about this task or its setup is broken, so they can fix it: a file or folder the task expects is missing, a sign-in or key no longer works, a tool returned nothing or an error that is not about your input, or the instructions contradict each other or cannot be followed. It records a note with this run and does nothing else. Then carry on with whatever part of the task still works. Not for ordinary results or for a search that simply found nothing.",
+    "name": "report_problem",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "91d24dff9665bb35",
+    "confirmWhenUnattended": "no",
+    "description": "Propose a change to AgentSpine's own code: a card the user approves before anything happens. Use it when you have found something in AgentSpine itself that should be fixed or added, rather than editing its files yourself. Give a short title, why (what went wrong or is missing), the files you expect to change (repo-relative), a test plan, and the run ids that showed the problem. Approving starts the builder on a branch; merging stays the user's.",
+    "name": "propose_change",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "b1340ee35eff9068",
+    "confirmWhenUnattended": "no",
+    "description": "Audit one public web page: how fast it loads, how heavy it is, oversized images, how it behaves on a phone, HTTPS, its title and description, and whether a visitor can book or get in touch. Loads the page once in a logged-out headless browser and saves a short report file with findings in order of importance. These are its own measurements, never a Lighthouse score: do not call them one. It only reports; it cannot change the site.",
+    "name": "site_audit",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "3738e8c8e5f54027",
+    "confirmWhenUnattended": "no",
+    "description": "Read the full instructions and argument shape for tools listed in one line under \"More tools\". Give their names (at most 6). Call it before using such a tool for the first time.",
+    "name": "tool_help",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "6b50bf3730d66500",
+    "confirmWhenUnattended": "no",
+    "description": "Show the Instagram publishing queue: whether publishing is live or a dry run, the token's state, and the next rows due with their exact image, caption, account, time and whether each is approved. This IS the dry run: it says what would be posted and posts nothing. Pass \"verify\": true to also ask Instagram which account the stored token belongs to.",
+    "name": "instagram_status",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "27ec7a31c77eee50",
+    "confirmWhenUnattended": "true",
+    "description": "Approve queue rows so the runner may publish them at their slots, or take an approval back with \"approved\": false. Approving is queued for the user's confirmation with each post shown in full, so say it is proposed, never that it is approved. Only approve rows the user named. Use instagram_status first to get the row ids.",
+    "name": "instagram_approve",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "1ca875fb6e7b2b96",
+    "confirmWhenUnattended": "true",
+    "description": "Publish ONE approved queue row to Instagram now, ahead of its slot. This is a public post and cannot be undone. It is queued for the user's confirmation with the full post shown, so say it is proposed, never that it is posted. Rows publish by themselves at their slot once approved, so use this only when the user asks for a post to go out right now.",
+    "name": "instagram_publish",
+    "privateOutput": "no"
+  },
+  {
+    "argsSchema": "e80b8629ff4e01cc",
+    "confirmWhenUnattended": "no",
+    "description": "Read the stored Instagram insight snapshots (reach, views, saves, shares, comments) for published queue rows, with the age each was taken at. \"n/a\" means Instagram gave no value, not zero. Pass \"pull\": true to take any snapshots that are due right now.",
+    "name": "instagram_insights",
+    "privateOutput": "no"
+  }
+]
