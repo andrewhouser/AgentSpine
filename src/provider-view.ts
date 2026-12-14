@@ -22,6 +22,8 @@ export interface ProviderRow {
   /** Host only: the full address can carry a path or credentials the screen has no need of. */
   host: string;
   id: string;
+  /** What a run must hold to use it: one run at a time on a pool, or free (a cloud API). */
+  lease: { held: boolean; pool: string; slots: number } | null;
   model: string;
   state: "broken" | "cooling" | "ready";
   /** For cooling: when it is tried again. For broken: since when. */
@@ -65,6 +67,7 @@ export const providersView = (): ProvidersView => {
         declaredBy: p.declaredBy,
         host: hostOf(p.baseUrl),
         id: p.id,
+        lease: p.lease,
         model: p.model,
         state: s ? s.state : "ready",
         ...(s ? { at: s.at, why: s.why } : {}),

@@ -19,11 +19,25 @@
  * Which lane a piece of work is in rides on AsyncLocalStorage (built into Node, no dependency), so a subagent started
  * inside a background run yields with it, and nothing has to pass the lane down by hand.
  *
+ * What it grants is a lease on one pool, the model host (`MODEL_HOST_POOL`): every local provider
+ * `.env` declares shares it, one slot, held for a whole run. A cloud provider needs no lease (its `lease` is null), so
+ * nothing here waits for one. Hub mode (PLATFORM section 8) will ask a hub for this lease instead, with a slot count
+ * per provider; a run then gives up one lease before asking for another (M1.9, second half, not built).
+ *
  * The stall watchdog (src/stall.ts, PLAN-open-work section 13 H6) needs two things from here: to hear when a run is
  * paused for a person, since that time is waiting and not idling, and to let the queue go on without a run that was
  * interrupted and still never ended (`abandon`), so one hung tool cannot hold every later job.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+
+/**
+ * The pool every local provider `.env` declares shares, and the one this queue arbitrates. One pool, not one per
+ * provider, on purpose: `standard`, `fast` and `vision` run on the same model host, and this single queue keeps them
+ * from running at once. Giving `fast` its own slot would quietly let it run beside `standard` on that host.
+ * Here and not in src/providers.ts because this module imports nothing of the project's: the stall watchdog loads it
+ * early, and providers.ts reaches the stall watchdog through llm.ts.
+ */
+export const MODEL_HOST_POOL = "model-host";
 
 export type Lane = "background" | "person";
 

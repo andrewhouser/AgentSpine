@@ -38,6 +38,14 @@ check("every role's private list leaves the cloud out", Object.values(v.order).e
 check("but ordinary hard questions try the cloud first", v.order.deep.normal[0], cloudIds[0]);
 check("everything starts answering", v.providers.map((p) => p.state), v.providers.map(() => "ready"));
 
+// M1.9, first half: what a run must hold. Every local provider shares the one model-host slot the queue arbitrates,
+// held for a whole run (prefill), and the cloud needs no lease, so nothing waits on it.
+const { MODEL_HOST_POOL } = await import("../src/queue.ts");
+const locals = v.providers.filter((p) => p.class === "local");
+check("local providers all share the queue's one pool", [...new Set(locals.map((p) => p.lease?.pool))], [MODEL_HOST_POOL]);
+check("one slot, held between steps", locals.every((p) => p.lease?.slots === 1 && p.lease?.held === true), true);
+check("the cloud needs no lease", v.providers.filter((p) => p.class === "cloud").map((p) => p.lease), [null]);
+
 state.noteBroken(cloudIds[0], "401 invalid key");
 v = providersView();
 check("a broken provider says so, with why", [v.providers.find((p) => p.id === cloudIds[0]).state, v.providers.find((p) => p.id === cloudIds[0]).why], ["broken", "401 invalid key"]);

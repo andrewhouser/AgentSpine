@@ -37,12 +37,25 @@
  */
 import { isAccepted } from "./acceptance.ts";
 import { LLMError } from "./llm.ts";
+import { MODEL_HOST_POOL } from "./queue.ts";
 import { KIND_LABELS, isSourceKind } from "./source-kinds.ts";
 
 export type ProviderClass = "cloud" | "local";
 
 /** The four providers today's `.env` can declare. A provider registry beyond `.env` (a second cloud provider, a per-home order) will widen this to any id. */
 export type ProviderId = "cloud" | "fast" | "local" | "vision";
+
+/**
+ * What a run must hold to use a provider (M1.9, PLATFORM section 8). `pool` is the thing that can take only so many
+ * at once; `slots` is how many; `held` says a run keeps its slot between steps rather than per call, because on one
+ * MLX server two runs taking turns call by call would each pay full prefill every step (docs/MODELS.md). `null`: the
+ * provider is granted freely (a cloud API), so a run never waits for it and never holds it.
+ */
+export interface Lease {
+  held: boolean;
+  pool: string;
+  slots: number;
+}
 
 export interface Provider {
   apiKey: string;
@@ -51,8 +64,11 @@ export interface Provider {
   /** The setting that declared it, for messages: "LOCAL_LLM_URL", "OPENAI_API_KEY". */
   declaredBy: string;
   id: ProviderId;
+  lease: Lease | null;
   model: string;
 }
+
+const HOST_LEASE: Lease = { held: true, pool: MODEL_HOST_POOL, slots: 1 };
 
 /** The `.env` values the loader reads, already defaulted by config.ts. */
 export interface ProviderEnv {
@@ -74,16 +90,16 @@ export interface ProviderEnv {
  */
 export const providersFromEnv = (values: ProviderEnv): Provider[] => {
   const out: Provider[] = [
-    { apiKey: "not-needed", baseUrl: values.LOCAL_BASE_URL, class: "local", declaredBy: "LOCAL_LLM_URL", id: "local", model: values.LOCAL_MODEL },
+    { apiKey: "not-needed", baseUrl: values.LOCAL_BASE_URL, class: "local", declaredBy: "LOCAL_LLM_URL", id: "local", lease: HOST_LEASE, model: values.LOCAL_MODEL },
   ];
   if (values.FAST_BASE_URL) {
-    out.push({ apiKey: "not-needed", baseUrl: values.FAST_BASE_URL, class: "local", declaredBy: "FAST_LLM_URL", id: "fast", model: values.FAST_MODEL });
+    out.push({ apiKey: "not-needed", baseUrl: values.FAST_BASE_URL, class: "local", declaredBy: "FAST_LLM_URL", id: "fast", lease: HOST_LEASE, model: values.FAST_MODEL });
   }
   if (values.VISION_BASE_URL) {
-    out.push({ apiKey: "not-needed", baseUrl: values.VISION_BASE_URL, class: "local", declaredBy: "VISION_LLM_URL", id: "vision", model: values.VISION_MODEL });
+    out.push({ apiKey: "not-needed", baseUrl: values.VISION_BASE_URL, class: "local", declaredBy: "VISION_LLM_URL", id: "vision", lease: HOST_LEASE, model: values.VISION_MODEL });
   }
   if (values.CLOUD_API_KEY) {
-    out.push({ apiKey: values.CLOUD_API_KEY, baseUrl: values.CLOUD_BASE_URL, class: "cloud", declaredBy: "OPENAI_API_KEY", id: "cloud", model: values.CLOUD_MODEL });
+    out.push({ apiKey: values.CLOUD_API_KEY, baseUrl: values.CLOUD_BASE_URL, class: "cloud", declaredBy: "OPENAI_API_KEY", id: "cloud", lease: null, model: values.CLOUD_MODEL });
   }
   return out;
 };

@@ -51,6 +51,7 @@ export const ProvidersPanel = () => {
               </p>
               <p className={styles.about}>
                 {p.host} · set by <code>{p.declaredBy}</code>
+                {p.lease ? (p.lease.slots === 1 ? " · one run at a time" : ` · ${p.lease.slots} runs at a time`) : ""}
               </p>
               <p className={p.state === "ready" ? styles.ok : styles.warn}>{stateLine(p)}</p>
               {p.state !== "ready" && p.why && <p className={styles.about}>{p.why}</p>}

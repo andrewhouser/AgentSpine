@@ -1641,6 +1641,8 @@ export interface ProviderRow {
   declaredBy: string;
   host: string;
   id: string;
+  /** What a run must hold to use it (M1.9): one run at a time on a pool, or null when it is free (a cloud API). */
+  lease?: { held: boolean; pool: string; slots: number } | null;
   model: string;
   state: "broken" | "cooling" | "ready";
   why?: string;
