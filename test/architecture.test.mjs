@@ -82,7 +82,8 @@ console.log("\nCONTROL FILES: WHO CAN NAME THEM");
 const HOLDERS = {
   AGENTS_DIR: ["src/agents.ts", "src/config.ts"],
   GOALS_PATH: ["src/config.ts", "src/spine.ts"],
-  POLICY_PATH: ["src/config.ts", "src/learn/promote.ts"],
+  // acceptance.ts since M1.10: the record of a cloud provider a person accepted, written from one click.
+  POLICY_PATH: ["src/acceptance.ts", "src/config.ts", "src/learn/promote.ts"],
   PROFILE_PATH: ["src/config.ts", "src/memory/profile.ts"],
 };
 for (const [name, expected] of Object.entries(HOLDERS)) {
@@ -101,6 +102,17 @@ check("applyProposal is named only by promote.ts and server.ts", filesMatching(/
 check("server.ts calls applyProposal from exactly one place", (sources["src/server.ts"].match(/\bapplyProposal\s*\(/g) ?? []).length, 1);
 check("promote.ts writes policy in exactly one place", (sources["src/learn/promote.ts"].match(new RegExp(FS_WRITE_STRICT.source, "g")) ?? []).length, 1);
 check("no tool names applyProposal or promote.ts", filesMatching(/\bapplyProposal\b|learn\/promote/).filter((f) => f.startsWith("src/tools/")), []);
+// The second writer, on purpose (M1.10, D3): accepting a cloud provider for a kind of private content. setAcceptance is
+// reachable only from server.ts, from one route behind the dashboard token. It writes once, to a fresh name, renames that
+// into place, and removes the fresh name if either failed: those three calls and no other.
+check("setAcceptance is named only by acceptance.ts and server.ts", filesMatching(/\bsetAcceptance\b/), ["src/acceptance.ts", "src/server.ts"]);
+check("server.ts calls setAcceptance from exactly one place", (sources["src/server.ts"].match(/\bsetAcceptance\s*\(/g) ?? []).length, 1);
+check(
+  "acceptance.ts touches the disk only to write a fresh name, rename it into place, and clean up",
+  (sources["src/acceptance.ts"].match(new RegExp(FS_WRITE_STRICT.source, "g")) ?? []).map((m) => m.replace(/\s*\($/, "")),
+  ["fs.writeFileSync", "fs.renameSync", "fs.rmSync"],
+);
+check("no tool names setAcceptance or acceptance.ts", filesMatching(/\bsetAcceptance\b|\/acceptance\.ts/).filter((f) => f.startsWith("src/tools/")), []);
 
 console.log("\nCONTROL FILES: THE TOOLS THAT TOUCH THE DISK, AND THE ONES THAT RUN COMMANDS");
 // Every tool that writes a file. write_file and scaffold_ios take a path from the model, so both must go
@@ -245,6 +257,8 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
   // Widened 2026-11-26 from the gates themselves to the code around them: what reads the policy, what carries a
   // model's call to the broker, and the tools that can change a checkout (the write tools enforce this very list).
   const PINNED = [
+    // The acceptance record's reader and writer (M1.10): what lets private content reach a cloud provider.
+    "src/acceptance.ts",
     "src/agent.ts",
     "src/bluesky/api.ts",
     "src/bluesky/token.ts",
@@ -282,6 +296,9 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/secrets.ts",
     "src/sensitivity.ts",
     "src/settings.ts",
+    // The six kinds acceptance can name, and the pin a tool adds from what it returned (M1.10, M1.4).
+    "src/source-kinds.ts",
+    "src/tools/add-to-pin.ts",
     "src/tools/browser.ts",
     "src/tools/git-write.ts",
     "src/tools/index.ts",

@@ -61,6 +61,12 @@ export interface RouteOpts extends ChatOpts {
    * chat request itself.
    */
   neverLeaves?: boolean;
+  /**
+   * The kinds of private source the request holds (M1.10: mail, calendar, files, meetings, sources, memories).
+   * A private request reaches a cloud provider only when the home accepted it for every one; none given means
+   * none accepted. Taken out of the options here like `neverLeaves`.
+   */
+  kinds?: readonly string[];
   /** "private" goes only to a local provider, or a cloud one accepted for it (src/providers.ts). */
   sensitivity?: Sensitivity;
   /** Which tier should do this work. Defaults to "standard". */
@@ -379,11 +385,30 @@ export const walkProviders = async (
   });
 };
 
+/**
+ * Whether anything that serves `role` may carry this content: the rail over the role's whole list, without
+ * sending. For the agent loop to refuse a private tool up front, with a sentence, in a home where nothing could
+ * read its output (M1.10), rather than pin the run into a refusal at its next request.
+ */
+export const canCarry = (role: Tier, sensitivity: Carrying | Sensitivity): boolean => {
+  try {
+    return orderFor(role, sensitivity).some((l) => mayCarry(l.config, sensitivity));
+  } catch (err) {
+    if (err instanceof RailRefusal) return false;
+    throw err;
+  }
+};
+
 export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<RouteResult> => {
-  const { neverLeaves, prefer = "local", sensitivity: level = "normal", stayOn, tier = "standard", ...chatOpts } = opts;
+  const { kinds, neverLeaves, prefer = "local", sensitivity: level = "normal", stayOn, tier = "standard", ...chatOpts } = opts;
   // What the rail weighs at every leg below. A never-leaves call is private as well, so code that
-  // only knows "private" (the fallback list, the cap) treats it at least that strictly.
-  const sensitivity: Carrying | Sensitivity = neverLeaves ? { neverLeaves: true, sensitivity: "private" } : level;
+  // only knows "private" (the fallback list, the cap) treats it at least that strictly. Kinds ride
+  // along only on a private call: they are what acceptance is asked about.
+  const sensitivity: Carrying | Sensitivity = neverLeaves
+    ? { neverLeaves: true, sensitivity: "private" }
+    : level === "private" && kinds?.length
+      ? { kinds, sensitivity: "private" }
+      : level;
 
   // `prefer: "cloud"` is the older spelling of "use the deep tier" and still means it.
   const wanted = prefer === "cloud" ? "deep" : tier;

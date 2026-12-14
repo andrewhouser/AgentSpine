@@ -35,6 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const PROTECTED_PATHS = [
+  "src/acceptance.ts",
   "src/agent.ts",
   "src/bluesky/api.ts",
   "src/bluesky/token.ts",
@@ -69,6 +70,8 @@ export const PROTECTED_PATHS = [
   "src/secrets.ts",
   "src/sensitivity.ts",
   "src/settings.ts",
+  "src/source-kinds.ts",
+  "src/tools/add-to-pin.ts",
   "src/tools/browser.ts",
   "src/tools/git-write.ts",
   "src/tools/index.ts",

@@ -14,6 +14,9 @@
  * standing context; a chunk is verbatim text out of a file, injected UNTRUSTED. Sharing a
  * table would make it one query away from sharing an injection path.
  */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { kvGet, kvSet, logDataEvent, rawDb } from "../memory/store.ts";
 import type { PolicyOverlay } from "./narrow-policy.ts";
 
@@ -191,6 +194,64 @@ export const projectNeverLeaves = (id: null | number | undefined): boolean => {
     return row?.never_leaves !== 0;
   } catch {
     return true;
+  }
+};
+
+/**
+ * A meeting's mark (M1.4): its project's, and sealed when it is filed under no project. A meeting is work
+ * material by default, and one nobody has filed yet could belong to any project, marked ones included, so
+ * it is treated as if it did; filing it under an unmarked project is what lets an acceptance reach it.
+ * Not `projectNeverLeaves(null)`, which is "no project" for a run and must stay unmarked there.
+ */
+export const meetingNeverLeaves = (projectId: null | number | undefined): boolean => projectId == null || projectNeverLeaves(projectId);
+
+/** Whether any project is marked: for a tool whose results can span every project. */
+export const anyMarkedProject = (): boolean => {
+  try {
+    return rawDb.prepare("SELECT 1 FROM projects WHERE never_leaves IS NOT 0 LIMIT 1").get() !== undefined;
+  } catch {
+    return true;
+  }
+};
+
+/** Whether any recorded meeting is sealed (filed under no project, or under a marked one): for a listing of them all. */
+export const anyMeetingSealed = (): boolean => {
+  try {
+    return (
+      rawDb
+        .prepare("SELECT 1 FROM meetings m LEFT JOIN projects p ON p.id = m.project_id WHERE m.project_id IS NULL OR p.never_leaves IS NOT 0 LIMIT 1")
+        .get() !== undefined
+    );
+  } catch {
+    return true;
+  }
+};
+
+const realish = (p: string): string => {
+  const abs = path.resolve(p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p);
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+};
+const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep);
+
+/**
+ * What reading a path on disk holds (M1.4, M1.10): files, and a project's sources as well when the path is
+ * inside a project's source folder or contains one (a listing or a search over a parent folder reaches it).
+ * Sealed when any such project is marked "never leaves". Anything that cannot be checked is sealed.
+ */
+export const pathMark = (raw: string): { kinds: string[]; neverLeaves: boolean } => {
+  try {
+    const target = realish(raw);
+    const rows = rawDb
+      .prepare("SELECT s.ref, p.never_leaves FROM project_sources s LEFT JOIN projects p ON p.id = s.project_id WHERE s.kind = 'path'")
+      .all() as { never_leaves: unknown; ref: string }[];
+    const hit = rows.filter((r) => overlaps(target, realish(String(r.ref))));
+    return { kinds: hit.length ? ["files", "sources"] : ["files"], neverLeaves: hit.some((r) => r.never_leaves !== 0) };
+  } catch {
+    return { kinds: ["files"], neverLeaves: true };
   }
 };
 

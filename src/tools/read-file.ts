@@ -13,6 +13,7 @@ import { clip } from "../stash.ts";
 import { extractText, INDEXABLE_EXTENSIONS, TEXT_EXTENSIONS } from "../projects/extract.ts";
 // Shared with the project indexer — see src/fs-scope.ts for why this check lives in one
 // place rather than being reimplemented per reader.
+import { pathMark } from "../projects/store.ts";
 import { expand, readableGate } from "../fs-scope.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
@@ -21,7 +22,9 @@ const gate = (policy: Policy, p: string): PolicyDecision => readableGate(policy,
 export const readFile: Tool = {
   name: "read_file",
   // Mail, calendar, files and project sources stay local: once this has run, the rest of the run is pinned (src/sensitivity.ts).
-  privateOutput: true,
+  // Kind `files`, and a project's `sources` too when the path reaches a project's source folder; sealed when that
+  // project is marked "never leaves" (M1.4), so no acceptance for files opens it.
+  privateOutput: (a: any) => pathMark(expand(a?.path ?? "")),
   description: "Read the text of a file inside an allowlisted directory. Also reads Word (.doc/.docx), RTF, HTML and PDF files as text.",
   argsSchema: '{ "path": string }',
   classify: (a): ClassifiedAction => ({ reversibility: "reversible", target: expand(a?.path ?? ""), summary: `Read file ${a?.path ?? ""}` }),
@@ -57,7 +60,9 @@ export const readFile: Tool = {
 export const listDir: Tool = {
   name: "list_dir",
   // Mail, calendar, files and project sources stay local: once this has run, the rest of the run is pinned (src/sensitivity.ts).
-  privateOutput: true,
+  // Kind `files`, and a project's `sources` too when the path reaches a project's source folder; sealed when that
+  // project is marked "never leaves" (M1.4), so no acceptance for files opens it.
+  privateOutput: (a: any) => pathMark(expand(a?.path ?? "")),
   description: "List the entries of a directory inside an allowlisted directory.",
   argsSchema: '{ "path": string }',
   classify: (a): ClassifiedAction => ({ reversibility: "reversible", target: expand(a?.path ?? ""), summary: `List dir ${a?.path ?? ""}` }),

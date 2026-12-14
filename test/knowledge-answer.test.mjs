@@ -86,7 +86,7 @@ console.log("\nSENSITIVE CLAIMS DO NOT ANSWER (K6)");
 console.log("\nTHE TOOL AND THE CONTRACT");
 {
   const t = registry.knowledge_claims;
-  check("it is a read-only, local tool that declares private output", [Boolean(t), t.privateOutput, t.classify({}).reversibility, h.READ_ONLY_TOOLS.has("knowledge_claims")], [true, true, "reversible", true]);
+  check("it is a read-only, local tool that declares private output", [Boolean(t), typeof t.privateOutput === "function", t.classify({}).reversibility, h.READ_ONLY_TOOLS.has("knowledge_claims")], [true, true, "reversible", true]);
   check("it renders the same text", (await t.run({ question: "What is the Borealis budget?" })).startsWith('Knowledge store, for "What is the Borealis budget?": CONFLICTING'), true);
   check("a bad date is refused plainly", (await t.run({ asOf: "last week", question: "x y z" })).startsWith("ERROR"), true);
   check("no question is refused", (await t.run({})).startsWith("ERROR"), true);

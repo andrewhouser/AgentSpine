@@ -129,7 +129,7 @@ export const proposeRewrite = async (scheduleId: number): Promise<null | Rewrite
           role: "user",
         },
       ],
-      { sensitivity: "private", temperature: 0 },
+      { neverLeaves: true, sensitivity: "private", temperature: 0 },
     );
 
     let parsed: any;

@@ -50,7 +50,7 @@ import { chat, clientFor, extractJson } from "../llm.ts";
 import type { Msg } from "../llm.ts";
 import * as memory from "../memory/store.ts";
 import { addTask } from "../tasks/store.ts";
-import { projectNeverLeaves } from "../projects/store.ts";
+import { meetingNeverLeaves } from "../projects/store.ts";
 import { route } from "../router.ts";
 import { classOfAddress, guardAddress } from "../tiers.ts";
 import * as store from "./store.ts";
@@ -394,7 +394,7 @@ export const extractMeeting = async (meetingId: number): Promise<ExtractionResul
   const meeting = store.getMeeting(meetingId);
   if (!meeting) return null;
   // A meeting filed under a project marked "never leaves" (M1.4) is sealed: local providers only, whatever is accepted.
-  const sealed = projectNeverLeaves(meeting.project_id);
+  const sealed = meetingNeverLeaves(meeting.project_id);
 
   const finalSegments = store.segments(meetingId, "final");
   if (!finalSegments.length) return null;

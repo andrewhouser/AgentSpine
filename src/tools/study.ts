@@ -15,7 +15,7 @@
  * All local and reversible, so all always allowed, except deleting a topic (it destroys
  * cards and history), which is classified irreversible and queues for your confirmation.
  */
-import { getProject } from "../projects/store.ts";
+import { getProject, projectNeverLeaves } from "../projects/store.ts";
 import {
   checkWork,
   clerkCards,
@@ -58,7 +58,7 @@ import {
   topicJson,
   updateTopic,
 } from "../study/store.ts";
-import type { ClassifiedAction, Policy, PolicyDecision, Tool, ToolContext } from "../types.ts";
+import type { ClassifiedAction, Policy, PolicyDecision, PrivateMark, Tool, ToolContext } from "../types.ts";
 const classify = (summary: string) => (): ClassifiedAction => ({ reversibility: "reversible", summary, target: "study" });
 const allow = (_p: Policy): PolicyDecision => ({ allowed: true, reason: "local study store" });
 const pct = (n: number | null | undefined): string => `${Math.round((n ?? 0) * 100)}%`;
@@ -639,11 +639,18 @@ const studyResources: Tool = {
  * that is not linked is the user's own learning and may be answered from any tier. The
  * listing names the projects topics are linked to, so it counts as soon as any topic is.
  */
-const projectLinked = (a: any, ctx: { projectId: null | number }): boolean => {
-  if (ctx.projectId != null) return true;
+const projectLinked = (a: any, ctx: { projectId: null | number }): PrivateMark => {
+  // Kind `sources` (M1.10), sealed when the project is marked "never leaves" (M1.4). The listing can name any
+  // linked project, so it is sealed when any linked project is marked.
+  const mark = (ids: (null | number)[]): PrivateMark => ({ kinds: ["sources"], neverLeaves: ids.some((id) => projectNeverLeaves(id)) });
+  if (ctx.projectId != null) return mark([ctx.projectId]);
   const ref = a?.topic ?? a?.name;
-  if (ref == null || String(ref).trim() === "") return listTopics().some((t) => t.project_id != null);
-  return findTopic(ref)?.project_id != null;
+  if (ref == null || String(ref).trim() === "") {
+    const linked = listTopics().filter((t) => t.project_id != null);
+    return linked.length ? mark(linked.map((t) => t.project_id)) : false;
+  }
+  const pid = findTopic(ref)?.project_id;
+  return pid != null ? mark([pid]) : false;
 };
 
 export const studyTools: Tool[] = [

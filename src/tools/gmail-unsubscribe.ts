@@ -63,7 +63,7 @@ export const unsubscribeOne = async (id: string, deps: UnsubDeps): Promise<strin
 export const gmailUnsubscribe: Tool = {
   name: "gmail_unsubscribe",
   // Mail, calendar, files and project sources stay local: once this has run, the rest of the run is pinned (src/sensitivity.ts).
-  privateOutput: true,
+  privateOutput: { kinds: ["mail"] },
   description:
     "Unsubscribe from marketing mail found with gmail_search (use the Id line), then move it to Trash either way. " +
     "Up to 25 ids per call. It reads the sender's own one-click unsubscribe link itself, so give it ids only. " +

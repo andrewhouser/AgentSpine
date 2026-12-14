@@ -17,6 +17,7 @@ import {
   setTags,
   transcriptText,
 } from "../meetings/store.ts";
+import { anyMeetingSealed, meetingNeverLeaves } from "../projects/store.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
 const classify = (summary: string) => (): ClassifiedAction => ({ reversibility: "reversible", summary, target: "meetings" });
@@ -47,7 +48,15 @@ export const meetingList: Tool = {
   checkPolicy: allow,
   // Transcripts, summaries and decisions are meeting work, which is local-only (SPEC section
   // 15). The loop pins the rest of the run to the local model once this has returned.
-  privateOutput: true,
+  // Kind `meetings` (M1.10). Sealed (M1.4) when the meeting asked for is filed under a marked project or under none;
+  // a listing can return any meeting, so it is sealed when any meeting could be.
+  privateOutput: (a: any) => {
+    if (a?.id !== undefined) {
+      const m = getMeeting(Number(a.id));
+      return { kinds: ["meetings"], neverLeaves: m ? meetingNeverLeaves(m.project_id) : false };
+    }
+    return { kinds: ["meetings"], neverLeaves: anyMeetingSealed() };
+  },
   run: async (a: any) => {
     if (a?.id !== undefined) {
       const m = getMeeting(Number(a.id));

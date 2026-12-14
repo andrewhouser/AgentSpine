@@ -58,7 +58,15 @@ const check = (label, actual, expected) => {
 };
 
 const hash = (s) => createHash("sha256").update(String(s)).digest("hex").slice(0, 16);
-const declared = (v) => (v === undefined ? "no" : typeof v === "function" ? "rule" : String(Boolean(v)));
+// A mark (M1.10) is recorded by what it says, so a tool that changes the kinds it declares shows up here.
+const declared = (v) =>
+  v === undefined
+    ? "no"
+    : typeof v === "function"
+      ? "rule"
+      : v && typeof v === "object"
+        ? `kinds: ${(v.kinds ?? []).join(", ") || "none"}${v.neverLeaves ? ", sealed" : ""}`
+        : String(Boolean(v));
 
 // --- what is recorded ---
 

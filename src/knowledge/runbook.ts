@@ -230,7 +230,7 @@ export const draftRunbook = async (meetingId: number): Promise<RunbookResult> =>
           // Last, and wrapped: the transcript is the volatile part and it is other people's words.
           { content: tagUntrusted("transcript", render(part)), role: "user" },
         ],
-        { maxTokens: 1800, purpose: "runbook", sensitivity: "private", temperature: 0 },
+        { maxTokens: 1800, neverLeaves: true, purpose: "runbook", sensitivity: "private", temperature: 0 },
       );
       p = (extractJson(res.text) ?? {}) as Proposed;
     } catch (err) {

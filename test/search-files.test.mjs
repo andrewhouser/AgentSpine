@@ -41,7 +41,7 @@ const check = (label, actual, expected) => {
 const policy = { fs: { readableDirs: [root] } };
 check("registered", tools.some((t) => t.name === "search_files"), true);
 check("listed as read-only", READ_ONLY_TOOLS.has("search_files"), true);
-check("declares privateOutput", searchFiles.privateOutput, true);
+check("declares privateOutput (files, per path since M1.10)", typeof searchFiles.privateOutput, "function");
 check("reversible", searchFiles.classify({ path: root }).reversibility, "reversible");
 check("unavailable with no readable folders", searchFiles.available({ fs: { readableDirs: [] } }).allowed, false);
 check("allowed inside the allowlist", searchFiles.checkPolicy(policy, { path: root }).allowed, true);

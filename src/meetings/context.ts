@@ -41,7 +41,7 @@ import {
 } from "../config.ts";
 import { getEmbedder, recallScored } from "../memory/rag.ts";
 import { scoreChunks } from "../projects/recall.ts";
-import { projectNeverLeaves } from "../projects/store.ts";
+import { meetingNeverLeaves } from "../projects/store.ts";
 import * as store from "./store.ts";
 
 export interface Card {
@@ -141,7 +141,7 @@ export const cardsFor = async (
 
   try {
     // What is being said in a meeting is private, and sealed when the meeting is filed under a marked project (M1.2, M1.4).
-    const embedder = await getEmbedder({ neverLeaves: projectNeverLeaves(store.getMeeting(meetingId)?.project_id), sensitivity: "private" });
+    const embedder = await getEmbedder({ neverLeaves: meetingNeverLeaves(store.getMeeting(meetingId)?.project_id), sensitivity: "private" });
     // No embedder, no cards. The keyword fallback does not produce cosine similarities — it
     // returns word-overlap counts, and an overlap of 3 sails past a 0.58 threshold meant for
     // a number in [0,1]. Rather than teach the thresholds two incompatible scales, the panel

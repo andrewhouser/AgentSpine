@@ -143,6 +143,7 @@
       "thread_summary_run INTEGER",
       "seen_run INTEGER",
       "local_only INTEGER",
+      "pin TEXT",
       "read_outside INTEGER"
     ],
     "data_events": [
@@ -524,6 +525,7 @@
       "run_id INTEGER",
       "origin TEXT",
       "cloud_safe INTEGER",
+      "sealed INTEGER",
       "uses INTEGER NOT NULL DEFAULT 0",
       "last_used TEXT",
       "confirmed INTEGER"
@@ -651,6 +653,7 @@
       "work_private INTEGER NOT NULL DEFAULT 0",
       "context_used TEXT",
       "starred INTEGER",
+      "pin TEXT",
       "read_outside INTEGER",
       "task_by_code INTEGER",
       "private INTEGER"

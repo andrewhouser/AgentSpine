@@ -15,6 +15,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pathMark } from "../projects/store.ts";
 import { expand, readableGate, readDenier, real } from "../fs-scope.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
@@ -132,7 +133,9 @@ const walk = async (dir: string, sweep: Sweep): Promise<void> => {
 export const searchFiles: Tool = {
   name: "search_files",
   // Mail, calendar, files and project sources stay local: once this has run, the rest of the run is pinned (src/sensitivity.ts).
-  privateOutput: true,
+  // Kind `files`, and a project's `sources` too when the path reaches a project's source folder; sealed when that
+  // project is marked "never leaves" (M1.4), so no acceptance for files opens it.
+  privateOutput: (a: any) => pathMark(expand(a?.path ?? "")),
   description:
     "Find literal text (not a regex, case-insensitive) in the files under a folder inside an allowlisted directory. " +
     "Returns path:line: text for each match. Optional ext limits it to one file type, such as \"ts\". " +

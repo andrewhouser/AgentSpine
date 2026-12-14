@@ -187,8 +187,9 @@ export const reflect = async (task: string, trace: Msg[], opts: ReflectOpts = {}
       },
     ];
 
-    // sensitivity:"private" pins this to the local model — the trace never leaves the box.
-    const { text } = await route(messages, { purpose: "reflect", sensitivity: "private", temperature: 0 });
+    // sensitivity:"private" pins this to the local model — the trace never leaves the box. `neverLeaves` seals it, so no
+    // acceptance of a cloud provider (M1.10) reaches reflection either (LEARNING invariant 4); the learners do the same.
+    const { text } = await route(messages, { neverLeaves: true, purpose: "reflect", sensitivity: "private", temperature: 0 });
 
     let parsed: any;
     try {

@@ -16,6 +16,7 @@
  */
 import { tagUntrusted } from "../audit.ts";
 import * as store from "../memory/store.ts";
+import { addToPin } from "./add-to-pin.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool, ToolContext } from "../types.ts";
 
 interface Args {
@@ -67,7 +68,8 @@ export const conversationDetail: Tool = {
   checkPolicy: (_p: Policy): PolicyDecision => ({ allowed: true, reason: "local conversation history access" }),
   // The record of a run that read private material holds that material (its tool results). Reading
   // one pins the caller local before its next model call, like reading the mail itself would (H4).
-  privateOutput: (a: Args) => store.runIsPrivate(runIdOf(a)),
+  // What the past run held, kinds and seal (M1.4, M1.10): reading it holds the same.
+  privateOutput: (a: Args) => store.runPin(runIdOf(a)) ?? false,
   run: async (a: Args) => {
     const id = runIdOf(a);
     if (!Number.isFinite(id) || id <= 0) {
@@ -151,7 +153,7 @@ export const recallOutput: Tool = {
   }),
   checkPolicy: (_p: Policy): PolicyDecision => ({ allowed: true, reason: "local conversation history access" }),
   // A private run's answer is a report on what it read, which is the same material (src/sensitivity.ts).
-  privateOutput: (a: RecallArgs) => store.runIsPrivate(runIdOf(a as Args)),
+  privateOutput: (a: RecallArgs) => store.runPin(runIdOf(a as Args)) ?? false,
   run: async (a: RecallArgs) => {
     const id = runIdOf(a as Args);
     if (!Number.isFinite(id) || id <= 0) {
@@ -231,6 +233,12 @@ export const findPastOutput: Tool = {
     // the tool registry. No run id, or a pin that failed to be written, reads as not pinned.
     const local = ctx?.runId != null && store.runTreeIsPinned(ctx.runId);
     const { hits, withheld } = store.searchPastRuns(q, { includePrivate: local, limit: 8, minNoteChars: a?.long_only ? 800 : 0 });
+    // A pinned run is shown private hits, and from here holds what they held: their kinds, and their seal if any
+    // was sealed (M1.4), so a home's acceptance of a cloud provider for mail cannot carry a marked project's words.
+    if (local) {
+      const pins = hits.map((h) => store.runPin(h.id)).filter((p) => p != null);
+      if (pins.length) await addToPin(ctx?.runId, { kinds: [...new Set(pins.flatMap((p) => p.kinds))], neverLeaves: pins.some((p) => p.neverLeaves) });
+    }
     const held = withheld
       ? `${withheld} more ${withheld === 1 ? "match is" : "matches are"} in private work (a project, or a run that read mail, calendar, files or meetings, ` +
         "or one from before this was recorded) and cannot be shown in this conversation. Tell the user they can ask again inside that project or thread."

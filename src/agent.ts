@@ -11,7 +11,7 @@ import { AGENT_STEP_MAX_TOKENS, COMPACT_KEEP_RECENT, COMPACT_TO, LOCAL_DEEP_MAX_
 import { compactMessages, estimateTokens } from "./compact.ts";
 import { addRunNote, markReadOutside, usageForRuns } from "./memory/store.ts";
 import { holdText } from "./stash.ts";
-import { route } from "./router.ts";
+import { canCarry, route } from "./router.ts";
 import type { RouteOpts, RouteResult } from "./router.ts";
 import type { Tier } from "./tiers.ts";
 import { resolveTier, tierConfig } from "./tiers.ts";
@@ -21,7 +21,10 @@ import type { Msg } from "./llm.ts";
 import { executeCall } from "./broker.ts";
 import { publish } from "./events.ts";
 import { registry } from "./tools/index.ts";
-import { isPinned, isSealed, outputIsPrivate, pinRun, railFor, releaseRun } from "./sensitivity.ts";
+import { isPinned, outputMark, pinOf, pinRun, railFor, railOf, releaseRun } from "./sensitivity.ts";
+import type { Rail, RunMark } from "./sensitivity.ts";
+import { kindsPhrase } from "./providers.ts";
+import { UNKNOWN_KIND } from "./source-kinds.ts";
 import { projectNeverLeaves } from "./projects/store.ts";
 import { describeResult, harnessContract, pinNotice, renderResultEnvelope, registerHarness, releaseHarness, renderEnvelope, renderTurnNote, summarizeCapabilities } from "./harness.ts";
 import type { HarnessContext } from "./harness.ts";
@@ -419,6 +422,12 @@ export interface AgentOpts {
    */
   startPrivate?: boolean;
   /**
+   * What the run holds from its start when `startPrivate` (M1.10): the kinds of source and whether it is
+   * sealed (a project's sources and meetings, recalled memories, the thread's own pin). Absent, a private
+   * start is of an unknown kind, which no acceptance of a cloud provider covers.
+   */
+  startPin?: RunMark;
+  /**
    * What the application knows about this run, rendered once as a short envelope after the stable
    * prompt (src/harness.ts). Absent for callers that have no run record; the loop then runs as before.
    */
@@ -587,8 +596,7 @@ const closingAnswer = async (
   conversational: boolean,
   tier: Tier,
   runId: number | null = null,
-  priv = false,
-  neverLeaves = false,
+  rail: Rail = {},
 ): Promise<string> => {
   const material = gathered.slice(-6).map((g) => g.slice(0, 1500)).join("\n\n").slice(0, 8000);
   if (!material) return "";
@@ -609,8 +617,7 @@ const closingAnswer = async (
         maxTokens: AGENT_STEP_MAX_TOKENS,
         purpose: "closing",
         runId,
-        ...(priv || neverLeaves ? { sensitivity: "private" as const } : {}),
-        ...(neverLeaves ? { neverLeaves: true } : {}),
+        ...rail,
         tier,
       },
     );
@@ -777,13 +784,13 @@ const runAgentLoop = async (
   // after the parent read a transcript starts pinned. See src/sensitivity.ts.
   const rootId = opts.budgetRunId ?? runId;
   /** `sensitivity` for every model call from here on: private once private material is in the history. */
-  const sens = (): { neverLeaves?: true; sensitivity?: "private" } => railFor(rootId);
+  const sens = (): Rail => railFor(rootId);
   // A run in a project marked "never leaves" (M1.4) is sealed from its first request: private, and
   // beyond the reach of any acceptance of a cloud provider (M1.10). Looked up once per run.
   const sealedProject = projectNeverLeaves(opts.projectId);
   // A run that starts inside a project, or in a thread that has already touched private
   // material, is local from its first request, not only after a tool has run.
-  if (opts.startPrivate || sealedProject) pinRun(rootId, { neverLeaves: sealedProject });
+  if (opts.startPrivate || sealedProject) pinRun(rootId, { ...opts.startPin, neverLeaves: sealedProject || opts.startPin?.neverLeaves });
   // A subagent's model calls carry its own run id; linking it lets a stop on the turn reach them.
   linkRun(runId, rootId);
 
@@ -796,7 +803,23 @@ const runAgentLoop = async (
    */
   let stayOn: string | undefined;
   /** A `deep` task that a local model is serving: pinned private, or no cloud tier to send it to (LP2). */
-  const localDeep = (): boolean => tier === "deep" && resolveTier("deep", isPinned(rootId) ? "private" : "normal").class === "local";
+  /** Why `tool` may not run here, when its private output would leave the run with no provider (see the call site), else null. */
+  const privateDeadEnd = (tool: string, args: unknown): null | string => {
+    const mark = outputMark(tool, args, opts.projectId ?? null);
+    if (!mark) return null;
+    const cur = pinOf(rootId);
+    const kinds = [...(cur?.kinds ?? []), ...(mark.kinds?.length ? mark.kinds : [UNKNOWN_KIND])];
+    const neverLeaves = Boolean(cur?.neverLeaves || mark.neverLeaves || sealedProject);
+    const after = railOf({ kinds, neverLeaves });
+    if (canCarry(tier, { sensitivity: "private", ...after })) return null;
+    return neverLeaves
+      ? `${tool} was not run: it returns material from a project marked "never leaves", which only a local model may read, and no ` +
+          `local model serves this conversation. Nothing was read. Tell the user that this needs a local model.`
+      : `${tool} was not run: it returns private ${kindsPhrase(after.kinds)}, and no model that serves this conversation is local or ` +
+          `accepted for it. Nothing was read. Tell the user that a person can accept a cloud provider for it on the Providers screen, ` +
+          `or add a local model.`;
+  };
+  const localDeep = (): boolean => tier === "deep" && resolveTier("deep", { sensitivity: "normal", ...railFor(rootId) }).class === "local";
   /** The last tool call came back as an error, so the next step has something to work out. */
   let afterError = false;
 
@@ -817,7 +840,7 @@ const runAgentLoop = async (
    * and only says "nothing came of this" when there is genuinely nothing.
    */
   const concludeStuck = async (steps: number, fallback: string): Promise<AgentResult> => {
-    const summary = undelivered || (await closingAnswer(goal, gathered, conversational, tier, runId, isPinned(rootId), isSealed(rootId))) || fallback;
+    const summary = undelivered || (await closingAnswer(goal, gathered, conversational, tier, runId, railFor(rootId))) || fallback;
     publish(runId, { steps, summary, type: "final" });
     return { summary, steps, trace: messages };
   };
@@ -1049,6 +1072,22 @@ const runAgentLoop = async (
        */
       const key = callKey(call);
 
+      /*
+       * A tool that returns private material, in a home where nothing could then answer (M1.10, PLATFORM section 7):
+       * a cloud-only home that has not accepted its provider for this kind, or material from a project marked "never
+       * leaves" with no local model. Run anyway, the output would pin the run and the next request would be refused
+       * with nothing said to the person. So the call is not made, and the model is told why in a sentence it can pass
+       * on. Never true while a local provider serves the role, which is every install configured from `.env` today.
+       */
+      const unservable = privateDeadEnd(call.tool, call.args);
+      if (unservable) {
+        messages.push({
+          role: "user",
+          content: `tool result [denied]:\nDENIED: ${unservable}` + renderResultEnvelope(describeResult(call.tool, "denied", "")),
+        });
+        continue;
+      }
+
       // The goal passed here is the user's own message, not anything the model has since
       // written about it — a tool gating on "did they ask for this?" must read the request,
       // not the requester's account of it.
@@ -1078,10 +1117,12 @@ const runAgentLoop = async (
       // From here the output is in `messages`, which every later request carries. Pin before
       // the next one is built, not after.
       let pinMessage = "";
-      if (result.status === "executed" && outputIsPrivate(call.tool, call.args, opts.projectId ?? null)) {
+      const mark = result.status === "executed" ? outputMark(call.tool, call.args, opts.projectId ?? null) : null;
+      if (mark) {
         // Said once, at the moment it becomes true, and appended to the history so the stable prefix is untouched.
         if (!isPinned(rootId) && harness) pinMessage = `\n\n${pinNotice()}`;
-        pinRun(rootId, { neverLeaves: sealedProject });
+        // The tool's kinds (M1.10), and its seal or the project's (M1.4).
+        pinRun(rootId, { ...mark, neverLeaves: sealedProject || mark.neverLeaves });
       }
 
       /**

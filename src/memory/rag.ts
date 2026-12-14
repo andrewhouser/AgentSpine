@@ -18,7 +18,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { logDataEvent, rawDb } from "./store.ts";
+import { logDataEvent, memorySealed, rawDb } from "./store.ts";
 import { EMBEDDINGS_URL, EMBEDDINGS_MODEL, EMBEDDINGS_API_KEY, MEMORY_DEDUPE_THRESHOLD } from "../config.ts";
 import { mayCarry } from "../providers.ts";
 import type { ProviderClass, SensitivityInput } from "../providers.ts";
@@ -51,7 +51,11 @@ try {
 // `cloud_safe` is 1 only when code could show the writer saw nothing private. NULL means local-only, which is what every
 // row from before this column gets: a fact learned in a project run was measured reaching the cloud tier through a later
 // ordinary run's recall (2026-11-22), and an old row cannot prove it did not come from one.
-for (const col of ["run_id INTEGER", "origin TEXT", "cloud_safe INTEGER"]) {
+//
+// `sealed` (M1.4, M1.10) is 0 only when code saw the writer's run was not sealed by a project marked "never leaves". NULL,
+// and so every row from before the column, reads as sealed: recalling it seals the run, which no acceptance of a cloud
+// provider for memories then opens. Never read for a `cloud_safe` row, which is free to leave anyway.
+for (const col of ["run_id INTEGER", "origin TEXT", "cloud_safe INTEGER", "sealed INTEGER"]) {
   try {
     rawDb.exec(`ALTER TABLE memories ADD COLUMN ${col}`);
   } catch {
@@ -90,6 +94,8 @@ export interface MemorySource {
 
 /** Filled in by recall for a caller that must pin itself local when a returned memory is not cloud-safe. */
 export interface RecallSeen {
+  /** A recalled memory was sealed (M1.4): the run that recalled it is sealed too. */
+  neverLeaves?: boolean;
   private: boolean;
 }
 
@@ -111,7 +117,18 @@ for (const col of ["uses INTEGER NOT NULL DEFAULT 0", "last_used TEXT", "confirm
 export const PERSON_ORIGINS: readonly string[] = ["date", "profile", "rejection", "review", "reviewed_lesson", "reviewed_memory", "reviewed_recipe"];
 
 const noteRecalled = (rows: { cloud_safe?: null | number; id?: number }[], seen?: RecallSeen): void => {
-  if (seen && rows.some((r) => r.cloud_safe !== 1)) seen.private = true;
+  if (seen && rows.some((r) => r.cloud_safe !== 1)) {
+    seen.private = true;
+    // Asked by id rather than carried in every recall query: only the rows that were not cloud-safe matter.
+    const ids = rows.filter((r) => r.cloud_safe !== 1 && typeof r.id === "number").map((r) => r.id as number);
+    try {
+      if (ids.length < rows.filter((r) => r.cloud_safe !== 1).length) seen.neverLeaves = true;
+      else if (ids.length && rawDb.prepare(`SELECT 1 FROM memories WHERE id IN (${ids.map(() => "?").join(",")}) AND sealed IS NOT 0 LIMIT 1`).get(...ids))
+        seen.neverLeaves = true;
+    } catch {
+      seen.neverLeaves = true;
+    }
+  }
   // Counted only for a recall into a run, and never allowed to fail the recall.
   if (!seen) return;
   try {
@@ -236,7 +253,8 @@ export const getEmbedder = async (rail: SensitivityInput): Promise<Embedder | nu
   // The rail (M1.2). Same `mayCarry` as the router: private text reaches a cloud embedder only once a
   // home has accepted it (M1.10; none has), and never-leaves text never does. Refused, the caller gets
   // no embedder and falls back exactly as it does when none is installed; nothing is sent.
-  if (mayCarry({ class: embedderClass, provider: "embeddings" }, rail, "embeddings")) return embed;
+  // `endpoint:` as in guardEndpoint: the embedder is not a provider a person accepts, so private text stays local.
+  if (mayCarry({ class: embedderClass, provider: "endpoint:embeddings" }, rail, "embeddings")) return embed;
   if (!warnedRefused) {
     console.warn(
       `[rag] EMBEDDINGS_URL is not this home's address, so private text is not embedded there; those rows use keyword ` +
@@ -339,8 +357,8 @@ export const remember = async (text: string, kind = "note", source?: MemorySourc
 
   const { origin, runId } = sourceColumns(source);
   rawDb
-    .prepare("INSERT INTO memories (ts, kind, text, embedding, origin, run_id, cloud_safe) VALUES (?,?,?,?,?,?,?)")
-    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null);
+    .prepare("INSERT INTO memories (ts, kind, text, embedding, origin, run_id, cloud_safe, sealed) VALUES (?,?,?,?,?,?,?,?)")
+    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null, source?.cloudSafe === true ? 0 : memorySealed(runId));
   return true;
 };
 

@@ -80,6 +80,9 @@ export const judge = async (
       prefer: "cloud",
       purpose: "judge",
       sensitivity: opts.sensitivity ?? "normal",
+      // A private judgment is about a run's trace (the critique, a learner): sealed, so no acceptance of a cloud
+      // provider reaches it (LEARNING invariant 4, M1.4). The ordinary one stays as it was.
+      ...(opts.sensitivity === "private" ? { neverLeaves: true } : {}),
       temperature: 0,
     });
 

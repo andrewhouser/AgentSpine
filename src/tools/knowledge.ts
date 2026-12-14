@@ -10,6 +10,7 @@ import { describeEvidence, EVIDENCE_FILTERS, searchFiltered } from "../knowledge
 import type { EvidenceFilter } from "../knowledge/retrieval.ts";
 import { CLAIM_KINDS } from "../knowledge/store.ts";
 import type { ClaimKind } from "../knowledge/store.ts";
+import { anyMarkedProject, projectNeverLeaves } from "../projects/store.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
@@ -25,6 +26,17 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
  * A run inside a project searches that project and the model cannot widen it: a project's chat must
  * not be able to pull another client's documents in by leaving out an argument.
  */
+/**
+ * What a knowledge call holds (M1.4, M1.10): a project's documents and filed meetings, sealed when that project is
+ * marked "never leaves". With no project named (a run outside any project) it can reach every project, so it is
+ * sealed if any project is marked: the results are not known when this is decided, so the widest scope counts.
+ */
+const knowledgeMark = (a: any, ctx: { projectId: null | number }): { kinds: string[]; neverLeaves: boolean } => {
+  const asked = a?.projectId !== undefined && a?.projectId !== null ? Number(a.projectId) : NaN;
+  const pid = ctx.projectId ?? (Number.isFinite(asked) ? asked : null);
+  return { kinds: ["meetings", "sources"], neverLeaves: pid != null ? projectNeverLeaves(pid) : anyMarkedProject() };
+};
+
 export const knowledgeSearch: Tool = {
   name: "knowledge_search",
   description:
@@ -38,7 +50,7 @@ export const knowledgeSearch: Tool = {
     '"evidence"?: ("reviewed"|"extracted"|"none")[] }',
   classify: (): ClassifiedAction => ({ reversibility: "reversible", summary: "Search the knowledge base", target: "knowledge" }),
   checkPolicy: (_p: Policy): PolicyDecision => ({ allowed: true, reason: "local knowledge store" }),
-  privateOutput: true,
+  privateOutput: knowledgeMark,
   run: async (a: any, ctx) => {
     const query = String(a?.query ?? "").trim();
     if (!query) return 'ERROR: knowledge_search needs a "query".';
@@ -93,7 +105,7 @@ export const knowledgeClaims: Tool = {
   argsSchema: '{ "question"?: string, "projectId"?: number, "asOf"?: string, "person"?: string, "team"?: string, "kind"?: string }',
   classify: (): ClassifiedAction => ({ reversibility: "reversible", summary: "Read reviewed knowledge", target: "knowledge" }),
   checkPolicy: (_p: Policy): PolicyDecision => ({ allowed: true, reason: "local knowledge store" }),
-  privateOutput: true,
+  privateOutput: knowledgeMark,
   run: async (a: any, ctx) => {
     const question = String(a?.question ?? "").trim();
     const person = a?.person ? String(a.person) : undefined;

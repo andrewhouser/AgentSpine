@@ -1457,14 +1457,20 @@ This comes first because it stands alone and gives you the cloud harness soonest
   title and summary, and every embedding of a marked project's meetings, sources and chunks. Changing the mark is `POST /api/projects/:id/never-leaves {on}`, behind the dashboard
   token; `updateProject` has no field for it and no tool calls the setter (test/architecture.test.mjs).
   Left: (a) the UI: a switch on the project screen (web, Mac, iPhone), saying what it covers and that it is on
-  by default, with `never_leaves` already in `GET /api/projects`. (b) Holes that are closed today only because
-  nothing is accepted, and must be shut before M1.10: a run outside the project that reads a marked project's
-  sources or meetings through a tool is pinned private but not sealed (`privateOutput` is a boolean; it needs
-  to say which project); a thread's `local_only` and a run's `runs.private` remember "private" but not the seal;
-  memories written by a sealed run are only non-`cloud_safe`; these calls about a project's material are private
-  but not sealed: `reflect.ts`, `judge.ts`, `dispatch.ts`, `memory/summarize.ts`, `learn/retro.ts`,
-  `learn/rewrite.ts`, `learn/critique.ts`, `knowledge/extract.ts`, `knowledge/runbook.ts`. A meeting filed
-  under no project is private, not sealed.* The switch is on each project's Settings tab on web, Mac and iPhone
+  by default, with `never_leaves` already in `GET /api/projects`. (b) The holes that were closed only because
+  nothing was accepted are shut (2026-12-13, Fable, before M1.10; `test/seal-holes.test.mjs`): `privateOutput`
+  now returns a mark (`{ kinds, neverLeaves }`, `PrivateMark` in src/types.ts), so `meeting_list`, `read_file`,
+  `list_dir`, `search_files`, `knowledge_search`, `knowledge_claims` and the study tools seal a run outside the
+  project when what they read is a marked project's (a listing or a search with no project named seals when any
+  project or meeting in reach is marked: the results are not known when the mark is decided); `memory_recall` and
+  `find_past_output` add the seal of what they actually returned (`src/tools/add-to-pin.ts`), and
+  `conversation_detail`/`recall_output` inherit the past run's. A thread and a run record the pin's kinds and seal
+  (`conversations.pin`, `runs.pin`; a pinned row from before reads as sealed, unknown kind). A memory carries the
+  seal of the run that wrote it (`memories.sealed`, NULL = sealed, so every older private memory is sealed), and
+  recalling one seals the run. Reflection, dispatch, the summary, retro, rewrite and the two knowledge passes are
+  sealed always, the judge's private branch (and so the critique) too: LEARNING invariant 4 in code. A meeting filed
+  under no project is sealed (`meetingNeverLeaves`); filing it under an unmarked project is what lets acceptance
+  reach it.* The switch is on each project's Settings tab on web, Mac and iPhone
   ("Never leaves this machine", 2026-12-13; the Swift builds compile, not yet run on a device).
 - **M1.5 [Fable, L]** The ordered list (PLATFORM section 7, "Several providers, in order"): the router
   takes the first eligible, available provider and moves down when one is at its limit. Tests first: private
@@ -1520,6 +1526,26 @@ This comes first because it stands alone and gives you the cloud harness soonest
   person's click (a second writer beside `promote.ts`, so the architecture test's pin changes on purpose);
   reflection and the learners stay local-only (LEARNING invariant 4); tools that return private material
   explain themselves when no provider is eligible.
+  *Built 2026-12-13 (Fable; `test/acceptance.test.mjs`). The record is `policy.acceptance`: provider id -> kind ->
+  `{ at }`, the date it was turned on; off removes it. Six kinds, closed (`src/source-kinds.ts`): mail, calendar,
+  files, meetings, sources (a project's documents), memories. The writer is `setAcceptance` in `src/acceptance.ts`
+  (owner-only, fresh name renamed into place, never over a missing, broken or symlinked policy, every other key
+  kept), called only by `POST /api/providers/:id/acceptance {kind, on}` behind the token (GET the same path lists
+  the six with `on` and `at`); declared cloud providers only. The architecture test pins it as the second policy
+  writer. The reader (`acceptedFor`) never throws and says no to anything outside the six, to `unknown`, to a
+  provider id with a colon (direct endpoints are `endpoint:<service>`, so embeddings, speech, images and meeting
+  extraction stay local), and to an entry without a real date. Content carries its kinds (`Carrying.kinds`,
+  `RouteOpts.kinds`, the run's pin through `railFor`), and a cloud provider takes private content only when EVERY
+  kind is accepted; no kind means none. Never-leaves still wins (`mayCarry` asks it first), and reflection and the
+  learners are sealed (M1.4 above). A private tool whose output nothing could then read (a cloud-only home without
+  the acceptance, or a marked project with no local model) is not run: the loop answers with a sentence the model
+  passes on, and `RailRefusal` names the kinds and the Providers screen. Nothing is accepted on any install until
+  a person clicks, so behaviour is unchanged (`test/routing-table.test.mjs` untouched). Fail-closed choices to
+  know: private calls that name no kind (mail sorting in the check-in, vision, the profile, styles, heads-up, MCP,
+  boards, drafts, web sources) are never accepted; a run in an unmarked project holds sources and meetings; a
+  memory recall seals while any sealed memory is recalled, and every memory from before this is sealed.
+  Left for M1.11: per cloud provider, a row of six switches from that GET, each showing its date, and the
+  sentence that a marked project, reflection and the learners are never covered.*
 - **M1.11 [Opus, M; You build]** The list on screen, all three clients: order the providers, see each one's
   state and when it comes back, accept or withdraw a provider per kind of content, and the one quiet line
   in a thread when the first choice did not answer. *Started 2026-12-13: `GET /api/providers` and

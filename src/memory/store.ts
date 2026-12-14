@@ -17,6 +17,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { DB_PATH } from "../config.ts";
 import { canonicalSpec, isOneShot, nextRun, parseSpec } from "../schedule-spec.ts";
 import { STOPWORDS } from "../stopwords.ts";
+import { UNKNOWN_KIND } from "../source-kinds.ts";
 import type { BrokerStatus, ClassifiedAction, ToolCall } from "../types.ts";
 import type { Msg } from "../llm.ts";
 
@@ -272,6 +273,35 @@ addColumn("conversations", "seen_run", "INTEGER");
 // replies travel as history and may quote that material. Set by the runner, never cleared: the
 // way out is a new chat. See src/sensitivity.ts.
 addColumn("conversations", "local_only", "INTEGER");
+/*
+ * What a pin holds (M1.4, M1.10), beside `local_only` here and `runs.private`: JSON `{"kinds":[...],"neverLeaves":bool}`.
+ * The kinds are what a cloud provider must be accepted for before a later turn may go to it; `neverLeaves` is the
+ * seal no acceptance opens. NULL beside a pin is a row from before this column, and reads as sealed with an unknown
+ * kind: nothing then recorded whether it held a marked project's material, so it is treated as if it did.
+ */
+addColumn("conversations", "pin", "TEXT");
+addColumn("runs", "pin", "TEXT");
+
+/** A pin as written down on a run or a thread. */
+export interface PinRecord {
+  kinds: string[];
+  neverLeaves: boolean;
+}
+/** What a pin with no record of its own reads as. */
+export const SEALED_PIN: Readonly<PinRecord> = { kinds: [UNKNOWN_KIND], neverLeaves: true };
+/** Fails closed: a missing or unreadable record is sealed. Only an explicit `false` unseals. */
+export const parsePin = (raw: unknown): PinRecord => {
+  try {
+    const v = JSON.parse(String(raw)) as { kinds?: unknown; neverLeaves?: unknown };
+    const kinds = Array.isArray(v?.kinds) ? v.kinds.filter((k): k is string => typeof k === "string") : [];
+    return { kinds: kinds.length ? kinds : [UNKNOWN_KIND], neverLeaves: v?.neverLeaves !== false };
+  } catch {
+    return { ...SEALED_PIN, kinds: [...SEALED_PIN.kinds] };
+  }
+};
+/** Two pins together: every kind of both, sealed if either is. */
+export const mergePins = (a: null | PinRecord, b: PinRecord): PinRecord =>
+  a ? { kinds: [...new Set([...a.kinds, ...b.kinds])].sort(), neverLeaves: a.neverLeaves || b.neverLeaves } : { kinds: [...b.kinds].sort(), neverLeaves: b.neverLeaves };
 
 // A conversation's thread is "its runs, in order", read on every thread load.
 db.exec("CREATE INDEX IF NOT EXISTS idx_runs_conversation ON runs (conversation_id, id)");
@@ -312,8 +342,22 @@ export interface ConversationRow {
   local_only?: null | number;
 }
 
-export const setConversationLocalOnly = (id: number): void => {
-  db.prepare("UPDATE conversations SET local_only = 1 WHERE id = ? AND local_only IS NOT 1").run(id);
+/**
+ * Mark the thread local-only, holding `pin` (merged into what it held, never narrowed). With no pin given the
+ * thread is sealed with an unknown kind, the strictest reading.
+ */
+export const setConversationLocalOnly = (id: number, pin: PinRecord = SEALED_PIN): void => {
+  const row = db.prepare("SELECT local_only, pin FROM conversations WHERE id = ?").get(id) as { local_only: null | number; pin: null | string } | undefined;
+  if (!row) return;
+  const merged = mergePins(row.local_only === 1 ? parsePin(row.pin) : null, pin);
+  db.prepare("UPDATE conversations SET local_only = 1, pin = ? WHERE id = ?").run(JSON.stringify(merged), id);
+};
+
+/** The thread's pin, or null when it has not touched private material. A local-only thread from before M1.10 reads as sealed. */
+export const conversationPin = (id: null | number): null | PinRecord => {
+  if (id == null) return null;
+  const row = db.prepare("SELECT local_only, pin FROM conversations WHERE id = ?").get(id) as { local_only: null | number; pin: null | string } | undefined;
+  return row?.local_only === 1 ? parsePin(row.pin) : null;
 };
 
 /*
@@ -874,8 +918,11 @@ export const rootRunId = (id: number): number => {
 };
 
 /** Record that this run was pinned to the local model. Called from src/sensitivity.ts with the root run. */
-export const markRunPrivate = (id: number): void => {
-  db.prepare("UPDATE runs SET private = 1 WHERE id = ? AND private IS NOT 1").run(id);
+export const markRunPrivate = (id: number, pin: PinRecord = SEALED_PIN): void => {
+  const row = db.prepare("SELECT private, pin FROM runs WHERE id = ?").get(id) as { pin: null | string; private: null | number } | undefined;
+  if (!row) return;
+  const merged = mergePins(row.private === 1 ? parsePin(row.pin) : null, pin);
+  db.prepare("UPDATE runs SET private = 1, pin = ? WHERE id = ?").run(JSON.stringify(merged), id);
 };
 
 /**
@@ -904,6 +951,52 @@ export const runIsPrivate = (id: number): boolean => {
     .get(rootRunId(id)) as { localOnly: null | number; private: null | number; projectId: null | number } | undefined;
   if (!r) return false;
   return r.private !== 0 || r.localOnly === 1 || r.projectId != null;
+};
+
+/**
+ * What a past run's text holds, by the same rule as `runIsPrivate`, or null when it is not private: the
+ * root run's own pin, its thread's, and, for a run in a project, that project's sources and meetings,
+ * sealed unless the project is unmarked. For `conversation_detail` and `recall_output`, so the run that
+ * reads one inherits its kinds and its seal (M1.4), and for memories a run wrote (`memorySealed`).
+ * Every unknown is sealed: a legacy row, a project that is gone, a table that cannot be read.
+ */
+export const runPin = (id: number): null | PinRecord => {
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const r = db
+    .prepare(
+      "SELECT r.private, r.pin, c.local_only AS localOnly, c.pin AS threadPin, c.project_id AS projectId FROM runs r " +
+        "LEFT JOIN conversations c ON c.id = r.conversation_id WHERE r.id = ?",
+    )
+    .get(rootRunId(id)) as { localOnly: null | number; pin: null | string; private: null | number; projectId: null | number; threadPin: null | string } | undefined;
+  if (!r) return null;
+  let pin: null | PinRecord = null;
+  if (r.private !== 0) pin = mergePins(pin, r.private === 1 ? parsePin(r.pin) : SEALED_PIN);
+  if (r.localOnly === 1) pin = mergePins(pin, parsePin(r.threadPin));
+  if (r.projectId != null) {
+    let marked = true;
+    try {
+      marked = (db.prepare("SELECT never_leaves FROM projects WHERE id = ?").get(r.projectId) as { never_leaves: unknown } | undefined)?.never_leaves !== 0;
+    } catch {
+      /* no projects table: sealed */
+    }
+    pin = mergePins(pin, { kinds: ["meetings", "sources"], neverLeaves: marked });
+  }
+  return pin;
+};
+
+/**
+ * The `sealed` value for a memory written from `runId` (src/memory/rag.ts): 0 only when the run is on
+ * record and its pin is not sealed; otherwise NULL, which reads as sealed. A memory carries the seal of
+ * the run that wrote it, so recalling it later seals the run that recalls it (M1.4).
+ */
+export const memorySealed = (runId: null | number | undefined): 0 | null => {
+  if (runId == null) return null;
+  try {
+    if (!db.prepare("SELECT 1 FROM runs WHERE id = ?").get(runId)) return null;
+    return runPin(runId)?.neverLeaves ? null : 0;
+  } catch {
+    return null;
+  }
 };
 
 const MARK_OPEN = "\u0002";

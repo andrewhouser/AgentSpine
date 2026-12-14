@@ -124,7 +124,8 @@ console.log("a run's seal");
 sens.pinRun(101, { neverLeaves: true });
 check("a sealed run's calls carry neverLeaves", sens.railFor(101), { neverLeaves: true, sensitivity: "private" });
 sens.pinRun(102);
-check("a pinned run is private only", sens.railFor(102), { sensitivity: "private" });
+// Since M1.10 a pin carries its kinds; one that said none is `unknown`, which no acceptance covers.
+check("a pinned run is private only, of an unknown kind", sens.railFor(102), { kinds: ["unknown"], sensitivity: "private" });
 sens.pinRun(102, { neverLeaves: true });
 check("a run pinned first can still be sealed later", sens.isSealed(102), true);
 sens.pinRun(102);

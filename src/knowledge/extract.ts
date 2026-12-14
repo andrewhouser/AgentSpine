@@ -111,7 +111,7 @@ export const extractClaims = async (src: ExtractSource): Promise<{ dropped: numb
           { content: SYSTEM, role: "system" },
           { content: tagUntrusted("document", part), role: "user" },
         ],
-        { maxTokens: 1800, purpose: "knowledge", sensitivity: "private", temperature: 0 },
+        { maxTokens: 1800, neverLeaves: true, purpose: "knowledge", sensitivity: "private", temperature: 0 },
       );
       const parsed = extractJson(res.text) as { claims?: Proposed[] };
       proposed = Array.isArray(parsed?.claims) ? parsed.claims : [];

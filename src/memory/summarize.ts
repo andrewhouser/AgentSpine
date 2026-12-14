@@ -107,7 +107,7 @@ export const summarizeConversation = async (
           role: "user",
         },
       ],
-      { sensitivity: "private", temperature: 0 },
+      { neverLeaves: true, sensitivity: "private", temperature: 0 },
     );
 
     const summary = text.trim().replace(/^["']|["']$/g, "").slice(0, 600);

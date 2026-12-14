@@ -52,7 +52,7 @@ import { cardsFor, rollingWindow } from "./context.ts";
 import type { Card, ContextCards } from "./context.ts";
 import { circling, runningOut } from "./signals.ts";
 import type { TopicSample } from "./signals.ts";
-import { projectNeverLeaves } from "../projects/store.ts";
+import { meetingNeverLeaves } from "../projects/store.ts";
 import * as store from "./store.ts";
 
 // --- your moves ---
@@ -297,7 +297,7 @@ export const tick = async (meetingId: number, busy: () => boolean, deps: Deps = 
     // The sample is taken on every look, spoken to or not: circling is measured over minutes of them.
     const lastMinute = rollingWindow(meetingId);
     if (lastMinute.split(/\s+/).filter(Boolean).length >= 8) {
-      const vector = await deps.embed(lastMinute, projectNeverLeaves(meeting.project_id));
+      const vector = await deps.embed(lastMinute, meetingNeverLeaves(meeting.project_id));
       if (vector) state.samples = [...state.samples, { atMs, vector }].slice(-SAMPLES_MAX);
     }
 
@@ -338,7 +338,7 @@ export const tick = async (meetingId: number, busy: () => boolean, deps: Deps = 
 
     // Noted before the call, so a model that fails or is slow is not asked the same thing a minute later.
     noteAsked(state, candidate, now.getTime());
-    const text = parseLine(await deps.ask(messages, projectNeverLeaves(meeting.project_id)));
+    const text = parseLine(await deps.ask(messages, meetingNeverLeaves(meeting.project_id)));
     if (!text) return null;
 
     const live = isLive(mode, store.whisperCounts());

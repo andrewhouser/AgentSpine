@@ -120,7 +120,7 @@ console.log("\nTHE AGENT TOOL");
 {
   const { knowledgeSearch: t } = await import("../src/tools/knowledge.ts");
   const { READ_ONLY_TOOLS } = await import("../src/harness.ts");
-  check("read-only, reversible, private output", [READ_ONLY_TOOLS.has("knowledge_search"), t.classify({}).reversibility, t.privateOutput], [true, "reversible", true]);
+  check("read-only, reversible, private output", [READ_ONLY_TOOLS.has("knowledge_search"), t.classify({}).reversibility, typeof t.privateOutput], [true, "reversible", "function"]);
   const out = await t.run({ query: "CAND-7788" }, {});
   check("finds the passage and tags it untrusted", out.includes("CAND-7788") && out.includes("UNTRUSTED"), true);
   check("says what the passage is backed by", out.includes("no reviewed claims"), true);

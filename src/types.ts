@@ -373,6 +373,12 @@ export interface ToolContext {
  * the model, classifying an invocation's risk, and checking it against policy.
  * The broker — not the tool — decides whether to run, queue, or deny.
  */
+/**
+ * What a call's output adds to its run's pin (src/sensitivity.ts): `false` nothing, `true` private of an
+ * unknown kind, or private with the kinds it holds and whether it is sealed by a "never leaves" project.
+ */
+export type PrivateMark = boolean | { kinds?: readonly string[]; neverLeaves?: boolean };
+
 export interface Tool {
   name: string;
   /** Shown to the model. */
@@ -450,8 +456,13 @@ export interface Tool {
    * Once such a call has run, the agent loop pins the rest of that run, and any subagent it
    * starts, to `sensitivity: "private"` (see src/sensitivity.ts), because the output now
    * sits in the message history that the next model request carries.
+   *
+   * A `PrivateMark` says more (M1.4, M1.10): which kinds of source it is (`kinds`, the six of
+   * src/source-kinds.ts), which a home may have accepted a cloud provider for, and whether it
+   * holds a project marked "never leaves" (`neverLeaves`), which seals the run. Bare `true` is
+   * private of an unknown kind: never accepted anywhere, the safe default for a new tool.
    */
-  privateOutput?: boolean | ((args: any, ctx: { projectId: null | number }) => boolean);
+  privateOutput?: PrivateMark | ((args: any, ctx: { projectId: null | number }) => PrivateMark);
   run(args: any, ctx: ToolContext): Promise<string>;
 }
 

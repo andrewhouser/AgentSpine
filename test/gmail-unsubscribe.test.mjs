@@ -82,7 +82,7 @@ check("refused without write enabled", decide({ ids: ["a"] }, { google: { enable
 check("refused with no ids", decide({ ids: [] }), false);
 check("refused over 25 ids", decide({ ids: Array.from({ length: 26 }, (_, i) => String(i)) }), false);
 check("it is the irreversible tier", unsub.gmailUnsubscribe.classify({ ids: ["a"] }).reversibility, "irreversible");
-check("its output stays local", unsub.gmailUnsubscribe.privateOutput, true);
+check("its output stays local, as mail (M1.10)", unsub.gmailUnsubscribe.privateOutput, { kinds: ["mail"] });
 
 console.log("\nTHE POST CANNOT BE AIMED AT ANYTHING PRIVATE");
 const refused = async (u) => (await net.postOneClickUnsubscribe(u)).ok;

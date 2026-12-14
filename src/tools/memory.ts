@@ -16,6 +16,7 @@
 import { holdMemory, LESSON_LIMITS } from "../learn/lessons.ts";
 import { remember, recall } from "../memory/rag.ts";
 import { readOutsideFor } from "../memory/store.ts";
+import { addToPin } from "./add-to-pin.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
 const always = (_p: Policy): PolicyDecision => ({ allowed: true, reason: "local memory access" });
@@ -53,7 +54,8 @@ export const memorySave: Tool = {
 export const memoryRecall: Tool = {
   name: "memory_recall",
   // Whole tool, not per row: what it returns can come from a private run, and the declaration is read before the result.
-  privateOutput: true,
+  // Kind `memories` (M1.10); a recalled memory written by a sealed run seals the run as well, from `run` below.
+  privateOutput: { kinds: ["memories"] },
   description: "Retrieve relevant facts from long-term memory.",
   argsSchema: '{ "query": string, "k"?: number }',
   classify: (a): ClassifiedAction => ({
@@ -62,9 +64,11 @@ export const memoryRecall: Tool = {
     summary: `Recall: "${String(a?.query ?? "")}"`,
   }),
   checkPolicy: (p) => always(p),
-  run: async (a) => {
+  run: async (a, ctx) => {
     // The tracker counts these as uses (section 15, R6); the run is already pinned by `privateOutput` above.
-    const hits = await recall(String(a?.query ?? ""), Number(a?.k ?? 5), 0, { private: false });
+    const seen = { private: false } as { neverLeaves?: boolean; private: boolean };
+    const hits = await recall(String(a?.query ?? ""), Number(a?.k ?? 5), 0, seen);
+    if (seen.neverLeaves) await addToPin(ctx?.runId, { kinds: ["memories"], neverLeaves: true });
     return hits.length ? hits.map((h, i) => `${i + 1}. ${h}`).join("\n") : "(no relevant memories)";
   },
 };

@@ -639,16 +639,31 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
       // touched private material. Either way, once the run is pinned the thread is marked, so a
       // later turn starts pinned too (earlier replies are history and may quote what was read).
       // A recalled memory that cannot show it is cloud-safe counts too: it is already in this run's system messages.
-      const startPrivate =
-        project != null || recalled.private || (conversationId != null && store.getConversation(conversationId)?.local_only === 1);
+      const threadPin = store.conversationPin(conversationId);
+      const startPrivate = project != null || recalled.private || threadPin != null;
+      /*
+       * What the run holds from its start (M1.4, M1.10): a project's sources and meetings, sealed if it is marked "never
+       * leaves"; recalled memories, sealed if one was written by a sealed run; and whatever the thread already held,
+       * kinds and seal both, so a later turn of a thread that read a marked project's meeting stays sealed.
+       */
+      const startPin = startPrivate
+        ? [
+            project != null ? { kinds: ["meetings", "sources"], neverLeaves: projectNeverLeaves(project.id) } : null,
+            recalled.private ? { kinds: ["memories"], neverLeaves: recalled.neverLeaves === true } : null,
+            threadPin,
+          ]
+            .filter((p) => p != null)
+            .reduce((a: store.PinRecord | null, b) => store.mergePins(a, { kinds: [...b.kinds], neverLeaves: b.neverLeaves }), null) ?? undefined
+        : undefined;
       // Kept here because the loop releases its pin when it ends, before the learners below ask what this run saw.
       let runWasPrivate = startPrivate;
       // Recorded on the run, for the draft tool (CP2): a project or a private recall is work context, and a draft
       // written from it stays a local file rather than going to Gmail, now or when its card is approved later.
       if (project != null || recalled.private) store.markRunWorkPrivate(runId);
-      watchPin(runId, () => {
+      watchPin(runId, (pin) => {
         runWasPrivate = true;
-        if (conversationId != null) store.setConversationLocalOnly(conversationId);
+        // The thread holds what the run holds, kinds and seal, so its next turn starts where this one ended.
+        if (conversationId != null) store.setConversationLocalOnly(conversationId, pin);
       });
       const harness = buildHarnessContext({
         conversationId,
@@ -702,6 +717,7 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
         imagesAvailable: conversationHasImages || attachmentIds.length > 0,
         knowledge,
         projectId: project?.id ?? null,
+        startPin,
         startPrivate,
         tier: sizing.tier,
         ...(unit ? { maxSteps: unit.maxSteps, tools: unit.tools } : {}),

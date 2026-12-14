@@ -53,21 +53,21 @@
     "confirmWhenUnattended": "no",
     "description": "Read the text of a file inside an allowlisted directory. Also reads Word (.doc/.docx), RTF, HTML and PDF files as text.",
     "name": "read_file",
-    "privateOutput": "true"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "76c8c2a5cb326cf9",
     "confirmWhenUnattended": "no",
     "description": "List the entries of a directory inside an allowlisted directory.",
     "name": "list_dir",
-    "privateOutput": "true"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "fdf4ee260a8fb65d",
     "confirmWhenUnattended": "no",
     "description": "Find literal text (not a regex, case-insensitive) in the files under a folder inside an allowlisted directory. Returns path:line: text for each match. Optional ext limits it to one file type, such as \"ts\". Skips dot-folders, dependencies, build output, binaries and credential files.",
     "name": "search_files",
-    "privateOutput": "true"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "fa9a0fa29c06960c",
@@ -116,35 +116,35 @@
     "confirmWhenUnattended": "no",
     "description": "Read Gmail message headers + snippets for a query, e.g. 'is:unread in:inbox' (read-only).",
     "name": "gmail_search",
-    "privateOutput": "true"
+    "privateOutput": "kinds: mail"
   },
   {
     "argsSchema": "bb83f280ef08b9e9",
     "confirmWhenUnattended": "no",
     "description": "Change Gmail messages found with gmail_search (use the Id line): action archive (out of the inbox), label or unlabel (needs label), trash (recoverable for 30 days, the only removal there is) or spam. Up to 25 ids per call. It refuses mail you have emailed, starred mail, and anything outside the inbox, and says why on each line, so read the result. It cannot send, reply, forward or delete permanently.",
     "name": "gmail_triage",
-    "privateOutput": "true"
+    "privateOutput": "kinds: mail"
   },
   {
     "argsSchema": "ab7af84d59790077",
     "confirmWhenUnattended": "no",
     "description": "Unsubscribe from marketing mail found with gmail_search (use the Id line), then move it to Trash either way. Up to 25 ids per call. It reads the sender's own one-click unsubscribe link itself, so give it ids only. Each line says whether it unsubscribed or needs doing by hand. It has the same refusals as gmail_triage (mail you have emailed, starred mail, anything outside the inbox). Do not use it on bills or anything protected.",
     "name": "gmail_unsubscribe",
-    "privateOutput": "true"
+    "privateOutput": "kinds: mail"
   },
   {
     "argsSchema": "2542982948816ec0",
     "confirmWhenUnattended": "no",
     "description": "List upcoming Google Calendar events (read-only).",
     "name": "calendar_upcoming",
-    "privateOutput": "true"
+    "privateOutput": "kinds: calendar"
   },
   {
     "argsSchema": "c7638f4d6941a68b",
     "confirmWhenUnattended": "no",
     "description": "List events on one named calendar between two dates (YYYY-MM-DD), optionally only those whose title contains \"query\". Read-only. Use it to check whether a bill is already on the Bills calendar before creating it.",
     "name": "calendar_find",
-    "privateOutput": "true"
+    "privateOutput": "kinds: calendar"
   },
   {
     "argsSchema": "ef3c67e10dfddfdb",
@@ -165,7 +165,7 @@
     "confirmWhenUnattended": "no",
     "description": "Retrieve relevant facts from long-term memory.",
     "name": "memory_recall",
-    "privateOutput": "true"
+    "privateOutput": "kinds: memories"
   },
   {
     "argsSchema": "a37dcd13a266b9e7",
@@ -326,7 +326,7 @@
     "confirmWhenUnattended": "no",
     "description": "Find the user's recorded meetings. Filter by tags (a meeting must have ALL the tags given) and by since (a number of days back, e.g. 14, or an ISO date). Returns each meeting's date, title, tags, summary, topics and decisions — enough to summarise many meetings at once. Call with no args to see the tags in use. Pass id with transcript: true to read one meeting's full transcript.",
     "name": "meeting_list",
-    "privateOutput": "true"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "1ae33fc30f04d3a4",
@@ -340,14 +340,14 @@
     "confirmWhenUnattended": "no",
     "description": "Ask what the user's reviewed knowledge says about a question (decisions, commitments, risks from their meetings and notes). Returns reviewed claims with their source and exact words, reports disagreeing claims as a CONFLICT, and says INSUFFICIENT EVIDENCE when nothing reviewed answers it. Use it before answering any question about what was decided, promised or said. Optional asOf (YYYY-MM-DD) answers as of that date. For a question about one person or team (\"what has Priya raised\", \"what does the platform team owe\") pass person or team as a name and kind to narrow (decision, commitment, risk, question, goal, status, claim, measure); the question can then be just the subject, or empty for everything recorded for them.",
     "name": "knowledge_claims",
-    "privateOutput": "true"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "5ea48d4967e6ba48",
     "confirmWhenUnattended": "no",
     "description": "Search the text of the user's indexed documents and filed meetings by words or meaning. Returns passages with their source and whether reviewed claims back them. A passage is retrieved text, not an established fact: use knowledge_claims for what was decided or promised. Optional since and until (YYYY-MM-DD) and limit; person or team (a name) keeps passages that name them or, for a team, a member; evidence keeps only sources backed by \"reviewed\" claims, only \"extracted\" ones nobody has reviewed, or \"none\" (never analysed).",
     "name": "knowledge_search",
-    "privateOutput": "true"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "c3eae7477698ac06",

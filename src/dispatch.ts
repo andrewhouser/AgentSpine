@@ -144,6 +144,7 @@ export const sizeTask = async (task: string, override?: Tier): Promise<Sizing> =
       {
         maxTokens: 60,
         purpose: "dispatch",
+        neverLeaves: true,
         sensitivity: "private",
         tier: tierIsDistinct("fast") ? "fast" : "standard",
       },

@@ -26,18 +26,22 @@
  *
  * ## Acceptance (M1.10)
  *
- * `acceptedFor` is the single seam for "this home accepted provider X for content of kind Y". The
- * record does not exist yet, so it answers no for everything; M1.10 supplies the record and
- * nothing else here has to change.
+ * `acceptedFor` is the single seam for "this home accepted provider X for content of kind Y". It reads
+ * the record a person's click writes into the home's policy (src/acceptance.ts), and says yes only for
+ * one of the six source kinds (src/source-kinds.ts). Content carries the kinds it holds (`Carrying.kinds`:
+ * a run that read mail and then a calendar holds both), and a cloud target takes it only when EVERY kind
+ * is accepted. Content that says no kind, or `unknown`, is never accepted.
  *
- * No config and no store: `tiers.ts` feeds it today's `.env`, tests feed it tables. (It imports
- * `llm.ts` only for `LLMError`, so a refusal is caught where every model error is.)
+ * No store: `tiers.ts` feeds it today's `.env`, tests feed it tables. (It imports `llm.ts` only for
+ * `LLMError`, so a refusal is caught where every model error is, and `acceptance.ts` for the record.)
  */
+import { isAccepted } from "./acceptance.ts";
 import { LLMError } from "./llm.ts";
+import { KIND_LABELS, isSourceKind } from "./source-kinds.ts";
 
 export type ProviderClass = "cloud" | "local";
 
-/** The four providers today's `.env` can declare. M1.5's ordered list will widen this to any id. */
+/** The four providers today's `.env` can declare. A provider registry beyond `.env` (a second cloud provider, a per-home order) will widen this to any id. */
 export type ProviderId = "cloud" | "fast" | "local" | "vision";
 
 export interface Provider {
@@ -140,12 +144,12 @@ const hostOf = (url: string): string => {
 };
 
 /**
- * Has this home accepted `provider` for private content of `kind`? The M1.10 seam: no record
- * exists yet, so the answer is always no. `kind` is the source kind (mail, meetings, ...) once
- * calls carry one; today they carry only "private", so it is undefined.
+ * Has this home accepted `provider` for private content of `kind`? Read from the record in the home's
+ * policy (src/acceptance.ts): no for a kind outside the six, for `unknown`, and for anything when there
+ * is no record, which is every install until a person accepts something.
  */
 export type Acceptance = (provider: string, kind: string | undefined) => boolean;
-export const acceptedFor: Acceptance = () => false;
+export const acceptedFor: Acceptance = (provider, kind) => isAccepted(provider, kind);
 
 /** The fields of an endpoint the rail looks at. A `TierConfig` has them. */
 export interface RailTarget {
@@ -162,6 +166,12 @@ export interface RailTarget {
  * `normal` to every one of them. The flag only ever narrows, and it implies private.
  */
 export interface Carrying {
+  /**
+   * The kinds of private source this content holds (M1.10): mail, calendar, files, meetings, sources,
+   * memories, or `unknown`. A cloud target takes private content only when every one is accepted for it.
+   * Absent or empty means the call did not say, and only the `kind` argument of `mayCarry` is asked.
+   */
+  kinds?: readonly string[];
   /** Content from a project marked "never leaves" (M1.4): local providers only, whatever was accepted. */
   neverLeaves?: boolean;
   sensitivity: string;
@@ -179,10 +189,23 @@ export const carrying = (input: SensitivityInput | undefined): Carrying =>
  * a bug in that record (test/never-leaves.test.mjs stubs acceptance to yes and proves it).
  */
 export const mayCarry = (target: RailTarget, input: SensitivityInput, kind?: string, accepted: Acceptance = acceptedFor): boolean => {
-  const { neverLeaves, sensitivity } = carrying(input);
+  const { kinds, neverLeaves, sensitivity } = carrying(input);
   if (target.class === "local") return true;
   if (neverLeaves) return false;
-  return sensitivity !== "private" || accepted(target.provider, kind);
+  if (sensitivity !== "private") return true;
+  // Every kind the content holds, or the one kind the caller named. Never `some`: a run holding mail and
+  // meetings goes to a provider accepted for both or to none.
+  return kinds && kinds.length > 0 ? kinds.every((k) => accepted(target.provider, k)) : accepted(target.provider, kind);
+};
+
+/**
+ * "mail and calendar", for a refusal a person reads. Kinds outside the six (a service name, `unknown`)
+ * read as "material of a kind that cannot be accepted", which is the truth about them.
+ */
+export const kindsPhrase = (kinds: readonly string[] | undefined): string => {
+  const named = [...new Set(kinds ?? [])].map((k) => (isSourceKind(k) ? KIND_LABELS[k].toLowerCase() : null));
+  if (!named.length || named.some((n) => n === null)) return "material of a kind no acceptance covers";
+  return named.length === 1 ? `${named[0]}` : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
 };
 
 /**
@@ -193,13 +216,13 @@ export const mayCarry = (target: RailTarget, input: SensitivityInput, kind?: str
  */
 export class RailRefusal extends LLMError {
   readonly role: string;
-  constructor(role: string, detail: string, opts: { neverLeaves?: boolean } = {}) {
+  constructor(role: string, detail: string, opts: { kinds?: readonly string[]; neverLeaves?: boolean } = {}) {
     super(
       opts.neverLeaves
         ? `No provider may receive this: it comes from a project marked "never leaves", and nothing that serves the ${role} ` +
             `role is local (${detail}). Nothing was sent.`
-        : `No provider may receive this: the request is private, and nothing that serves the ${role} role is local or ` +
-            `accepted for private content (${detail}). Nothing was sent.`,
+        : `No provider may receive this: the request holds private ${kindsPhrase(opts.kinds)}, and nothing that serves the ${role} role is ` +
+            `local or accepted for it (${detail}). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.`,
       { retryable: false },
     );
     this.name = "RailRefusal";
@@ -232,8 +255,10 @@ export const pickOrRefuse = <T extends RailTarget & { configured: boolean }>(
 ): T => {
   const pick = pickProvider(candidates, sensitivity, kind, accepted);
   if (pick) return pick;
+  const { kinds, neverLeaves } = carrying(sensitivity);
   throw new RailRefusal(role, candidates.map((c) => `${c.provider}: ${c.configured ? c.class : "not configured"}`).join(", "), {
-    neverLeaves: carrying(sensitivity).neverLeaves,
+    kinds: kinds?.length ? kinds : kind ? [kind] : undefined,
+    neverLeaves,
   });
 };
 
@@ -282,6 +307,9 @@ export const guardEndpoint = (
   accepted: Acceptance = acceptedFor,
 ): void => {
   const cls = endpointClass(url, providers);
-  if (mayCarry({ class: cls, provider: service }, input, kind, accepted)) return;
-  throw new RailRefusal(service, `${service} at ${hostOf(url)} is not local`, { neverLeaves: carrying(input).neverLeaves });
+  // `endpoint:` keeps a service from ever matching a provider id in the acceptance record (which refuses
+  // a colon): a direct endpoint is not a provider a person accepted, so private text reaches it only local.
+  if (mayCarry({ class: cls, provider: `endpoint:${service}` }, input, kind, accepted)) return;
+  const { kinds, neverLeaves } = carrying(input);
+  throw new RailRefusal(service, `${service} at ${hostOf(url)} is not local`, { kinds: kinds?.length ? kinds : kind ? [kind] : undefined, neverLeaves });
 };

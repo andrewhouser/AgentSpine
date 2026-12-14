@@ -377,7 +377,7 @@ const wordLocally: Word = async (system, user) =>
         { content: user, role: "user" },
       ],
       // Pinned local: this reads the user's requests, and a private route never falls back to the cloud.
-      { sensitivity: "private", temperature: 0 },
+      { neverLeaves: true, sensitivity: "private", temperature: 0 },
     )
   ).text;
 

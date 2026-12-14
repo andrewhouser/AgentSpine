@@ -89,6 +89,7 @@ import type { RunEvent } from "./events.ts";
 import { queueStatus } from "./queue.ts";
 import { approveConfirmation, rejectConfirmation, sweepConfirmations } from "./confirmations.ts";
 import { applyProposal, promotionProposals, proposalDiff } from "./learn/promote.ts";
+import { acceptanceView, setAcceptance } from "./acceptance.ts";
 import { notify, pushConfigured, remoteApprovalConfigured } from "./notify.ts";
 import { clearLater, markLooked, readToday, setLater } from "./today.ts";
 import { readSpine } from "./day-line.ts";
@@ -2571,6 +2572,29 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         if (!PROVIDERS.some((p) => p.id === seg[2])) return sendJson(res, 404, { error: "no such provider" });
         clearProvider(seg[2]);
         return sendJson(res, 200, providersView());
+      }
+    }
+
+    /*
+     * /api/providers/:id/acceptance: accepting a cloud provider for kinds of private content (D3, M1.10; src/acceptance.ts).
+     *   GET  /api/providers/:id/acceptance              the six kinds, each on or off, with the date it was turned on
+     *   POST /api/providers/:id/acceptance {kind, on}    turn one kind on or off; answers with the six again
+     * The record is in policy.json, which no tool writes: this route is its only way in, behind the dashboard token,
+     * from a person's click. Only a declared cloud provider can be accepted; a local one needs no acceptance. What it
+     * never opens: a project marked "never leaves", and reflection and the learners (both sealed in code).
+     */
+    if (seg[1] === "providers" && seg.length === 4 && seg[3] === "acceptance") {
+      const provider = PROVIDERS.find((p) => p.id === seg[2]);
+      if (!provider) return sendJson(res, 404, { error: "no such provider" });
+      if (provider.class !== "cloud") return sendJson(res, 400, { error: "a local provider needs no acceptance" });
+      if (m === "GET") return sendJson(res, 200, { kinds: acceptanceView(provider.id), provider: provider.id });
+      if (m === "POST") {
+        const b = await readBody(req);
+        if (typeof b?.on !== "boolean") return sendJson(res, 400, { error: "on must be true or false" });
+        const out = setAcceptance(provider.id, String(b?.kind ?? ""), b.on);
+        if (!out.ok) return sendJson(res, 400, { error: out.error });
+        store.logDataEvent("provider_acceptance", `provider ${provider.id}`, `${String(b.kind)} ${b.on ? "accepted" : "no longer accepted"}`);
+        return sendJson(res, 200, { kinds: acceptanceView(provider.id), provider: provider.id });
       }
     }
 
