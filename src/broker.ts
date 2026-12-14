@@ -33,9 +33,10 @@ import { registry } from "./tools/index.ts";
 import * as store from "./memory/store.ts";
 import { publish } from "./events.ts";
 import { notify, confirmationPush } from "./notify.ts";
-import { NOTIFY_ON_CONFIRMATION } from "./config.ts";
+import { NOTIFY_ON_CONFIRMATION, OUTGOING_ENFORCE } from "./config.ts";
 import { outgoingEnforce } from "./modes.ts";
 import { describeFindings, scanOutgoing } from "./outgoing.ts";
+import { logOutgoingAsk, OUTGOING_ASK_REASON, outgoingAsk, outgoingRefusal } from "./outgoing-rail.ts";
 import { recordFriction } from "./learn/friction.ts";
 
 /**
@@ -44,10 +45,12 @@ import { recordFriction } from "./learn/friction.ts";
  * gate that fired, never the model, so a prompt injection cannot explain its own card. The order is
  * the broker's: a pinned call asks whoever starts it, then the unattended exception, then the tiers.
  */
-export const whyQueued = (g: { pinned: boolean; reversible: boolean; unattendedAsk: boolean }): string =>
+export const whyQueued = (g: { outgoing?: boolean; pinned: boolean; reversible: boolean; unattendedAsk: boolean }): string =>
   g.pinned
     ? "This kind always asks, whoever starts it."
-    : g.unattendedAsk
+    : g.outgoing
+      ? OUTGOING_ASK_REASON
+      : g.unattendedAsk
       ? "A scheduled job may do what its text says, but not this without you."
       : g.reversible
         ? "Your policy has even reversible actions wait for you."
@@ -235,6 +238,20 @@ export const executeCall = async (
   const budgetDenial = overBudget(policy, call.tool, budgetRunId);
   if (budgetDenial) return record(classified, "denied", `DENIED: ${budgetDenial}`);
 
+  // The pinned-run rail on argument text (M1.3, src/outgoing-rail.ts). A run holding private material that would send
+  // text from its arguments somewhere neither local nor accepted for what it holds asks a person, with the exact text
+  // on the card; with nobody to ask (not a chat turn) it is refused. Until OUTGOING_ENFORCE is on (the .env value, not
+  // the D3 dial) the decision is only written to the local `outgoing_asks` table and the call goes on as before. After
+  // the budget, so a call that was never going to happen is not counted as one that would have asked.
+  const rootRunId = budgetRunId ?? runId;
+  const leaving = outgoingAsk(call.tool, tool, call.args, rootRunId, run?.conversational === true, policy, OUTGOING_ENFORCE);
+  if (leaving) {
+    logOutgoingAsk(leaving, call.tool, runId, rootRunId);
+    if (leaving.action === "refused") return record(classified, "denied", outgoingRefusal(leaving));
+  }
+  /** This call must show its card whatever would otherwise let it skip the queue, as an `alwaysConfirm` call does. */
+  const outgoingAsks = leaving?.action === "asked";
+
   // Gate 2: reversibility tier.
   // A shape the user has approved enough times may be pre-approved in policy.autoApprove
   // (LEARNING Phase 2) — the narrowest possible grant, one (tool, target) pair, written to
@@ -285,6 +302,7 @@ export const executeCall = async (
   const scheduled = !pinned && classified.reversibility === "irreversible" && !!run?.preApproved && !asksWhenUnattended();
   const mustConfirm =
     pinned ||
+    outgoingAsks ||
     (classified.reversibility === "irreversible" &&
     policy.autoExecute.irreversibleAlwaysConfirm &&
     !preApproved &&
@@ -292,7 +310,7 @@ export const executeCall = async (
     !chatTrusted &&
     !scheduled);
   const canAutoRun =
-    classified.reversibility === "reversible" ? policy.autoExecute.reversible : !mustConfirm;
+    !outgoingAsks && (classified.reversibility === "reversible" ? policy.autoExecute.reversible : !mustConfirm);
 
   // Dry run. Report the decision that WOULD have been taken and stop short of both
   // executing and queueing — a dry run that filled the confirm queue would defeat its own
@@ -308,6 +326,7 @@ export const executeCall = async (
 
   if (!canAutoRun) {
     const reason = whyQueued({
+      outgoing: outgoingAsks,
       pinned,
       reversible: classified.reversibility === "reversible",
       unattendedAsk: classified.reversibility === "irreversible" && !!run?.preApproved && asksWhenUnattended(),

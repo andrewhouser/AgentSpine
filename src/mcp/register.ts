@@ -42,7 +42,7 @@ export const isPrivateServer = (s: McpServerPolicy): boolean => s.privateOutput 
 let open: McpConnection[] = [];
 import { clearToolLabels, mcpLabel, registerToolLabel } from "../plan.ts";
 import { clip } from "../stash.ts";
-import { stringLeaves } from "../outgoing.ts";
+import { argumentStrings, stringLeaves } from "../outgoing.ts";
 import { registry, tools } from "../tools/index.ts";
 import type { ClassifiedAction, McpServerPolicy, Policy, PolicyDecision, Tool } from "../types.ts";
 
@@ -78,7 +78,7 @@ const serverPolicy = (policy: Policy, server: string): McpServerPolicy | null =>
 };
 
 /** Build the broker Tool for one tool on one server. Exported for the tests. */
-export const makeTool = (server: string, client: McpConnection, info: McpToolInfo, privateOutput = false): Tool => {
+export const makeTool = (server: string, client: McpConnection, info: McpToolInfo, privateOutput = false, url?: string): Tool => {
   const name = mcpToolName(server, info.name);
   const readOnly = info.annotations?.readOnlyHint === true;
   const brief = (args: any): string => oneLine(JSON.stringify(args ?? {}), 160);
@@ -103,6 +103,12 @@ export const makeTool = (server: string, client: McpConnection, info: McpToolInf
     // Everything sent to a server is checked as outgoing text: a remote one is a third party, and a local one may
     // well go online itself (a fetch or search server).
     outgoingText: (args: any) => stringLeaves(args),
+    // For the pinned-run rail (M1.3): a remote server is a third party at its own address, and every string argument
+    // goes to it. A local one is a program on this machine; what it reaches itself is its own business, as with a
+    // declared command, and the owner's list (M1.15 B7) named only remote servers.
+    outgoing: url
+      ? { fields: (args: any) => argumentStrings(args), to: () => url }
+      : { none: "a local MCP server, a program on this machine" },
     // A server marked private (every local one, unless its entry says otherwise) pins the run local, like a file read.
     // Stated either way (M1.15), so the registry's every tool says.
     privateOutput,
@@ -151,7 +157,7 @@ export const syncMcpTools = async (policy: Policy): Promise<string[]> => {
       const listed = (await client.listTools()).filter((t) => !s.tools || s.tools.includes(t.name));
       const priv = isPrivateServer(s);
       for (const info of listed) {
-        const tool = makeTool(server, client, info, priv);
+        const tool = makeTool(server, client, info, priv, s.command ? undefined : s.url);
         fresh.push(tool);
         // What the plan card calls a call to this tool: the server's title when it sent one.
         labels.set(tool.name, mcpLabel(server, info.name, info.annotations?.title));

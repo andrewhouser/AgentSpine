@@ -102,6 +102,7 @@ import { addMark, around, deleteMark, historyFor, listMarks } from "./meetings/m
 import { bannersAfter, latestOutboxId, markOutcome, pruneOutbox, releaseHeld } from "./outbox.ts";
 import { proposeSchedulesOff } from "./outbox-learn.ts";
 import { answerMessage, buildReview, recordWish, sendWeeklyReview } from "./outbox-review.ts";
+import { outgoingAskReview } from "./outgoing-rail.ts";
 import { answerLesson, openLessons } from "./learn/lessons.ts";
 import { answerRetro, openRetroProposals, runRetro } from "./learn/retro.ts";
 import { runWeeklyLearners } from "./learn/weekly.ts";
@@ -1051,6 +1052,11 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
      *                                    goals.md, policy.json, agents/*.md or a schedule.
      *   POST /api/outbox/wish            {text}: something you wish you had been told, stored as a preference memory.
      */
+    // GET /api/outgoing-asks?days=7: the pinned-run rail's log (M1.3, src/outgoing-rail.ts), counted by tool,
+    // destination and the kinds the run held, with the newest rows. Field names and lengths only, never the text.
+    if (m === "GET" && seg[1] === "outgoing-asks" && seg.length === 2) {
+      return sendJson(res, 200, outgoingAskReview(Number(url.searchParams.get("days") ?? 7)));
+    }
     if (m === "GET" && seg[1] === "outbox" && seg[2] === "review" && seg.length === 3) {
       // Composed here so outbox-review.ts stays free of anything that imports the model router.
       return sendJson(res, 200, { ...buildReview(), afterChecks: openAfterChecks(), lessons: openLessons(), retro: openRetroProposals() });
@@ -2582,8 +2588,8 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
 
     /*
      * /api/providers/:id/acceptance: accepting a cloud provider for kinds of private content (D3, M1.10; src/acceptance.ts).
-     *   GET  /api/providers/:id/acceptance              the six kinds, each on or off, with the date it was turned on
-     *   POST /api/providers/:id/acceptance {kind, on}    turn one kind on or off; answers with the six again
+     *   GET  /api/providers/:id/acceptance              every kind, each on or off, with the date it was turned on
+     *   POST /api/providers/:id/acceptance {kind, on}    turn one kind on or off; answers with every kind again
      * The record is in policy.json, which no tool writes: this route is its only way in, behind the dashboard token,
      * from a person's click. Only a declared cloud provider can be accepted; a local one needs no acceptance. What it
      * never opens: a project marked "never leaves", and reflection and the learners (both sealed in code).

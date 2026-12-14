@@ -15,14 +15,26 @@
  *
  * ## Where the class comes from
  *
- * From the setting that declared the provider, not from its address: `LOCAL_LLM_URL`,
- * `FAST_LLM_URL` and `VISION_LLM_URL` declare `local` providers, and `OPENAI_API_KEY` (with
- * `CLOUD_LLM_URL`) declares the `cloud` one. That is what the code did before, and M1.1 promised
- * an unchanged routing table (`test/routing-table.test.mjs`). It has one known accident, written
- * down in PLATFORM section 7: `LOCAL_LLM_URL` pointed at a cloud address is still `local`, so
- * private content goes there. Deriving the class from the address would close that, but it would
- * also change what a working setup does on its next restart, so for now the loader only says so
- * out loud (`providerWarnings`), once, at boot.
+ * From the address (decided 2026-12-14, M1.15 B2). `OPENAI_API_KEY` (with `CLOUD_LLM_URL`) declares a
+ * `cloud` provider whatever its address: a class only ever gets stricter. `LOCAL_LLM_URL`, `FAST_LLM_URL` and
+ * `VISION_LLM_URL` are `local` only when their address is this home's own, by `addressClass`:
+ *
+ *   - an IP literal in loopback (127/8, ::1), the private ranges (10/8, 172.16/12, 192.168/16, fc00::/7),
+ *     link-local (169.254/16, fe80::/10) or the CGNAT range Tailscale hands out (100.64/10), IPv4-mapped
+ *     IPv6 included; `localhost` and `*.localhost`, which RFC 6761 pins to loopback;
+ *   - a bare name ("modelhost") or a home or mDNS name (`.local`, `.lan`, `.home`, `.internal`,
+ *     `.home.arpa`), but only once a lookup found every address it has to be one of the above. The lookup
+ *     (`lookUpHomeNames`) runs once, when tiers.ts loads, with a timeout; a name that fails or times out is
+ *     `cloud`, and the answer holds until the next restart (a name that later moves is not noticed).
+ *   - anything else, an address that does not parse included, is `cloud`. A public name is not looked up,
+ *     so a name that happens to point at a private address through somebody's DNS is still `cloud`: give
+ *     the model host by its LAN address or a home name instead.
+ *
+ * Before this the class came from the setting, so `LOCAL_LLM_URL` pointed at a cloud address was `local`
+ * and private content went there (the accident PLATFORM section 7 names); the loader only warned. Now that
+ * provider is `cloud`, a private request with nothing else local for the role is refused (`RailRefusal`),
+ * and the boot warning says why. The same rule judges direct endpoints (`endpointClass`), which no longer
+ * trust a host for being some provider's: a cloud `FAST_LLM_URL` used to make its host's embeddings "local".
  *
  * ## Acceptance (M1.10)
  *
@@ -35,6 +47,8 @@
  * No store: `tiers.ts` feeds it today's `.env`, tests feed it tables. (It imports `llm.ts` only for
  * `LLMError`, so a refusal is caught where every model error is, and `acceptance.ts` for the record.)
  */
+import dns from "node:dns";
+import net from "node:net";
 import { isAccepted } from "./acceptance.ts";
 import { LLMError } from "./llm.ts";
 import { MODEL_HOST_POOL } from "./queue.ts";
@@ -84,44 +98,59 @@ export interface ProviderEnv {
 }
 
 /**
- * Today's `.env` as providers. `local` always exists (it has a default address); the others exist
- * only when their setting is non-empty, exactly as the tiers were switched on before. Local
- * providers carry the placeholder key the OpenAI client needs and the model host ignores.
+ * What a lookup found for each home name an address used, by lower-case host: `true` when every address
+ * it has is this home's own. Filled once at load (`lookUpHomeNames`); a name missing from it is `cloud`.
  */
-export const providersFromEnv = (values: ProviderEnv): Provider[] => {
-  const out: Provider[] = [
-    { apiKey: "not-needed", baseUrl: values.LOCAL_BASE_URL, class: "local", declaredBy: "LOCAL_LLM_URL", id: "local", lease: HOST_LEASE, model: values.LOCAL_MODEL },
-  ];
-  if (values.FAST_BASE_URL) {
-    out.push({ apiKey: "not-needed", baseUrl: values.FAST_BASE_URL, class: "local", declaredBy: "FAST_LLM_URL", id: "fast", lease: HOST_LEASE, model: values.FAST_MODEL });
-  }
-  if (values.VISION_BASE_URL) {
-    out.push({ apiKey: "not-needed", baseUrl: values.VISION_BASE_URL, class: "local", declaredBy: "VISION_LLM_URL", id: "vision", lease: HOST_LEASE, model: values.VISION_MODEL });
-  }
+export type HostVerdicts = ReadonlyMap<string, boolean>;
+const NO_VERDICTS: HostVerdicts = new Map();
+
+/**
+ * Today's `.env` as providers. `local` always exists (it has a default address); the others exist
+ * only when their setting is non-empty, exactly as the tiers were switched on before. Providers from the
+ * model-host settings carry the placeholder key the OpenAI client needs and the model host ignores, and
+ * the model host's lease, even when their address makes them `cloud`: the lease is about how that setting
+ * is used (one run at a time), and only the class is about where text may go.
+ */
+export const providersFromEnv = (values: ProviderEnv, verdicts: HostVerdicts = NO_VERDICTS): Provider[] => {
+  const hostSlot = (id: ProviderId, declaredBy: string, baseUrl: string, model: string): Provider => ({
+    apiKey: "not-needed",
+    baseUrl,
+    class: addressClass(baseUrl, verdicts),
+    declaredBy,
+    id,
+    lease: HOST_LEASE,
+    model,
+  });
+  const out: Provider[] = [hostSlot("local", "LOCAL_LLM_URL", values.LOCAL_BASE_URL, values.LOCAL_MODEL)];
+  if (values.FAST_BASE_URL) out.push(hostSlot("fast", "FAST_LLM_URL", values.FAST_BASE_URL, values.FAST_MODEL));
+  if (values.VISION_BASE_URL) out.push(hostSlot("vision", "VISION_LLM_URL", values.VISION_BASE_URL, values.VISION_MODEL));
   if (values.CLOUD_API_KEY) {
     out.push({ apiKey: values.CLOUD_API_KEY, baseUrl: values.CLOUD_BASE_URL, class: "cloud", declaredBy: "OPENAI_API_KEY", id: "cloud", lease: null, model: values.CLOUD_MODEL });
   }
   return out;
 };
 
-/**
- * Whether an address is plausibly this home's own: loopback, a private or link-local range, the
- * CGNAT range Tailscale uses, an mDNS or home name, or a bare hostname. Anything else is treated
- * as somebody else's machine. Used only to WARN; see "Where the class comes from" above.
- */
-export const addressLooksLocal = (url: string): boolean => {
-  let host: string;
+/** The host of a URL, lower-case, brackets and a trailing dot removed; null when it does not parse or has none. */
+const hostIn = (url: string): null | string => {
   try {
-    host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "") || null;
   } catch {
-    // Not a URL at all. The call will fail on its own; this is not the place to say so.
-    return true;
+    return null;
   }
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  if (/\.(local|lan|home|internal|home\.arpa)$/.test(host)) return true;
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
+};
+
+/**
+ * Whether an IP address is this home's own: loopback, a private or link-local range, a unique-local IPv6
+ * address, or the CGNAT range (100.64/10). CGNAT is in because Tailscale gives every machine on a tailnet an
+ * address there, and that is how a home reaches its model host from away; it is also where a carrier's NAT
+ * lives, which a model host is never behind. IPv4-mapped IPv6 is judged by the IPv4 inside it, in either
+ * spelling (`::ffff:10.0.0.9`, or `::ffff:a00:9` as the URL parser writes it).
+ */
+export const ipIsLocal = (ip: string): boolean => {
+  const v = ip.toLowerCase();
+  const family = net.isIP(v);
+  if (family === 4) {
+    const [a, b] = v.split(".").map(Number);
     return (
       a === 127 ||
       a === 10 ||
@@ -131,24 +160,104 @@ export const addressLooksLocal = (url: string): boolean => {
       (a === 100 && b >= 64 && b <= 127)
     );
   }
-  if (host.includes(":")) return host === "::1" || /^f[cd]/.test(host) || /^fe[89ab]/.test(host);
-  // A bare name ("modelhost") resolves on the LAN or not at all.
-  return !host.includes(".");
+  if (family !== 6) return false;
+  const dotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(v);
+  if (dotted) return ipIsLocal(dotted[1]);
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v);
+  if (hex) {
+    const [hi, lo] = [parseInt(hex[1], 16), parseInt(hex[2], 16)];
+    return ipIsLocal(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  }
+  if (v === "::1") return true;
+  const first = v.startsWith("::") ? 0 : parseInt(v.split(":")[0], 16);
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
+};
+
+/** Names that may be this home's own, if a lookup agrees: a bare name, or a home or mDNS suffix. */
+const HOME_NAME = /\.(local|lan|home|internal|home\.arpa)$/;
+
+/**
+ * What an address says before any lookup: `local` (a local IP literal, or `localhost`), `cloud` (anything
+ * else, an address that does not parse included), or `lookup`: a home name whose class waits on what it
+ * resolves to. See "Where the class comes from" above.
+ */
+export const addressShape = (url: string): "cloud" | "local" | "lookup" => {
+  const host = hostIn(url);
+  if (!host) return "cloud";
+  if (host === "localhost" || host.endsWith(".localhost")) return "local";
+  if (net.isIP(host)) return ipIsLocal(host) ? "local" : "cloud";
+  return !host.includes(".") || HOME_NAME.test(host) ? "lookup" : "cloud";
+};
+
+/** The class an address earns: its shape, with a home name `local` only when the lookup at load said so. */
+export const addressClass = (url: string, verdicts: HostVerdicts = NO_VERDICTS): ProviderClass => {
+  const shape = addressShape(url);
+  if (shape !== "lookup") return shape;
+  return verdicts.get(hostIn(url) ?? "") === true ? "local" : "cloud";
 };
 
 /**
- * What the loader should say out loud. Today one thing: a provider declared `local` whose address
- * is somebody else's, the accident PLATFORM section 7 names. It is a warning and not a refusal,
- * because refusing would stop a setup that works today on its next restart.
+ * The older yes/no spelling, kept for callers that judge a URL with no lookups to hand: `local` only by the address
+ * itself, so a home name is NOT local here (it was, unresolved, before M1.15 B2). A caller that wants the home names
+ * looked up at load should ask `classOfAddress` in tiers.ts instead.
+ */
+export const addressLooksLocal = (url: string): boolean => addressClass(url) === "local";
+
+/** Every address a name has, as the system resolver gives them (so `/etc/hosts` and mDNS count). */
+export type Lookup = (host: string) => Promise<string[]>;
+// Read at call time, not bound at import, so a test can stand in for the resolver.
+const systemLookup: Lookup = async (host) => (await dns.promises.lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+
+/**
+ * How long one home name may take to look up. An mDNS name with nobody answering takes about five seconds
+ * to fail on macOS, and this runs while the server loads; two seconds is ample for a LAN or `/etc/hosts`.
+ */
+export const HOME_NAME_LOOKUP_MS = 2_000;
+
+/**
+ * Look up the home names among `urls`, once, in parallel: a name is this home's own only when it resolved
+ * and every address is (`ipIsLocal`). A failure or a timeout is `false`, so it fails closed to `cloud`.
+ * Addresses that need no lookup (IP literals, `localhost`, public names) are left out and cost nothing.
+ */
+export const lookUpHomeNames = async (urls: string[], lookup: Lookup = systemLookup, timeoutMs = HOME_NAME_LOOKUP_MS): Promise<Map<string, boolean>> => {
+  const hosts = [...new Set(urls.filter((u) => u && addressShape(u) === "lookup").map((u) => hostIn(u) as string))];
+  const out = new Map<string, boolean>();
+  await Promise.all(
+    hosts.map(async (host) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const addrs = await Promise.race([
+          lookup(host),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("timed out")), timeoutMs);
+          }),
+        ]);
+        out.set(host, addrs.length > 0 && addrs.every(ipIsLocal));
+      } catch {
+        out.set(host, false);
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
+  return out;
+};
+
+/**
+ * What the loader should say out loud: a provider from a model-host setting (`LOCAL_LLM_URL`, `FAST_LLM_URL`,
+ * `VISION_LLM_URL`) whose address made it `cloud`. Until 2026-12-14 such a provider was still `local`; now it
+ * is refused private content, which a working setup notices as refusals, so the reason is said at boot.
  */
 export const providerWarnings = (providers: Provider[]): string[] =>
   providers
-    .filter((p) => p.class === "local" && !addressLooksLocal(p.baseUrl))
+    .filter((p) => p.id !== "cloud" && p.class === "cloud")
     .map(
       (p) =>
-        `${p.declaredBy} points at ${hostOf(p.baseUrl)}, which does not look like this home's own machine, but it is ` +
-        `treated as local: private content (mail, meetings, files) goes there too. Point it at the model host, or ` +
-        `use OPENAI_API_KEY and CLOUD_LLM_URL for a cloud model.`,
+        `${p.declaredBy} points at ${hostOf(p.baseUrl)}, which is not this home's own machine as far as its address shows ` +
+        `(a public address or name, or a home name that did not look up to a private address when the server started), so ` +
+        `it is treated as a cloud provider: private content (mail, meetings, files) is refused there unless a person ` +
+        `accepts it on the Providers screen. Point it at the model host by its LAN address or a home name, or use ` +
+        `OPENAI_API_KEY and CLOUD_LLM_URL for a cloud model.`,
     );
 
 const hostOf = (url: string): string => {
@@ -229,8 +338,8 @@ export const kindsPhrase = (kinds: readonly string[] | undefined): string => {
 /**
  * A private call with nowhere it may go. Not retryable, and `route()` rethrows it untouched, the
  * same as a cloud cap: falling through to some other provider is exactly what the rail forbids.
- * Unreachable from today's `.env`, which always has a local provider; it exists for the cloud-only
- * homes of PLATFORM section 7 and the ordered lists of M1.5.
+ * Reached from `.env` when the model-host setting's address makes it `cloud` (M1.15 B2: a public address,
+ * or a home name that did not look up to a private one), and in the cloud-only homes of PLATFORM section 7.
  */
 export class RailRefusal extends LLMError {
   readonly role: string;
@@ -283,33 +392,13 @@ export const pickOrRefuse = <T extends RailTarget & { configured: boolean }>(
 /**
  * The class of an address that is not a provider (M1.2): the embeddings, speech and image
  * services, and the meeting-extraction knob, which are reached directly rather than through
- * `route()`.
+ * `route()`. The same rule as a provider's (`addressClass`), with the same lookups made at load.
  *
- * Stricter than `addressLooksLocal`, which only warns: an address that does not parse is
- * `cloud` here, not local. An address is `local` when its host is the host of a provider the
- * person declared local (the model host, whatever its name), or when it looks like this home's
- * own by the same rule as above (loopback, a private range, a home name). Anything else is
- * somebody else's machine. Matched on the host and not the port, because a declared-local host
- * is a machine the person vouched for, and the model host serves more than one port.
+ * It used to also trust the host of any provider declared local, which made a cloud `FAST_LLM_URL`
+ * vouch for its host's embeddings (M1.15 B2). Now a host is local only by its own address; the model
+ * host on another port is still local because its address is, not because a provider named it.
  */
-export const endpointClass = (url: string, providers: Provider[]): ProviderClass => {
-  let host: string;
-  try {
-    host = new URL(url).hostname.toLowerCase();
-  } catch {
-    return "cloud";
-  }
-  if (!host) return "cloud";
-  const declaredLocal = providers.some((p) => {
-    if (p.class !== "local") return false;
-    try {
-      return new URL(p.baseUrl).hostname.toLowerCase() === host;
-    } catch {
-      return false;
-    }
-  });
-  return declaredLocal || addressLooksLocal(url) ? "local" : "cloud";
-};
+export const endpointClass = (url: string, verdicts: HostVerdicts = NO_VERDICTS): ProviderClass => addressClass(url, verdicts);
 
 /**
  * The rail for a direct endpoint: returns nothing when `input` may go to `url`, and throws
@@ -320,11 +409,11 @@ export const guardEndpoint = (
   service: string,
   url: string,
   input: SensitivityInput,
-  providers: Provider[],
+  verdicts: HostVerdicts = NO_VERDICTS,
   kind?: string,
   accepted: Acceptance = acceptedFor,
 ): void => {
-  const cls = endpointClass(url, providers);
+  const cls = endpointClass(url, verdicts);
   // `endpoint:` keeps a service from ever matching a provider id in the acceptance record (which refuses
   // a colon): a direct endpoint is not a provider a person accepted, so private text reaches it only local.
   if (mayCarry({ class: cls, provider: `endpoint:${service}` }, input, kind, accepted)) return;

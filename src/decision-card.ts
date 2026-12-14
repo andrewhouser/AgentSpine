@@ -22,7 +22,8 @@
  *
  * Read-only. Approving and rejecting stay on the existing routes, which re-check policy.
  */
-import { CONFIRM_EXPIRE_AFTER_MIN } from "./config.ts";
+import { CONFIRM_EXPIRE_AFTER_MIN, loadPolicy } from "./config.ts";
+import { OUTGOING_ASK_REASON, outgoingCall } from "./outgoing-rail.ts";
 import { promotionProposals } from "./learn/promote.ts";
 import * as store from "./memory/store.ts";
 import { registry } from "./tools/index.ts";
@@ -110,6 +111,14 @@ const STAYS_LOCAL = new Set([
   "profile_save", "propose_change", "recipe_save", "scaffold_ios_app", "schedule_create", "schedule_delete", "schedule_update",
   "state_set", "task_add", "task_done", "task_update", "time_log", "write_file",
 ]);
+/** The policy for a declaration whose destination is a switch; none when it cannot be read, which only narrows. */
+const safePolicy = (): ReturnType<typeof loadPolicy> | undefined => {
+  try {
+    return loadPolicy();
+  } catch {
+    return undefined;
+  }
+};
 const clip = (s: string): string => (s.length > LEAVE_CLIP ? `${s.slice(0, LEAVE_CLIP - 1)}…` : s);
 
 /** Who started the run that asked. Pure, so the rules are tested on rows. */
@@ -153,7 +162,12 @@ export const factsFor = (row: store.ConfirmationRow): { facts: DecisionFacts; pi
   // Three states: the tool's own declaration; a known way out with no text to show; or not declared at all.
   let leaves: null | string[] = null;
   let sendsLine: null | string = null;
-  if (tool?.outgoingText) {
+  // A card the pinned-run rail queued (M1.3) shows every field it would send, whole and by name, and where to: that
+  // text, not the tool's narrower D3 list, is what the person is being asked about.
+  const asked = row.reason === OUTGOING_ASK_REASON ? outgoingCall(row.tool, tool, args, safePolicy()) : null;
+  if (asked) {
+    leaves = [`To ${asked.destination}:`, ...Object.entries(asked.fields).map(([k, v]) => `${k}: ${clip(v)}`)];
+  } else if (tool?.outgoingText) {
     try {
       leaves = tool.outgoingText(args as never).filter((p) => typeof p === "string" && p.trim() !== "").map(clip);
     } catch {
@@ -273,7 +287,8 @@ export const decisionCard = (id: number): DecisionCard | null => {
   const nextId = pending.find((p) => p !== row.id && (at < 0 || p > row.id)) ?? pending.find((p) => p !== row.id) ?? null;
 
   let alwaysAllow: DecisionCard["alwaysAllow"] = null;
-  if (!pinned && !facts.readOutside && target !== null && row.state === "pending") {
+  // Not on a card the pinned-run rail queued (M1.3): that rail asks past auto-approval, so the grant would change nothing.
+  if (!pinned && row.reason !== OUTGOING_ASK_REASON && !facts.readOutside && target !== null && row.state === "pending") {
     const p = promotionProposals().find((x) => x.tool === row.tool && x.target === target);
     if (p) alwaysAllow = { approvals: p.approvals, target: p.target, tool: p.tool };
   }

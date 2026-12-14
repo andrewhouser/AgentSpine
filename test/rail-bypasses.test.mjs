@@ -119,24 +119,17 @@ const MODEL_HOST = "http://10.0.0.9:8080/v1";
 // --- the classifier the direct calls share ----------------------------------------------------
 console.log("classifying a direct address");
 const p = await import("../src/providers.ts");
-const declared = p.providersFromEnv({
-  CLOUD_API_KEY: "sk-test",
-  CLOUD_BASE_URL: "http://127.0.0.1:9999/v1",
-  CLOUD_MODEL: "c",
-  FAST_BASE_URL: "",
-  FAST_MODEL: "f",
-  LOCAL_BASE_URL: "http://modelhost.nightowl.test:8080/v1",
-  LOCAL_MODEL: "m",
-  VISION_BASE_URL: "",
-  VISION_MODEL: "v",
-});
+// Since M1.15 B2 a direct address is judged by its own address and the home-name lookups made at load, never by
+// which providers were declared: `declared` is what the load would have found for these names.
+const declared = new Map([["studio.local", true]]);
 check("loopback is local", p.endpointClass("http://127.0.0.1:11434/v1", declared), "local");
 check("a private LAN address is local", p.endpointClass("http://192.168.1.50:8081/v1", declared), "local");
-check("a .local name is local", p.endpointClass("http://studio.local:8880/v1", declared), "local");
+check("a .local name that looked up private is local", p.endpointClass("http://studio.local:8880/v1", declared), "local");
+check("a .local name nobody looked up is cloud", p.endpointClass("http://other.local:8880/v1", declared), "cloud");
 check("a public name is cloud", p.endpointClass("https://api.nightowl.test/v1", declared), "cloud");
 check("an address that does not parse is cloud, not local", p.endpointClass("not a url", declared), "cloud");
 check("an empty address is cloud", p.endpointClass("", declared), "cloud");
-check("the declared-local model host is local on any port", p.endpointClass("http://modelhost.nightowl.test:11434/v1", declared), "local");
+check("a model host named by a public-looking name is not vouched for", p.endpointClass("http://modelhost.nightowl.test:11434/v1", declared), "cloud");
 check("a cloud provider's host does not make an address local", p.endpointClass("https://api.openai.com/v1", declared), "cloud");
 let threw = null;
 try {
@@ -170,8 +163,18 @@ console.log("embeddings");
   check("every embedder is available", [r.privateEmbedder, r.sealedEmbedder, r.normalEmbedder], [true, true, true]);
 }
 {
-  const r = run("embed-modelhost", { EMBEDDINGS_URL: "http://modelhost.nightowl.test:11434/v1", LOCAL_LLM_URL: "http://modelhost.nightowl.test:8080/v1" });
-  check("an embedder on the declared model host counts as local", [r.privateEmbedder, hosts(r)], [true, ["modelhost.nightowl.test:11434"]]);
+  const r = run("embed-modelhost", { EMBEDDINGS_URL: "http://10.0.0.9:11434/v1", LOCAL_LLM_URL: MODEL_HOST });
+  check("an embedder on the model host's LAN address counts as local", [r.privateEmbedder, hosts(r)], [true, ["10.0.0.9:11434"]]);
+}
+{
+  // M1.15 B2: a host used to count as local for being some provider's, so a cloud FAST_LLM_URL made its host's
+  // embeddings "local". Now the provider is cloud and the embedder is judged by its own address.
+  const r = run("embed-on-cloud-fast", {
+    EMBEDDINGS_URL: "https://fast.nightowl.test:11434/v1",
+    FAST_LLM_URL: "https://fast.nightowl.test/v1",
+    LOCAL_LLM_URL: MODEL_HOST,
+  });
+  check("an embedder on a cloud FAST_LLM_URL's host is not local", r.privateEmbedder, false);
 }
 
 // --- spoken replies ---------------------------------------------------------------------------

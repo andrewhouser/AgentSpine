@@ -68,7 +68,7 @@ import { BASE } from "../config.ts";
 import { expand, real } from "../fs-scope.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
-import { findRepo } from "./run-command.ts";
+import { findRepo, keepingLiveControl } from "./run-command.ts";
 
 const exec = promisify(execFile);
 
@@ -267,98 +267,104 @@ export const gitWrite: Tool = {
 
     return { allowed: true, reason: `git ${verb} in ${found.root}` };
   },
+  // Every verb goes through `keepingLiveControl`, not only commit: git runs the repository's own hooks (pre-commit,
+  // post-checkout on a switch, pre-push), and a hook is code the agent may have written, which could rewrite the
+  // live policy.json and the cloud acceptance in it (M1.15 B5). Reading five small files per call is nothing beside git.
   run: async (a, ctx) => {
-    const found = findRepo(ctx.policy, String(a?.repo ?? ""));
-    if (!found) return "DENIED: no declared repo for that path.";
-    const root = found.root;
-    const verb = String(a?.verb ?? "");
+    const live = await keepingLiveControl(async (): Promise<string> => {
+      const found = findRepo(ctx.policy, String(a?.repo ?? ""));
+      if (!found) return "DENIED: no declared repo for that path.";
+      const root = found.root;
+      const verb = String(a?.verb ?? "");
 
-    if (!fs.existsSync(path.join(root, ".git"))) return `${root} is not a git repository (no .git).`;
+      if (!fs.existsSync(path.join(root, ".git"))) return `${root} is not a git repository (no .git).`;
 
-    try {
-      switch (verb) {
-        case "add": {
-          const paths = pathArgs(a);
-          const out = await git(root, ["add", "--", ...(paths.length ? paths : [root])]);
-          const staged = await git(root, ["diff", "--cached", "--stat"]).catch(() => "");
-          return `staged ${paths.length ? paths.join(" ") : "all changes"} in ${root}\n${staged || "(nothing staged)"}${out ? `\n${out}` : ""}`;
+      try {
+        switch (verb) {
+          case "add": {
+            const paths = pathArgs(a);
+            const out = await git(root, ["add", "--", ...(paths.length ? paths : [root])]);
+            const staged = await git(root, ["diff", "--cached", "--stat"]).catch(() => "");
+            return `staged ${paths.length ? paths.join(" ") : "all changes"} in ${root}\n${staged || "(nothing staged)"}${out ? `\n${out}` : ""}`;
+          }
+
+          case "branch": {
+            const branch = String(a?.branch ?? "");
+            await git(root, ["switch", "-c", branch]);
+            return `created and switched to ${branch} in ${root}. Work here; the whole attempt can be undone by switching away.`;
+          }
+
+          case "commit": {
+            const message = String(a?.message ?? "").trim();
+            const branch = currentBranch(root) ?? "(no branch)";
+            const refusal = await commitRefusal(root);
+            if (refusal) return `REFUSED: not committed, because ${refusal}`;
+            // --only would need pathspecs; the index is what `add` already shaped.
+            const out = await git(root, ["commit", "-m", message]).catch((err: any) => {
+              const text = String(err?.stdout ?? err?.message ?? "");
+              // "nothing to commit" is a fact about the tree, not a failure worth a stack trace.
+              return /nothing to commit|no changes added/i.test(text) ? "NOTHING TO COMMIT" : Promise.reject(err);
+            });
+            if (out === "NOTHING TO COMMIT")
+              return `nothing to commit in ${root} — the index is empty. Use git_write "add" first, or check git_status.`;
+            const head = await git(root, ["log", "-n1", "--pretty=format:%h %s"]).catch(() => "");
+            const changed = isBuilderClone(root) && !(await commitMatchesPass(root));
+            return (
+              `committed on ${branch} in ${root}\n${head}` +
+              (changed ? "\nNOT VERIFIED: a repository hook changed the files as they were committed. Run the check again and say so in your report." : "")
+            );
+          }
+
+          case "diff": {
+            const paths = pathArgs(a);
+            const base = a?.staged ? ["diff", "--cached"] : ["diff"];
+            const stat = await git(root, [...base, "--stat", ...(paths.length ? ["--", ...paths] : [])]);
+            const patch = await git(root, [...base, ...(paths.length ? ["--", ...paths] : [])]);
+            if (!stat && !patch) return `no ${a?.staged ? "staged " : ""}changes in ${root}.`;
+            // A diff is file contents, and a repo may hold code written by anyone.
+            return clip(
+              { max: 6000, runId: ctx?.runId ?? null, source: `git diff in ${root}`, tool: "git_write" },
+              `${stat}\n\n${patch}`,
+            );
+          }
+
+          case "push": {
+            const branch = currentBranch(root);
+            if (!branch) return `cannot push from a detached HEAD in ${root}.`;
+            // The refspec is built here from the branch git reports, never from an argument.
+            const out = await git(root, ["push", "--set-upstream", "origin", branch]);
+            return `pushed ${branch} to origin from ${root}\n${out}`;
+          }
+
+          case "restore": {
+            const paths = pathArgs(a);
+            await git(root, ["restore", "--", ...paths]);
+            return `discarded uncommitted changes to ${paths.join(" ")} in ${root}.`;
+          }
+
+          case "stash": {
+            const message = String(a?.message ?? "").trim() || "agentspine";
+            const out = await git(root, ["stash", "push", "-u", "-m", message]);
+            return `${out || "stashed"} (in ${root}). Recover it with git stash pop, by hand.`;
+          }
+
+          case "switch": {
+            const branch = String(a?.branch ?? "");
+            await git(root, ["switch", branch]);
+            return `switched to ${branch} in ${root}.`;
+          }
+
+          default:
+            return `DENIED: unknown verb "${verb}".`;
         }
-
-        case "branch": {
-          const branch = String(a?.branch ?? "");
-          await git(root, ["switch", "-c", branch]);
-          return `created and switched to ${branch} in ${root}. Work here; the whole attempt can be undone by switching away.`;
-        }
-
-        case "commit": {
-          const message = String(a?.message ?? "").trim();
-          const branch = currentBranch(root) ?? "(no branch)";
-          const refusal = await commitRefusal(root);
-          if (refusal) return `REFUSED: not committed, because ${refusal}`;
-          // --only would need pathspecs; the index is what `add` already shaped.
-          const out = await git(root, ["commit", "-m", message]).catch((err: any) => {
-            const text = String(err?.stdout ?? err?.message ?? "");
-            // "nothing to commit" is a fact about the tree, not a failure worth a stack trace.
-            return /nothing to commit|no changes added/i.test(text) ? "NOTHING TO COMMIT" : Promise.reject(err);
-          });
-          if (out === "NOTHING TO COMMIT")
-            return `nothing to commit in ${root} — the index is empty. Use git_write "add" first, or check git_status.`;
-          const head = await git(root, ["log", "-n1", "--pretty=format:%h %s"]).catch(() => "");
-          const changed = isBuilderClone(root) && !(await commitMatchesPass(root));
-          return (
-            `committed on ${branch} in ${root}\n${head}` +
-            (changed ? "\nNOT VERIFIED: a repository hook changed the files as they were committed. Run the check again and say so in your report." : "")
-          );
-        }
-
-        case "diff": {
-          const paths = pathArgs(a);
-          const base = a?.staged ? ["diff", "--cached"] : ["diff"];
-          const stat = await git(root, [...base, "--stat", ...(paths.length ? ["--", ...paths] : [])]);
-          const patch = await git(root, [...base, ...(paths.length ? ["--", ...paths] : [])]);
-          if (!stat && !patch) return `no ${a?.staged ? "staged " : ""}changes in ${root}.`;
-          // A diff is file contents, and a repo may hold code written by anyone.
-          return clip(
-            { max: 6000, runId: ctx?.runId ?? null, source: `git diff in ${root}`, tool: "git_write" },
-            `${stat}\n\n${patch}`,
-          );
-        }
-
-        case "push": {
-          const branch = currentBranch(root);
-          if (!branch) return `cannot push from a detached HEAD in ${root}.`;
-          // The refspec is built here from the branch git reports, never from an argument.
-          const out = await git(root, ["push", "--set-upstream", "origin", branch]);
-          return `pushed ${branch} to origin from ${root}\n${out}`;
-        }
-
-        case "restore": {
-          const paths = pathArgs(a);
-          await git(root, ["restore", "--", ...paths]);
-          return `discarded uncommitted changes to ${paths.join(" ")} in ${root}.`;
-        }
-
-        case "stash": {
-          const message = String(a?.message ?? "").trim() || "agentspine";
-          const out = await git(root, ["stash", "push", "-u", "-m", message]);
-          return `${out || "stashed"} (in ${root}). Recover it with git stash pop, by hand.`;
-        }
-
-        case "switch": {
-          const branch = String(a?.branch ?? "");
-          await git(root, ["switch", branch]);
-          return `switched to ${branch} in ${root}.`;
-        }
-
-        default:
-          return `DENIED: unknown verb "${verb}".`;
+      } catch (err: any) {
+        // git writes its real explanation to stderr — "would be overwritten by checkout", "not
+        // a valid object name". Passing that through is the difference between a fixable error
+        // and "ERROR: Command failed".
+        const detail = String(err?.stderr ?? "").trim() || String(err?.message ?? err);
+        return `ERROR: git ${verb} in ${root} failed — ${detail}`;
       }
-    } catch (err: any) {
-      // git writes its real explanation to stderr — "would be overwritten by checkout", "not
-      // a valid object name". Passing that through is the difference between a fixable error
-      // and "ERROR: Command failed".
-      const detail = String(err?.stderr ?? "").trim() || String(err?.message ?? err);
-      return `ERROR: git ${verb} in ${root} failed — ${detail}`;
-    }
+    });
+    return live.value + live.note;
   },
 };

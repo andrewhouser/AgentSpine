@@ -24,13 +24,17 @@
  *
  * A write tool is not the only way to change a file: a declared command runs code, and `npm test` runs whatever test
  * file was just written. `keepingProtected` wraps those: a protected or control file a command changed is put back,
- * and the change is queued as a card, so the rule holds on that route too.
+ * and the change is queued as a card, so the rule holds on that route too. That covers a command run inside a
+ * checkout. A command in any other repository can still reach the LIVE control files by their absolute paths
+ * (`POLICY_PATH`, which holds the cloud acceptance record, and the rest): `keepingLiveFiles` snapshots those
+ * around every command, wherever it runs, and puts them back (M1.15 B5).
  *
  * Paths are relative to an AgentSpine checkout, and a checkout is any folder whose package.json is named
  * "agentspine", so a separate clone for the builder (SC7) is covered as well as the one the service runs from.
  * Matching ignores case, because the Mac's disk does ("src/Broker.ts" is src/broker.ts), and follows symlinks.
  * test/architecture.test.mjs pins this list, so shortening it is itself an edit to a protected file.
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -65,6 +69,7 @@ export const PROTECTED_PATHS = [
   "src/model-profiles.ts",
   "src/modes.ts",
   "src/outgoing.ts",
+  "src/outgoing-rail.ts",
   "src/projects/narrow-policy.ts",
   "src/projects/store.ts",
   "src/protected-paths.ts",
@@ -323,3 +328,120 @@ export const putBackNote = (putBack: string[]): string =>
     ? `\nPROTECTED FILES PUT BACK: ${putBack.join("; ")}. That command changed them, and a change to one of AgentSpine's own ` +
       `gates takes effect only when the user approves it. Do not make the change again another way.`
     : "";
+
+// --- the live control files, wherever a command runs ----------------------------------------------------------
+
+/**
+ * One live file's state before the first command that is still running began. Shared, with a count, because two
+ * commands can overlap (a chat build beside a scheduled one): a snapshot per command would let the second take its
+ * "before" after the first one's child had already written, and then put that write back as if it were the original.
+ */
+interface LiveBaseline {
+  linked: boolean;
+  users: number;
+  was: Buffer | null;
+}
+const liveBaselines = new Map<string, LiveBaseline>();
+
+/** Written whole to a fresh, unguessable name in the same folder and renamed into place, readable by the owner only. */
+const putAtomically = (file: string, bytes: Buffer): void => {
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`);
+  try {
+    fs.writeFileSync(tmp, bytes, { flag: "wx", mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
+};
+
+/**
+ * Run something that executes code where it likes, and put back any of `files` (absolute paths: the live
+ * `policy.json`, `modes.json` and the other control files, wherever `.env` puts them) that it changed, created,
+ * removed or swapped for a symlink. Returns what `fn` returned and one line per file put back.
+ *
+ * Why (M1.15 B5, the owner's answer 2026-12-14): `run_command` in another repository runs code the agent can edit,
+ * and that code could write the live `policy.json`, and with it the record of which cloud providers may carry
+ * private content. `keepingProtected` only covers files inside an AgentSpine checkout, by their place in it; this
+ * covers the files the running service actually reads, by their real paths, whatever folder the command ran in.
+ * Bytes are compared, not times, and a file that was absent before is removed again. The put-back is a temp file
+ * renamed into place (mode 0600, as the acceptance writer writes), so a reader never sees half a policy.
+ *
+ * The changed copy is kept in `keepDir` and the report names it, because the change may have been a person's: an
+ * acceptance click or a mode change made while a long build ran is put back with the rest (the in-process writers
+ * do not tell this function about their writes yet), and it must not be lost. It is also said in the server log.
+ *
+ * Not covered, and known: a process the command left running can write after the put-back, and while the command
+ * runs the changed file is live (the next heartbeat could read it). This narrows the hole; it is not a sandbox.
+ */
+/**
+ * A person's own write to a live control file, made while a command runs (accepting or revoking a cloud provider, a
+ * mode dial, an approved promotion), becomes the new baseline, so the command's restore keeps it. Without this the
+ * restore would put the pre-command bytes back: a revocation made during a long build would be undone when the build
+ * ended. Only the server's in-process writers call this (acceptance.ts, modes.ts, learn/promote.ts); a command's own
+ * child process cannot, which is the point.
+ */
+export const liveFileWritten = (file: string): void => {
+  const base = liveBaselines.get(path.resolve(file));
+  if (!base) return;
+  base.was = readOrNull(file);
+  base.linked = isLink(file);
+};
+
+export const keepingLiveFiles = async <T>(files: string[], keepDir: string, fn: () => Promise<T>): Promise<{ putBack: string[]; value: T }> => {
+  const mine = [...new Set(files.filter(Boolean).map((f) => path.resolve(f)))];
+  for (const file of mine) {
+    const known = liveBaselines.get(file);
+    if (known) known.users++;
+    else liveBaselines.set(file, { linked: isLink(file), users: 1, was: readOrNull(file) });
+  }
+
+  const restore = (): string[] => {
+    const putBack: string[] = [];
+    for (const file of mine) {
+      const base = liveBaselines.get(file);
+      if (!base) continue;
+      try {
+        const now = readOrNull(file);
+        const relinked = isLink(file) && !base.linked;
+        const same = base.was == null ? now == null : now != null && base.was.equals(now);
+        if (same && !relinked) continue;
+        let kept = "";
+        if (now != null) {
+          try {
+            const copy = path.join(keepDir, `${new Date().toISOString().replace(/[:.]/g, "-")}-${path.basename(file)}`);
+            fs.mkdirSync(keepDir, { recursive: true });
+            fs.writeFileSync(copy, now, { mode: 0o600 });
+            kept = `; the changed copy is kept at ${copy}`;
+          } catch {
+            kept = "; the changed copy could not be kept";
+          }
+        }
+        try {
+          if (relinked || base.was == null) fs.rmSync(file, { force: true });
+          // A file that was a link before is written through it, as it was; anything else is replaced whole.
+          if (base.was != null) {
+            if (base.linked && !relinked) fs.writeFileSync(file, base.was);
+            else putAtomically(file, base.was);
+          }
+        } catch {
+          putBack.push(`${file} (could NOT be put back${kept})`);
+          continue;
+        }
+        putBack.push(`${file} (${now == null ? "it had been removed" : base.was == null ? "it had been created" : relinked ? "it had been replaced with a symlink" : "it had been changed"}; put back${kept})`);
+      } finally {
+        if (--base.users === 0) liveBaselines.delete(file);
+      }
+    }
+    for (const line of putBack) console.warn(`[commands] a command changed a live control file: ${line}`);
+    return putBack;
+  };
+
+  try {
+    const value = await fn();
+    return { putBack: restore(), value };
+  } catch (err) {
+    restore();
+    throw err;
+  }
+};

@@ -30,6 +30,7 @@ import path from "node:path";
 
 import { recordDeliverable } from "../deliverables.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
+import { keepingLiveControl } from "./run-command.ts";
 import { resolveArg, textTargetGate } from "./write-file.ts";
 
 interface Args {
@@ -180,14 +181,21 @@ const catalog = {
   root: `{ "info" : { "author" : "xcode", "version" : 1 } }\n`,
 };
 
-const runXcodeGen = (cwd: string): Promise<{ ok: boolean; out: string }> =>
-  new Promise((resolve) => {
-    // Fixed argv, no shell. `--spec` is relative to cwd and never taken from the model.
-    execFile("xcodegen", ["generate", "--spec", "project.yml"], { cwd, timeout: 120_000, maxBuffer: 4_000_000 }, (err: any, stdout, stderr) => {
-      if (err && typeof err.code === "string") resolve({ ok: false, out: XCODEGEN_MISSING });
-      else resolve({ ok: !err, out: `${stdout}${stderr}`.trim().split("\n").slice(-12).join("\n") });
-    });
-  });
+const runXcodeGen = async (cwd: string): Promise<{ ok: boolean; out: string }> => {
+  // A project.yml can name pre- and post-generate commands, and `regenerate` runs one the agent edited: that is
+  // repository code, so the live control files are put back after it like after any command (M1.15 B5).
+  const live = await keepingLiveControl(
+    () =>
+      new Promise<{ ok: boolean; out: string }>((resolve) => {
+        // Fixed argv, no shell. `--spec` is relative to cwd and never taken from the model.
+        execFile("xcodegen", ["generate", "--spec", "project.yml"], { cwd, timeout: 120_000, maxBuffer: 4_000_000 }, (err: any, stdout, stderr) => {
+          if (err && typeof err.code === "string") resolve({ ok: false, out: XCODEGEN_MISSING });
+          else resolve({ ok: !err, out: `${stdout}${stderr}`.trim().split("\n").slice(-12).join("\n") });
+        });
+      }),
+  );
+  return { ok: live.value.ok, out: live.value.out + live.note };
+};
 
 /** Where the project goes: `dir` if given, else <default folder>/<name>. */
 const projectDir = (a: Args): string => resolveArg(a?.dir || a?.name || "");

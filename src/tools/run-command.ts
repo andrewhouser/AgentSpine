@@ -49,15 +49,53 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { isBuilderClone, recordCheck, workingTree } from "../build-check.ts";
-import { COMMAND_MAX_TIMEOUT_MS, COMMAND_OUTPUT_CHARS, COMMAND_OUTPUT_PASS_CHARS, COMMAND_TIMEOUT_MS } from "../config.ts";
+import {
+  COMMAND_MAX_TIMEOUT_MS,
+  COMMAND_OUTPUT_CHARS,
+  COMMAND_OUTPUT_PASS_CHARS,
+  COMMAND_TIMEOUT_MS,
+  GOALS_PATH,
+  MEETING_MOVES_PATH,
+  MODES_PATH,
+  POLICY_PATH,
+  PROFILE_PATH,
+} from "../config.ts";
 import { expand, real } from "../fs-scope.ts";
 import { pathMark } from "../projects/store.ts";
 import * as store from "../memory/store.ts";
-import { keepingProtected, putBackNote } from "../protected-paths.ts";
+import { keepingLiveFiles, keepingProtected, putBackNote } from "../protected-paths.ts";
 import { clip } from "../stash.ts";
 import { writeDefaultDir } from "./write-file.ts";
 import type { BuildRepo, ClassifiedAction, DeclaredCommand, Policy, PolicyDecision, Tool } from "../types.ts";
 import { summarise, type CommandResult } from "./command-output.ts";
+
+/**
+ * The control files the running service reads, at the paths `.env` gives them (M1.15 B5). `policy.json` holds the
+ * broker's rules and the cloud acceptance record, `modes.json` the trust dials; the rest are the other files no tool
+ * may write. Folders (`agents/`, `settings/`) are not here: a command in this checkout has them put back by
+ * `keepingProtected`, and one elsewhere does not, yet.
+ */
+export const liveControlFiles = (): string[] => [POLICY_PATH, MODES_PATH, PROFILE_PATH, GOALS_PATH, MEETING_MOVES_PATH];
+
+/**
+ * Run `fn`, which runs code someone else wrote (a declared command, a commit hook, an XcodeGen spec), and put the
+ * live control files back if it changed them. `note` is the line for the tool's report, empty when nothing changed.
+ * Every tool that runs repository code goes through this: run_command, git_write's commit, scaffold_ios_app.
+ */
+export const keepingLiveControl = async <T>(fn: () => Promise<T>): Promise<{ note: string; value: T }> => {
+  // Kept beside the policy, under data/put-back as `keepingProtected` keeps a checkout's (with the default paths that
+  // is this clone's data/put-back); a POLICY_PATH set elsewhere keeps its copies there too.
+  const kept = await keepingLiveFiles(liveControlFiles(), path.join(path.dirname(POLICY_PATH), "data", "put-back"), fn);
+  return { note: liveNote(kept.putBack), value: kept.value };
+};
+
+/** What to add to a tool's report when the live control files were put back. */
+export const liveNote = (putBack: string[]): string =>
+  putBack.length
+    ? `\nLIVE CONTROL FILES PUT BACK: ${putBack.join("; ")}. AgentSpine's own policy or settings changed while that ` +
+      `command ran, which no tool or command may do, so the change was reverted (if a person made it in the meantime, ` +
+      `the kept copy has it). Do not make it again another way.`
+    : "";
 
 /** Resolved pairing of a declared repo root with its configuration. */
 interface ResolvedRepo {
@@ -295,12 +333,15 @@ export const runCommand: Tool = {
     try {
       // A command runs code, and code can write anywhere: a test file written a minute ago is run by `npm test`.
       // Inside an AgentSpine checkout the gate files and control files are put back if it changed them, and the
-      // change is queued for the user (src/protected-paths.ts). Any other repo runs exactly as before.
-      const kept = await keepingProtected(found.root, () => runDeclared(cmd, found.root, timeoutMs), (call, summary) =>
-        store.queueConfirmation(call, summary, ctx?.runId ?? null),
+      // change is queued for the user (src/protected-paths.ts). In any repo, the live control files this service
+      // reads (policy.json and the rest, where .env puts them) are put back too (M1.15 B5).
+      const live = await keepingLiveControl(() =>
+        keepingProtected(found.root, () => runDeclared(cmd, found.root, timeoutMs), (call, summary) =>
+          store.queueConfirmation(call, summary, ctx?.runId ?? null),
+        ),
       );
-      r = kept.value;
-      putBack = putBackNote(kept.putBack);
+      r = live.value.value;
+      putBack = putBackNote(live.value.putBack) + live.note;
     } catch (err) {
       // A missing binary lands here (ENOENT), which is a configuration fact worth stating
       // plainly rather than as a stack trace: the fix is in policy.json or in PATH.

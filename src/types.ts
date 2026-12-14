@@ -379,6 +379,25 @@ export interface ToolContext {
  */
 export type PrivateMark = boolean | { kinds?: readonly string[]; neverLeaves?: boolean };
 
+/**
+ * Where a tool's argument text goes (M1.3; src/outgoing-rail.ts reads it). `to` names the destination for this call: a
+ * URL, whose host decides local or not and whether a provider at that host is accepted, or a service's plain name,
+ * which is never local; null when this call sends nothing (a mac_control note, a browser click). `fields` is the text
+ * that goes, by argument name, exactly as sent: what the card shows and what the log measures. Both get the policy as
+ * well, for a tool whose destination is a switch (a draft is a local file unless `policy.drafts.gmail` is on).
+ *
+ * `exempt` records text that leaves but that the rail does not ask about, and why: the owner's answer on pushes (B6),
+ * a tool that puts its own rail on the same text (image generation), or content a person approves word for word
+ * anyway (Instagram). An exempt call is neither asked nor logged.
+ */
+export interface Outgoing {
+  exempt?: string;
+  fields: (args: any, policy?: Policy) => Record<string, string>;
+  to: (args: any, policy?: Policy) => null | string;
+}
+/** `none` says nothing in the arguments leaves this machine, and why, so a reader can check the claim. */
+export type OutgoingDecl = Outgoing | { none: string };
+
 export interface Tool {
   name: string;
   /** Shown to the model. */
@@ -417,6 +436,12 @@ export interface Tool {
    * Declare only text that goes out, as `privateOutput` declares only what comes back.
    */
   outgoingText?(args: any): string[];
+  /**
+   * Where this tool's argument text goes, for the pinned-run rail (M1.3, src/outgoing-rail.ts). Built-in tools are
+   * declared in that file's one table instead; this field is for a tool made at run time (an MCP server's), and wins
+   * over the table. Not `outgoingText`, which is the D3 scan's narrower list (a URL's query string, not its host).
+   */
+  outgoing?: OutgoingDecl;
   /**
    * Whether the user's own message, in a live chat turn, asked for exactly this call — and
    * if so, which named action it is and why. Optional; a tool without it never skips
@@ -457,7 +482,7 @@ export interface Tool {
    * starts, to `sensitivity: "private"` (see src/sensitivity.ts), because the output now
    * sits in the message history that the next model request carries.
    *
-   * A `PrivateMark` says more (M1.4, M1.10): which kinds of source it is (`kinds`, the six of
+   * A `PrivateMark` says more (M1.4, M1.10): which kinds of source it is (`kinds`, the list in
    * src/source-kinds.ts), which a home may have accepted a cloud provider for, and whether it
    * holds a project marked "never leaves" (`neverLeaves`), which seals the run. Bare `true` is
    * private of an unknown kind: never accepted anywhere, the safe default for a new tool.

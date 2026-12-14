@@ -560,6 +560,19 @@
       "feedback_at TEXT",
       "seen_at TEXT"
     ],
+    "outgoing_asks": [
+      "id INTEGER PK1",
+      "ts TEXT NOT NULL",
+      "run_id INTEGER",
+      "root_run_id INTEGER",
+      "tool TEXT NOT NULL",
+      "destination TEXT NOT NULL",
+      "action TEXT NOT NULL",
+      "fields TEXT NOT NULL",
+      "kinds TEXT NOT NULL",
+      "sealed INTEGER NOT NULL DEFAULT 0",
+      "undeclared INTEGER NOT NULL DEFAULT 0"
+    ],
     "project_sources": [
       "id INTEGER PK1",
       "project_id INTEGER NOT NULL",
@@ -851,6 +864,7 @@
     "messages",
     "mode_feedback",
     "outbox",
+    "outgoing_asks",
     "project_sources",
     "projects",
     "proposal_log",

@@ -10,6 +10,15 @@
  * re-record it to make a change pass; a row that has to differ is a decision for a person, not
  * for this file. (`UPDATE_SNAPSHOT=1` exists for a recorded, deliberate change.)
  *
+ * Re-recorded on purpose, 2026-12-14, for two answers the owner gave to the M1.15 read:
+ *   - B2, the class follows the address: the four setups with a model-host setting at a cloud address
+ *     ("LOCAL_LLM_URL at a cloud address", with and without a key, "... at another cloud", "FAST_LLM_URL at a
+ *     cloud address") and "empty LOCAL_LLM_URL" (whose requests the OpenAI client sends to api.openai.com) now
+ *     answer `via: "cloud"`, and a private request with nothing local for its role is a `RailRefusal`.
+ *   - The empty `deep` slot is never sent to: a failed `fast` call with no key tries standard once and reports
+ *     "deep: not configured" ("local + fast", "fast on standard's URL, other model", and the FAST one above).
+ *   Every other row is as it was recorded before M1.1.
+ *
  * Each env setup runs in its own child process, because `config.ts` reads the environment once
  * at import, and with a temp-dir `cwd` and an env built from nothing, because it also loads
  * `.env` from the working directory and the clone's real one must not leak in. Nothing is
@@ -65,7 +74,7 @@ const SCENARIOS = {
     VISION_MODEL: "m-vision",
   },
   "vision only beside local": { LOCAL_LLM_URL: LAN, LOCAL_MODEL: "m-standard", VISION_LLM_URL: LAN_VISION, VISION_MODEL: "m-vision" },
-  // The accident in PLATFORM section 7: a cloud address under the name "local".
+  // The accident in PLATFORM section 7: a cloud address under the name "local". `cloud` since M1.15 B2.
   "LOCAL_LLM_URL at a cloud address, no key": { LOCAL_LLM_URL: OPENAI, LOCAL_MODEL: "gpt-4o" },
   "LOCAL_LLM_URL at a cloud address, with key": { LOCAL_LLM_URL: OPENAI, LOCAL_MODEL: "gpt-4o", OPENAI_API_KEY: KEY },
   "LOCAL_LLM_URL at another cloud, cloud key elsewhere": {
@@ -168,7 +177,13 @@ if (process.argv[2] === "--child") {
     out.fallbacksFor = {};
     for (const t of ROLES) {
       for (const s of SENSITIVITIES) {
-        out.resolveTier[`${t}/${s}`] = cfg(tiers.resolveTier(t, s));
+        // A refusal is a row like any other: since M1.15 B2 a model-host setting at a cloud address is `cloud`,
+        // and a private request with nothing local for the role is refused here, before anything is sent.
+        try {
+          out.resolveTier[`${t}/${s}`] = cfg(tiers.resolveTier(t, s));
+        } catch (err) {
+          out.resolveTier[`${t}/${s}`] = { refused: err.name };
+        }
         out.fallbacksFor[`${t}/${s}`] = fallbacksFor(t, s);
       }
     }

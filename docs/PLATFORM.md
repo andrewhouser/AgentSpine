@@ -329,10 +329,11 @@ The rail is then stated on the class, not on a tier's name:
   and a new project starts marked too (built 2026-12-13, M1.4: the mark is a flag beside the sensitivity,
   checked before acceptance is asked; a person unmarks a project with one click).
 - **The non-chat roles go through the same rail** (M1.2): embeddings, speech, images and any direct address
-  are classed by their address (a declared-local provider's host, or an address that looks like this home's,
-  is `local`; anything else is `cloud`), and private text sent to a `cloud` one is refused, not sent.
+  are classed by their address (an address of this home's own, a home name only once it looked up to one, is
+  `local`; anything else is `cloud`; since M1.15 B2 a host is not trusted for being some provider's), and private
+  text sent to a `cloud` one is refused, not sent.
 - **Acceptance** is per home, per provider and per kind of source (mail, calendar, files, meetings, project
-  sources, memories), off by default, recorded with its date in the home's policy by a person's click and
+  sources, memories, and since C7 on 2026-12-14 the profile and descriptions of images a person shared), off by default, recorded with its date in the home's policy by a person's click and
   never by a tool. This is the per-source opt-in that PLAN-open-work A5 proposed. With nothing accepted, the
   behaviour is today's. Built (M1.10, `src/acceptance.ts`): `policy.acceptance` is provider -> kind -> `{ at, host }`.
   The host is the provider's address when it was accepted (M1.15): an entry whose host is not where the provider
@@ -342,14 +343,28 @@ The rail is then stated on the class, not on a tier's name:
   (embeddings, speech, images, meeting extraction) is never an accepted provider.
 - **A home with only cloud providers** has two honest states. Either the person accepts a provider for some
   kinds of private content and the agent works with those, or they do not, and the tools that return private
-  material say why they are unavailable. What cannot happen is the present accident where pointing
-  `LOCAL_LLM_URL` at a cloud address sends everything there under the name "local".
+  material say why they are unavailable. What cannot happen is the old accident where pointing
+  `LOCAL_LLM_URL` at a cloud address sent everything there under the name "local" (closed 2026-12-14, M1.15
+  B2: that provider's class follows its address, so it is `cloud`).
 - **Every call that sends text or audio goes through the rail**, including the three that go round the router
   today, embeddings, vision and speech. Embedding a memory that is not `cloud_safe` at a cloud endpoint is
   the same leak as chatting about it.
 - **Tool arguments are a way out too.** A pinned run can put private text in a search query, a page address
   or a remote connector's arguments. The rail has to cover any tool that declares outgoing text to a
   destination that is not local, when the run is pinned. Connectors that need a sign-in (D17) wait for this.
+  Built 2026-12-14, log-only (M1.3, `src/outgoing-rail.ts`): every tool declares where its argument text goes, in
+  one table (`OUTGOING`, or `Tool.outgoing` for an MCP tool): a destination (a URL, whose host decides local, or a
+  service's name, never local) and the fields that go, or `none` with the reason, or `exempt` with the reason (a push,
+  B6; image generation, which puts the model rail on its prompt itself; Instagram, approved word for word). The broker
+  asks before a call is decided: when the root run is pinned, the call sends text, and the destination is neither
+  local nor the host of a provider accepted for every kind the run holds (never, when sealed), a chat turn's call goes
+  to the confirmation queue whatever would have let it skip (auto-approval, trust, a schedule's pre-approval), with
+  every field shown whole on the card, and any other run's call is refused with a reason the model can work around.
+  An undeclared tool, or a declaration that throws, counts as sending every string argument somewhere unknown. With
+  `OUTGOING_ENFORCE` off (the `.env` value; not the D3 dial, which was already On) the decision is only written to
+  `outgoing_asks`, local, with field names and lengths and the run's kinds but never the text; `npm run outgoing` and
+  `GET /api/outgoing-asks` read it. The owner's answer was ask, not refuse or allow per tool; what is left is to read a
+  week of the log, chiefly how many asks the profile alone causes (C7 pins nearly every chat), and turn it on.
 - **Caps** count per provider and per home, not by the tier name. A shared key has an instance cap as well.
   A cap breach stays a stop, as `src/cloud-cap.ts` decided: it exists to catch a stuck loop, and routing
   round it would defeat it (D19 if you want otherwise).
@@ -378,9 +393,9 @@ What the model layer must stop assuming, as a table of numbers in code and never
 An existing `.env` keeps working: a loader turns today's variables into providers (`LOCAL_LLM_URL` becomes a
 `local` provider with one slot that a run holds; `CLOUD_LLM_URL` with `OPENAI_API_KEY` becomes a `cloud` one)
 and a test proves the resulting routing table is the one in use today (`test/routing-table.test.mjs`, M1.1).
-The class comes from the setting that declared the provider, not from its address, so the accident above is
-still in that table; the loader says so at boot when a `local` provider's address is not a home address, and
-whether the class should follow the address instead is left to a decision.
+The class of a model-host setting follows its address (decided 2026-12-14, M1.15 B2; `addressClass` in
+`src/providers.ts`, docs/MODELS.md "Providers"), so the accident above is gone from that table: those rows were
+re-recorded, and the loader says at boot why such a provider is `cloud`.
 
 ### Several providers, in order (added 2026-12-13)
 

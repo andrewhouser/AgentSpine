@@ -5,7 +5,7 @@
  * What it proves:
  *   - the writer: owner-only, through a fresh name, keeps every key it does not own, keeps the first date, removes on
  *     off, and never writes over a broken, missing or symlinked policy;
- *   - the reader: only the six kinds, only plain provider ids, only entries with a real date; never throws;
+ *   - the reader: only the listed kinds, only plain provider ids, only entries with a real date; never throws;
  *   - the rail with the real record: a private run reaches the accepted cloud provider only when every kind it holds
  *     is accepted, never with no kind or an unknown one, never sealed, never at a direct endpoint;
  *   - end to end, `route()` with accepted mail goes to the cloud host, and without the record it does not;
@@ -76,14 +76,19 @@ acc.setAcceptance("cloud", "calendar", false);
 check("off removes the kind", Object.keys(policy().acceptance.cloud), ["mail"]);
 check("a kind outside the six is refused", [acc.setAcceptance("cloud", "embeddings", true).ok, acc.setAcceptance("cloud", "unknown", true).ok], [false, false]);
 check("a provider id that is not a plain name is refused", acc.setAcceptance("endpoint:embeddings", "mail", true).ok, false);
-check("the view lists the six kinds in order, mail on with its date and host", acc.acceptanceView("cloud").map((k) => [k.kind, k.on, k.at, k.acceptedHost]), [
+check("the view lists every kind in order, mail on with its date and host", acc.acceptanceView("cloud").map((k) => [k.kind, k.on, k.at, k.acceptedHost]), [
   ["mail", true, "2026-12-13T21:04:00.000Z", "cloud.harbor.test"],
   ["calendar", false, null, null],
   ["files", false, null, null],
   ["meetings", false, null, null],
   ["sources", false, null, null],
   ["memories", false, null, null],
+  // C7 (2026-12-14): profile.md and descriptions of shared images.
+  ["profile", false, null, null],
+  ["pictures", false, null, null],
 ]);
+check("the two C7 kinds can be accepted like any other", [acc.setAcceptance("cloud", "profile", true).ok, acc.isAccepted("cloud", "profile"), acc.setAcceptance("cloud", "profile", false).ok], [true, true, true]);
+check("\"images\", the image-generation service name, is still not a kind", acc.setAcceptance("cloud", "images", true).ok, false);
 check("the provider's host now, for the screen", acc.providerHost("cloud"), "cloud.harbor.test");
 const good = fs.readFileSync(policyPath, "utf8");
 fs.writeFileSync(policyPath, '{ "autoApprove": [ broken');

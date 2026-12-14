@@ -23,6 +23,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { liveFileWritten } from "./protected-paths.ts";
 import { CHECKIN_MODE, HEADSUP_ENABLED, INBOX_SORT_MODE, MEETING_WHISPER_MODE, MODES_PATH, OUTBOX_ENFORCE, OUTGOING_ENFORCE } from "./config.ts";
 
 export type Level = "off" | "on" | "watch";
@@ -160,6 +161,8 @@ export const setMode = (feature: unknown, level: unknown): SetResult => {
   const tmp = path.join(path.dirname(MODES_PATH), `.modes.${process.pid}.${randomBytes(8).toString("hex")}.tmp`);
   fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { flag: "wx" });
   fs.renameSync(tmp, MODES_PATH);
+  // A person turned this dial; a command running now must not put the old dial back (B5).
+  liveFileWritten(MODES_PATH);
   const dial = listDials().find((d) => d.feature === spec.feature);
   if (!dial) return { error: "the dial vanished", ok: false };
   return { dial, ok: true };

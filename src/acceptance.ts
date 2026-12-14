@@ -15,7 +15,7 @@
  *
  * - `isAccepted` is the reader the rail asks (`acceptedFor` in src/providers.ts). It runs on the send path,
  *   so it never throws: a missing, unreadable or broken policy, a provider id that is not a plain name, a
- *   kind outside the six (src/source-kinds.ts), or an entry without a real date all read as no.
+ *   kind outside the list (src/source-kinds.ts), or an entry without a real date all read as no.
  * - `setAcceptance` is the writer. It is the second code writer of policy.json beside `applyProposal`
  *   (src/learn/promote.ts), and like it is reached only from one dashboard route behind the token, from a
  *   person's click; no tool names this file (test/architecture.test.mjs pins both). It writes the way
@@ -29,6 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { POLICY_PATH } from "./config.ts";
+import { liveFileWritten } from "./protected-paths.ts";
 import { isSourceKind, KIND_LABELS, SOURCE_KINDS } from "./source-kinds.ts";
 import type { SourceKind } from "./source-kinds.ts";
 
@@ -57,6 +58,8 @@ export const registerProviderHosts = (list: readonly { baseUrl: string; id: stri
   }
 };
 export const providerHost = (provider: string): null | string => hosts.get(provider) ?? null;
+/** The providers that point at `host` now, for a tool call whose destination is a provider's own host (M1.3). */
+export const providersAtHost = (host: string): string[] => [...hosts].filter(([, h]) => h === host.toLowerCase()).map(([id]) => id);
 
 const validHost = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 255;
 
@@ -144,6 +147,8 @@ export const setAcceptance = (provider: string, kind: string, on: boolean, when:
   try {
     fs.writeFileSync(tmp, `${JSON.stringify(policy, null, 2)}\n`, { flag: "wx", mode: 0o600 });
     fs.renameSync(tmp, POLICY_PATH);
+    // A person's change, so a command running now must not put the old record back (B5): a revocation stays revoked.
+    liveFileWritten(POLICY_PATH);
   } catch (err) {
     fs.rmSync(tmp, { force: true });
     return { error: `could not write policy: ${err instanceof Error ? err.message : String(err)}`, ok: false };

@@ -6,8 +6,13 @@
  * is all it does, so this is how you read the log and decide. It counts rows by tool and by
  * what matched, then lists the newest, with the tool's arguments left out: the arguments are
  * the text that tripped it.
+ *
+ * Then the pinned-run rail's log (M1.3, src/outgoing-rail.ts): the calls from a run holding private material that
+ * would have asked a person (a chat) or been refused (no one to ask), had OUTGOING_ENFORCE been on. By tool,
+ * destination and the kinds the run held, so the asks the profile alone causes can be told from mail and meetings.
  */
 import * as store from "./memory/store.ts";
+import { outgoingAskReview } from "./outgoing-rail.ts";
 
 const days = Math.max(1, Number(process.argv[2]) || 14);
 const since = new Date(Date.now() - days * 86_400_000).toISOString();
@@ -42,4 +47,14 @@ if (rows.length) {
   console.log("\nNewest first (read the call in the dashboard's activity log by its id):");
   for (const r of rows.slice(0, 25)) console.log(`  #${r.id}  ${r.ts.slice(0, 16)}  ${r.tool}  ${r.decision}  ${kindsOf(r).join(", ")}`);
   console.log("\nIf these are mostly order or tracking numbers, leave OUTGOING_ENFORCE off. If they are real, turn it on.");
+}
+
+const asks = outgoingAskReview(days, 25);
+console.log(`\nPinned-run rail (M1.3), last ${asks.days} days: ${asks.total} call(s) from a private run would send argument text off this machine.`);
+console.log(`  OUTGOING_ENFORCE is ${asks.enforce ? "on: chat calls asked, unattended ones were refused" : "off: nothing was blocked, this is what would have been"}.`);
+for (const r of asks.byTool) console.log(`  ${String(r.n).padStart(4)}  ${r.tool} -> ${r.destination}  ${r.action}  holding ${JSON.parse(r.kinds).join(", ") || "?"}`);
+if (asks.rows.length) {
+  console.log("\nNewest first (run ids; the fields are names and lengths, never the text):");
+  for (const r of asks.rows) console.log(`  run #${r.rootRunId ?? "?"}  ${r.ts.slice(0, 16)}  ${r.tool} -> ${r.destination}  ${r.action}  ${Object.entries(r.fields).map(([k, n]) => `${k} (${n})`).join(", ")}${r.undeclared ? "  UNDECLARED" : ""}`);
+  console.log("\nIf most of these hold only \"profile\", enforcing would ask on nearly every search: decide that before turning it on.");
 }

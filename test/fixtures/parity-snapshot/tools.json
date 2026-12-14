@@ -277,7 +277,7 @@
     "confirmWhenUnattended": "no",
     "description": "Look again at an image already shared in this conversation, asking a specific question about it. Use this when you need a visual detail the earlier description does not cover — not to re-read something it already told you. Takes the image's numeric id.",
     "name": "look_at_image",
-    "privateOutput": "false"
+    "privateOutput": "kinds: pictures"
   },
   {
     "argsSchema": "ce77dd2e9bd2a6aa",

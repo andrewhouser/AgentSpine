@@ -22,7 +22,7 @@
  * Sealing is sticky for the root run like the pin, and implies it.
  *
  * And a pin holds KINDS (M1.10): which kinds of private source are in the run (mail, calendar, files,
- * meetings, sources, memories; src/source-kinds.ts). A home may accept a cloud provider for some kinds,
+ * meetings, sources, memories, profile, pictures; src/source-kinds.ts). A home may accept a cloud provider for some kinds,
  * and the rail lets a pinned call go there only when every kind in the run is accepted. A pin that does
  * not say what it is records `unknown`, which nothing accepts: so every pin from before M1.10, and every
  * tool that only says `privateOutput: true`, stays exactly as local as it was.

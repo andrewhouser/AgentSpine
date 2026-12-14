@@ -27,15 +27,29 @@ it is reached because of what the input is, and nothing else can stand in for it
 
 ## Providers
 
-Today a provider is declared by a setting in `.env`, and the setting decides its class (not the
-address it points at):
+Today a provider is declared by a setting in `.env`. The class of the three model-host settings follows
+the address they point at (since 2026-12-14, M1.15 B2); the cloud setting is always `cloud`:
 
 | setting | provider | class | when it is not set |
 |---|---|---|---|
-| `LOCAL_LLM_URL` + `LOCAL_MODEL` | serves `standard` | `local` | always exists: the address defaults to `http://127.0.0.1:8080/v1` and the model to `local` |
-| `FAST_LLM_URL` + `FAST_MODEL` | serves `fast` | `local` | `fast` resolves to `standard`; nothing is lost but speed |
-| `VISION_LLM_URL` + `VISION_MODEL` | serves `vision` | `local` | an attached image is refused with a plain message, not dropped |
-| `OPENAI_API_KEY` + `CLOUD_LLM_URL` + `CLOUD_MODEL` | serves `deep` | `cloud` | cloud is off entirely; nothing can leave and nothing can be spent |
+| `LOCAL_LLM_URL` + `LOCAL_MODEL` | serves `standard` | by address (see below) | always exists: the address defaults to `http://127.0.0.1:8080/v1` and the model to `local` |
+| `FAST_LLM_URL` + `FAST_MODEL` | serves `fast` | by address | `fast` resolves to `standard`; nothing is lost but speed |
+| `VISION_LLM_URL` + `VISION_MODEL` | serves `vision` | by address | an attached image is refused with a plain message, not dropped |
+| `OPENAI_API_KEY` + `CLOUD_LLM_URL` + `CLOUD_MODEL` | serves `deep` | `cloud`, even on loopback | cloud is off entirely; nothing can leave and nothing can be spent |
+
+**By address** (`addressClass` in `src/providers.ts`) means `local` only for this home's own machines:
+
+- an IP address in loopback (127/8, `::1`), the private ranges (10/8, 172.16/12, 192.168/16, `fc00::/7`),
+  link-local (169.254/16, `fe80::/10`) or the CGNAT range Tailscale uses (100.64/10), IPv4-mapped IPv6
+  included, and `localhost` / `*.localhost`;
+- a bare name (`modelhost`) or a `.local`, `.lan`, `.home`, `.internal` or `.home.arpa` name, but only if,
+  when the server started, it looked up (`dns.lookup`, so `/etc/hosts` and mDNS count) to addresses that
+  are all of the above. A name that does not answer within two seconds, or answers with any public address,
+  is `cloud`. The lookup is made once at start and holds until the next restart.
+- Everything else is `cloud`: a public address, any other name (a public name is not looked up, so a name
+  pointing at a LAN address through your own DNS is still `cloud`; use the IP address or a home name), and
+  an address that does not parse (an empty `LOCAL_LLM_URL` sends to the OpenAI client's default, which is
+  the cloud).
 
 `CLOUD_LLM_URL` takes any OpenAI-spec endpoint, so the cloud provider can be OpenRouter or a
 company gateway as well as OpenAI. A local provider can be any OpenAI-spec server: `mlx_lm.server`,
@@ -54,28 +68,29 @@ The rule, in `mayCarry`:
   before acceptance is even asked, so no acceptance can unlock it.
 - Nothing said about the content counts as private. The rail fails closed.
 - A refusal (`RailRefusal`) is not retried and names every candidate and why it could not take the
-  call. With today's `.env` it cannot happen, because a local provider always exists; it is for
-  homes with only cloud providers.
+  call. It happens when nothing serving the role is local: a home with only cloud providers, or a
+  model-host setting whose address makes it `cloud`.
 - `send` checks the rail again on every leg, so a fallback is never the way round it.
 
 **Acceptance is coming** (M1.10, PLATFORM section 7): a record of "this home accepts provider X for
 content of kind Y". Until it exists the answer is no for every cloud provider, so private content
 stays local exactly as before.
 
-**One known accident.** The class comes from the setting, so `LOCAL_LLM_URL` pointed at a
-cloud address is still treated as local, and private content goes there. The loader says so once at
-boot (`providerWarnings`) when a local provider's address does not look like this home's own
-machine: loopback, a private or link-local range, the CGNAT range Tailscale uses, a `.local`,
-`.lan`, `.home` or `.internal` name, or a bare hostname. It warns and does not refuse, because
-refusing would stop a setup that works on its next restart. If you see it, point the setting at the
-model host or move the address to `OPENAI_API_KEY` and `CLOUD_LLM_URL`.
+**The accident that was.** Until 2026-12-14 the class came from the setting, so `LOCAL_LLM_URL` pointed
+at a cloud address was treated as local and private content went there; the loader only warned. Now
+that provider is `cloud`: normal requests still go to it (reported `via: "cloud"` and under the cloud cap),
+and a private one goes to a local provider for its role if there is one, and is otherwise refused
+unless a person accepts that provider for its kind on the Providers screen. The loader says so once
+at boot (`providerWarnings`). If you see it, point the setting at the model host by its LAN address or
+a home name, or move the address to `OPENAI_API_KEY` and `CLOUD_LLM_URL`.
 
 ### Addresses that are not providers
 
 The embeddings, speech and image services, and the meeting-extraction setting
-(`MEETING_EXTRACT_BASE_URL`), are reached directly, not through the router. They get the same rail:
-`endpointClass` calls an address local when its host is a declared local provider's host or looks
-like this home's own, and anything else cloud. Private text is not sent to a cloud one.
+(`MEETING_EXTRACT_BASE_URL`), are reached directly, not through the router. They get the same rail and
+the same rule: `endpointClass` is `addressClass`, with their home names looked up at start alongside the
+providers'. A host is no longer trusted for being some provider's (that let a cloud `FAST_LLM_URL` make its
+host's embeddings "local"). Private text is not sent to a cloud one.
 
 ## The ordered list, and what happens at a limit
 
@@ -86,7 +101,8 @@ image to a text-only server fails with an error about content parts that points 
 the real cause, so the honest answer is that nothing else can see.
 
 - **Private never falls to cloud.** A fallback only ever narrows what may leave. With no cloud key
-  there is no cloud leg.
+  there is no cloud leg, and an empty slot is never sent to (2026-12-14): it is reported as
+  "deep: not configured", so a failed `fast` call tries `standard` once, not twice.
 - **A run that moves stays moved.** The next provider has no cached prefix, so a run that switched
   keeps going on the provider it moved to until it ends (`stayOn`). A thread's next run starts from the
   top again.

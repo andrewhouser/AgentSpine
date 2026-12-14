@@ -239,12 +239,13 @@ export interface Leg {
  * A role's ordered list of providers, as today's `.env` produces it: the provider `resolveTier` picks, then
  * `fallbacksFor`'s, with a fallback at the first one's address and model reported rather than sent (an
  * unconfigured tier carries standard's address, see tiers.ts "Degrading safely"). This is the order the
- * router always walked, now a value, so the routing table (test/routing-table.test.mjs) pins it unchanged.
+ * router always walked, now a value, so the routing table (test/routing-table.test.mjs) pins it.
  *
- * The comparison is with the FIRST provider, not the one before, which keeps the recorded wart: with no cloud
- * key, `deep`'s empty slot carries standard's address, so a failed `fast` call tries standard twice and the
- * second counts as cloud. Dropping empty slots would change rows a real install produces (a fast tier and no
- * key), so it waits for a person to decide (PLAN-open-work section 22, M1.1 left (c)).
+ * An empty slot is never sent to: it is kept as a "not configured" note and nothing more (the owner's answer
+ * to M1.1 left (c), 2026-12-14). It carries standard's address, so sending to it re-sent to standard: with a
+ * fast tier and no key, a failed `fast` call tried standard twice, and the second try was reported
+ * `via: "cloud"`, checked against the cloud cap and counted as cloud tokens. The routing table's rows for that
+ * case were re-recorded with this change.
  *
  * Throws `RailRefusal` when nothing serving the role may carry the request.
  */
@@ -253,10 +254,14 @@ export const orderFor = (wanted: Tier, sensitivity: Carrying | Sensitivity): Leg
   const legs: Leg[] = [{ config: head }];
   for (const t of fallbacksFor(head.tier, sensitivity)) {
     const config = tierConfig(t);
-    if (config.baseUrl === head.baseUrl && config.model === head.model) {
+    if (!config.configured) {
       // WHY it was skipped is what the error used to lack: "deep: not configured" is the difference
       // between "the cloud was tried and refused us" and "there was never a cloud to try".
-      if (t !== head.tier) legs.push({ config, note: config.configured ? `same endpoint as ${head.tier}` : "not configured" });
+      if (t !== head.tier) legs.push({ config, note: "not configured" });
+      continue;
+    }
+    if (config.baseUrl === head.baseUrl && config.model === head.model) {
+      if (t !== head.tier) legs.push({ config, note: `same endpoint as ${head.tier}` });
       continue;
     }
     legs.push({ config });

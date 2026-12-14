@@ -70,15 +70,20 @@ import {
   CLOUD_API_KEY,
   CLOUD_BASE_URL,
   CLOUD_MODEL,
+  COMFY_URL,
+  EMBEDDINGS_URL,
   FAST_BASE_URL,
   FAST_MODEL,
+  IMAGE_BASE_URL,
   LOCAL_BASE_URL,
   LOCAL_MODEL,
+  MEETING_EXTRACT_BASE_URL,
+  TTS_BASE_URL,
   VISION_BASE_URL,
   VISION_MODEL,
 } from "./config.ts";
 import { registerProviderHosts } from "./acceptance.ts";
-import { endpointClass, guardEndpoint, pickOrRefuse, providersFromEnv, providerWarnings } from "./providers.ts";
+import { endpointClass, guardEndpoint, lookUpHomeNames, pickOrRefuse, providersFromEnv, providerWarnings } from "./providers.ts";
 import type { Provider, ProviderClass, ProviderId, SensitivityInput } from "./providers.ts";
 
 export type Tier = "deep" | "fast" | "standard" | "vision";
@@ -102,6 +107,24 @@ export interface TierConfig {
   tier: Tier;
 }
 
+/**
+ * The home names among this install's addresses, looked up once as this module loads (M1.15 B2): a bare or
+ * `.local`-style name is `local` only if every address it resolves to is this home's own, and `cloud` if the
+ * lookup fails or takes longer than `HOME_NAME_LOOKUP_MS`. Awaited here, at the top, because the class is read
+ * synchronously everywhere after this; an install that names its hosts by IP address (the usual one) looks
+ * nothing up and waits for nothing. The answers hold until the next restart.
+ */
+const HOME_NAMES = await lookUpHomeNames([
+  LOCAL_BASE_URL,
+  FAST_BASE_URL,
+  VISION_BASE_URL,
+  EMBEDDINGS_URL,
+  TTS_BASE_URL,
+  IMAGE_BASE_URL,
+  COMFY_URL,
+  MEETING_EXTRACT_BASE_URL,
+]);
+
 export const PROVIDERS: Provider[] = providersFromEnv({
   CLOUD_API_KEY,
   CLOUD_BASE_URL,
@@ -112,13 +135,13 @@ export const PROVIDERS: Provider[] = providersFromEnv({
   LOCAL_MODEL,
   VISION_BASE_URL,
   VISION_MODEL,
-});
+}, HOME_NAMES);
 
 // What acceptance is of: the host each provider points at now (src/acceptance.ts, M1.15).
 registerProviderHosts(PROVIDERS);
 
-// Said once, at boot, and nothing changes because of it: see "Where the class comes from" in
-// providers.ts. The routing table promised by M1.1 includes the accident this names.
+// Said once, at boot: a model-host setting whose address made it `cloud` (see "Where the class comes from" in
+// providers.ts). The class has already been decided; this says why private requests will be refused there.
 for (const w of providerWarnings(PROVIDERS)) console.warn(`[providers] ${w}`);
 
 const provider = (id: ProviderId): Provider | undefined => PROVIDERS.find((p) => p.id === id);
@@ -139,16 +162,18 @@ const standard: TierConfig = serving(provider("local") as Provider, "standard");
 /**
  * A role whose provider is missing. It carries `standard`'s address, as every unconfigured tier
  * always has (the boot banner and the router's "not configured" message read it), and the class
- * of the provider it stands for. Keeping `cloud` on an empty `deep` slot is what reproduces the
- * old routing exactly: a private request's fallbacks never list it, and a fallback leg that does
- * reach it is reported `via: "cloud"` and passes the cap check, as it did when both keyed on the
- * name. That leg re-sends to `standard`'s address; it is a known wart recorded in the routing
- * table. M1.5's ordered list keeps it, because dropping the empty slot changes rows a real install
- * produces (a fast tier and no key); that is a person's call (PLAN-open-work section 22, M1.1 (c)).
+ * of the provider it stands for, or `standard`'s if that is stricter: an empty slot holds standard's
+ * address, so it must never be more trusted than standard. (Without that, an empty `vision` slot would
+ * be `local` at a cloud `LOCAL_LLM_URL`, and `resolveTier` judges vision by its slot's class.)
+ *
+ * An empty slot is never sent to (2026-12-14, the owner's answer to M1.1 (c)): `orderFor` in router.ts
+ * keeps it only as a "not configured" note. It used to be sent to, so with a fast tier and no key a
+ * failed fast call tried standard twice, the second time reported `via: "cloud"`, checked against the
+ * cloud cap and counted as cloud tokens.
  */
 const empty = (tier: Tier, id: ProviderId, cls: ProviderClass): TierConfig => ({
   ...standard,
-  class: cls,
+  class: cls === "cloud" || standard.class === "cloud" ? "cloud" : "local",
   configured: false,
   provider: id,
   tier,
@@ -223,15 +248,15 @@ export const resolveTier = (tier: Tier, sensitivity: SensitivityInput): TierConf
 };
 
 /**
- * The class of a direct address (embeddings, speech, images, the extraction knob), judged against
- * this install's providers: a host the person declared local counts as local. See
- * `endpointClass` in providers.ts; M1.2 in PLAN-open-work section 22.
+ * The class of a direct address (embeddings, speech, images, the extraction knob), by its own address
+ * and the home-name lookups made at load (a name not looked up then is `cloud`). See `endpointClass`
+ * in providers.ts; M1.2 and M1.15 B2 in PLAN-open-work section 22.
  */
-export const classOfAddress = (url: string): ProviderClass => endpointClass(url, PROVIDERS);
+export const classOfAddress = (url: string): ProviderClass => endpointClass(url, HOME_NAMES);
 
 /** Throws `RailRefusal` unless `input` may go to the direct address `url`. `service` names it in the error. */
 export const guardAddress = (service: string, url: string, input: SensitivityInput, kind?: string): void =>
-  guardEndpoint(service, url, input, PROVIDERS, kind);
+  guardEndpoint(service, url, input, HOME_NAMES, kind);
 
 /** Whether an image can actually be looked at right now. */
 export const visionConfigured = (): boolean => vision.configured;

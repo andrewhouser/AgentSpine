@@ -607,6 +607,10 @@ export const NOTIFY_ON_SCHEDULE = (env.NOTIFY_ON_SCHEDULE ?? "false") === "true"
 // or secret in text a tool is about to send out, on the audit row. With this off, the default, it
 // only records. Card numbers are matched by the Luhn check, which one number in ten passes by
 // chance, so turn it on after a fortnight of `npm run outgoing` shows what the false positives are.
+// Since M1.3 (2026-12-14) this value also switches the pinned-run rail (src/outgoing-rail.ts): a run holding private
+// material that would send argument text off the machine asks (a chat) or is refused (no one to ask). Read here, not
+// through the Modes dial: that dial governs D3 only, and was already On at the author's host, so reusing it would
+// have skipped the week of log-only the owner asked for. Off, the rail only logs to `outgoing_asks`.
 export const OUTGOING_ENFORCE = (env.OUTGOING_ENFORCE ?? "false") === "true";
 export const OUTBOX_ENFORCE = (env.OUTBOX_ENFORCE ?? "false") === "true";
 

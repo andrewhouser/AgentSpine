@@ -1414,20 +1414,22 @@ This comes first because it stands alone and gives you the cloud harness soonest
   has no provider column, so the one `.env` cloud provider is counted by its rows' role stamp
   (`tier = 'deep'`, `store.ts`), and any other cloud provider is stopped whenever a cap is set. A
   `provider` column stamped in `llm.ts` goes with M1.5 (done 2026-12-13: caps now count per provider). (b) The accident (`LOCAL_LLM_URL` at a cloud
-  address is `local`) is unchanged in the table; the loader now warns at boot. Making the class follow
-  the address is a routing change for a person to decide. (c) An empty `deep` slot still keeps the
-  `cloud` class and standard's address, so when a fast tier fails with no key set, standard is tried
-  twice and the second try is reported `via: "cloud"`, checked against the cap and counted as cloud
-  tokens. It is in the recorded table; M1.5's ordered lists drop empty slots.
+  address is `local`): *built 2026-12-14 (M1.15 B2, the owner's answer): the class of a model-host setting follows
+  its address (`addressClass`), so that provider is `cloud`; the affected routing-table rows were re-recorded.* (c) An
+  empty `deep` slot kept the `cloud` class and standard's address, so when a fast tier failed with no key set,
+  standard was tried twice and the second try was reported `via: "cloud"`, checked against the cap and counted
+  as cloud tokens. *Fixed 2026-12-14 (the owner's answer): `orderFor` keeps an empty slot only as a "not
+  configured" note, never sent, so standard is tried once; the rows for a fast tier with no key were
+  re-recorded. An empty slot also never takes a class less strict than standard's.*
   (d) Still keyed on the name, outside M1.1's files: `cloudStatus` in `src/server.ts` (display) and the
   thinking switch in `src/llm.ts` (`isCloud`, M1.7).
 - **M1.2 [Fable, M]** Close the ways round the router: the direct client in `src/meetings/extract.ts`,
   spoken replies in `src/senses/voice.ts`, image generation, vision, and embeddings in `src/memory/rag.ts`,
   which today embeds private text at whatever address it is given.
   *Built 2026-12-13 (Fable). Every direct call now asks the same `mayCarry` as the router, with the class of
-  its address: `endpointClass` in `src/providers.ts` (local when the host is a declared-local provider's, the
-  model host on any port, or looks like this home's; anything else, and an address that does not parse,
-  is cloud), applied by `guardAddress` in `src/tiers.ts`. Embeddings: `getEmbedder(rail)` takes a sensitivity;
+  its address: `endpointClass` in `src/providers.ts` (since M1.15 B2, 2026-12-14, by the address alone, with
+  home names looked up at start: no longer local for being a declared-local provider's host; anything else,
+  and an address that does not parse, is cloud), applied by `guardAddress` in `src/tiers.ts`. Embeddings: `getEmbedder(rail)` takes a sensitivity;
   memories without `cloud_safe`, meeting text, project and inbox chunks and every recall query are private, and
   a cloud `EMBEDDINGS_URL` gives them no embedder, so the row is stored without a vector and recall uses
   keyword search; nothing is sent. Speech: `speak()` cannot tell what a reply holds, so it is treated as
@@ -1443,6 +1445,24 @@ This comes first because it stands alone and gives you the cloud harness soonest
   only, so a private run can send text out in a search query, a page address or a remote MCP call. Any tool
   that declares outgoing text to a destination that is not local is checked when the run is pinned.
   Decide per tool: refuse, ask, or allow. D17 waits on this.
+  *Built 2026-12-14, log-only (the owner's answer: ask). `src/outgoing-rail.ts`: every tool declares where its argument
+  text goes, in one table (`OUTGOING`; an MCP tool carries `Tool.outgoing`, a remote server's address or `none` for a
+  local one), and `test/outgoing-rail.test.mjs` fails on a tool that does not. The broker asks after the budget: a
+  pinned root run whose call sends text somewhere neither local nor the host of a provider accepted for every kind it
+  holds (never when sealed) is queued in a chat, past auto-approval, trust and pre-approval, with every field whole on
+  the card; any other run is refused with a reason the model can work around. Undeclared counts as every string to
+  somewhere unknown. Exempt: pushes (B6), `generate_image` (its own rail), Instagram (approved word for word). Behind
+  `OUTGOING_ENFORCE`, the `.env` value only: the D3 dial of that name was already On here and would have skipped the
+  log-only week. Off, each would-ask or would-refuse is a row in `outgoing_asks` (field names and lengths, the run's
+  kinds, never the text); `npm run outgoing` and `GET /api/outgoing-asks` read it. Left: the owner reads a week of the
+  log, chiefly how many asks the profile alone causes (C7 pins nearly every chat, so enforcing would ask on nearly
+  every search), decides whether some destinations are allowed, then sets `OUTGOING_ENFORCE=true`; D17 can proceed
+  after that review. Not covered: what a pushed commit holds (`git_write` declares the branch only), what a local MCP
+  server or a declared command reaches on its own, and Google's own services get no exemption (a Gmail search or a
+  calendar title from a pinned run asks), for the owner to weigh from the log. Found on the way: the study tools ask
+  a model whose privacy follows the topic, not the run's pin, so they are declared as going out (and over-ask for a
+  topic in a project) until `src/study/roles.ts` takes the run's rail. Bluesky and Threads text is no tool's argument
+  (a person writes it on a screen), so it is outside this rail.*
 - **M1.4 [Fable, M]** A "never leaves" mark on a project, covering its meetings and sources, which no
   acceptance unlocks. Every project you have starts marked. Without this, D3 would send workplace meetings
   to a cloud provider, because there is no workplace flag in the code today.
@@ -1489,8 +1509,8 @@ This comes first because it stands alone and gives you the cloud harness soonest
   provider still counts its older rows by `tier = 'deep'`. Proof: `test/provider-order.test.mjs` (the five
   claims), `test/provider-stay.test.mjs` (the agent loop carrying it), with `test/routing-table.test.mjs` unchanged. Behaviour changes: a classified limit is no longer
   retried in place; a fast-tier run whose fast server failed stays on standard for the rest of the run.
-  Left: (a) the empty `deep` slot wart (M1.1 (c)) is kept, because dropping it changes rows a real install
-  produces (fast set, no key); a person decides. (b) Lists beyond `.env` (a second cloud provider, a per-home
+  Left: (a) the empty `deep` slot wart (M1.1 (c)): *fixed 2026-12-14 on the owner's answer; an empty slot is a
+  "not configured" note in the list and is never sent to, so standard is tried once (rows re-recorded).* (b) Lists beyond `.env` (a second cloud provider, a per-home
   order) need the provider registry and M1.11's screen; `ProviderId` is still the four `.env` names. (c) Not
   built from PLATFORM section 7: one model lease at a time across a switch, skipping a provider whose context
   is too small for the thread, and the one push when the whole list is exhausted during unattended work.
@@ -1572,11 +1592,37 @@ This comes first because it stands alone and gives you the cloud harness soonest
   server answered; left with B6, which decides what a push may carry. **C4** no redirects on the model
   clients and direct endpoint fetches. **C5** the rail's files are on the protected list.
   Open, for the owner (one line each, with the read's recommendation):*
+  - **Owner's answers, 2026-12-14:** B2 yes, the class follows the address. B5 snapshot and restore
+    `POLICY_PATH` around every command (no signing). B6 leave pushes as they are: the owner accepts that APNs
+    carries their text. B7/M1.3 go ahead: a pinned run's outgoing argument is *asked* (confirmation queue,
+    showing the exact text), log-only first behind `OUTGOING_ENFORCE`. C7 both `profile.md` and earlier
+    images' descriptions are private, each with a kind. The empty `deep` slot is fixed (standard is tried
+    once). C2, C6, C8, C9 and C10 are not yet answered.
   - **B2** a provider's class follows the setting, and its host is then trusted for direct endpoints (a cloud
     `FAST_LLM_URL` makes that host's embeddings "local"; dotless names, `.local`/`.internal` and 100.64/10 class
     as local unresolved). Recommend: class follows the address, and resolve direct-endpoint names before trusting them.
+    *Built 2026-12-14: `addressClass` in `src/providers.ts` decides the class of `LOCAL_LLM_URL`, `FAST_LLM_URL` and
+    `VISION_LLM_URL` and of every direct endpoint, with no trust in a provider's host. Local: loopback, RFC 1918,
+    link-local, ULA, CGNAT (Tailscale) IP literals (IPv4-mapped included) and `localhost`; a bare or
+    `.local`/`.lan`/`.home`/`.internal`/`.home.arpa` name only if `dns.lookup` at load (tiers.ts, top-level await, 2 s
+    timeout, cached until restart) found every address local; anything else, a failed lookup and an unparseable
+    address are cloud. `OPENAI_API_KEY`'s provider stays cloud on any address. A cloud-classed model-host provider
+    gets no acceptance, so a private request with nothing local for its role is a `RailRefusal`; the boot warning
+    says so. Proof: `test/providers.test.mjs` (the ranges, the lookup with a stand-in resolver),
+    `test/rail-bypasses.test.mjs` (a cloud `FAST_LLM_URL` no longer vouches for its host's embeddings),
+    `test/routing-table.test.mjs` (the cloud-address rows re-recorded: `via: "cloud"`, private refused).*
   - **B5** `run_command` in another repo runs code the agent can edit, which can write the live `policy.json`
     (and so acceptance). Recommend: snapshot and restore `POLICY_PATH` around every command, or sign the record.
+    *Built 2026-12-14 (snapshot and restore, no signing): `keepingLiveFiles` in `src/protected-paths.ts` holds the
+    bytes (or absence) of the live `POLICY_PATH`, `MODES_PATH`, `PROFILE_PATH`, `GOALS_PATH` and `MEETING_MOVES_PATH`
+    before a command and, after it (thrown or timed out too), puts back any it changed, created, removed or relinked:
+    temp file plus rename, mode 0600, the changed copy kept under `data/put-back/` beside the policy, a line in the
+    tool's result and the server log. One baseline is shared while commands overlap. Wraps run_command, every
+    git_write verb (hooks) and scaffold_ios_app's XcodeGen run (`keepingLiveControl` in `src/tools/run-command.ts`).
+    Proof: `test/live-control-files.test.mjs`. The in-process writers (`setAcceptance`, the dials,
+    `applyProposal`) call `liveFileWritten`, which makes their write the new baseline, so a person's click made while a
+    command runs is kept (a revocation mid-build stays revoked; tested). Left: `agents/` and `settings/` are covered only for a command inside a checkout; a process
+    the command leaves behind can write after the put-back.*
   - **B6** pushes carry run summaries, digest text and notify bodies to APNs with no rail. Recommend: a generic
     body plus an in-app fetch when the run is pinned or sealed.
   - **B7** (= M1.3) tool arguments leave unchecked: search queries, `web_read`/`browser` URLs, remote MCP
@@ -1586,7 +1632,13 @@ This comes first because it stands alone and gives you the cloud harness soonest
   - **C6** `deniedContext` puts past denied targets (paths, names, URLs) into every system block, unpinned.
     Recommend: drop targets from private runs, or pin a run that carries them.
   - **C7** `profile.md` and earlier images' descriptions go to the cloud on unpinned deep runs; neither is one of
-    the six kinds. Recommend: decide; if private, give them a kind and pin.
+    the six kinds. Recommend: decide; if private, give them a kind and pin. *Built 2026-12-14 as answered: kinds
+    `profile` and `pictures` (not "images", the image-generation service name) in `src/source-kinds.ts`; a run whose
+    system block holds the profile, or whose context holds this turn's or an earlier image's description, starts
+    pinned with that kind, and `look_at_image` declares `pictures`. The prompt is unchanged; only the pin is new. Web,
+    Mac and iPhone list the kinds the server sends, so both appear on Settings → Models with no client change
+    (`test/c7-profile-pictures.test.mjs`). Consequence: nearly every chat is now pinned, so `deep` runs go local unless
+    the profile is accepted, memories from chats are no longer cloud-safe, and critiques stay local.*
   - **C8** private calls with no kinds (coach, whisper, thread summary, styles, profile) can never be opened by
     acceptance. Fails closed; recommend tagging their kinds when a person wants them in the cloud.
   - **C9** `applyProposal` writes `policy.json` without an atomic rename and through symlinks (promote.ts).

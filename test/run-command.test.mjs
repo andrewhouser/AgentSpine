@@ -12,6 +12,10 @@ import path from "node:path";
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-cmd-")));
 process.env.SPINE_DB_PATH = path.join(root, "t.db");
+
+// Every command this suite runs has the live control files put back around it (M1.15 B5). Pointed into the temp
+// folder, so a test run never snapshots, or puts back, the policy and dials of the machine it runs on.
+for (const name of ["POLICY_PATH", "MODES_PATH", "PROFILE_PATH", "MEETING_MOVES_PATH"]) process.env[name] ??= path.join(root, "live", name);
 // A secret the dashboard really does hold, so the env-scrubbing assertion below is testing
 // the thing that matters rather than a variable invented for the test.
 process.env.DASHBOARD_TOKEN = "tok-must-not-leak";

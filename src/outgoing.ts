@@ -80,6 +80,19 @@ export const stringLeaves = (value: unknown, depth = 0): string[] => {
 };
 
 /**
+ * The same strings, keyed by where they sit ("query", "filter.name"), for the pinned-run rail (M1.3): its card and log
+ * name each field, so a person reads "query: ..." rather than a bare list.
+ */
+export const argumentStrings = (value: unknown, at = "", depth = 0, out: Record<string, string> = {}): Record<string, string> => {
+  if (typeof value === "string") {
+    if (value.trim()) out[at || "args"] = value;
+  } else if (value && typeof value === "object" && depth <= 4) {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) argumentStrings(v, at ? `${at}.${k}` : k, depth + 1, out);
+  }
+  return out;
+};
+
+/**
  * The parts of a URL that can carry text out: the decoded values of its query string, and its fragment. Not the host
  * or the path, whose long ids (a 40-character commit, a video id) would trip the long-string rule on nearly every
  * page while carrying nothing anyone typed. Added 2026-11-25 for web_read and browser navigation (D3).

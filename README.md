@@ -1719,6 +1719,17 @@ or a secret. It only writes a note on the audit row until you set `OUTGOING_ENFO
 order and tracking numbers will sometimes look like card numbers. Read what it found with
 `npm run outgoing [days]`.
 
+A run that holds private material (mail, calendar, a meeting, your profile, an image you shared;
+see "Where your data lives") is also checked on what its tool calls would send: a search query, a page
+address, a remote MCP server's arguments, a weather place, a calendar title. When that text would
+go somewhere that is neither on your network nor a cloud provider you accepted for what the run
+holds, a chat asks you first, with the exact text on the card, and a scheduled job skips the call
+and carries on without it. Every tool declares where its arguments go (`src/outgoing-rail.ts`).
+This too only records until `OUTGOING_ENFORCE=true` (the `.env` value; the Modes dial covers the
+card-number check alone): `npm run outgoing` and `GET /api/outgoing-asks` show a week of what
+would have asked. Your profile now counts as private, so most chats are pinned: read how many asks
+come from the profile alone before turning it on.
+
 ### Web search vs. page reading — use the right tool
 
 The honest split, because public search engines serve a CAPTCHA to headless browsers:
@@ -2337,6 +2348,11 @@ Everything AgentSpine keeps (conversations, memories, meeting transcripts and re
 indexes, the confirmation queue) is on the Mac Mini that runs it: one SQLite file (`SPINE_DB_PATH`) and a few
 folders beside it. Nothing is uploaded anywhere except what a run sends to a model, and private material (see
 `CLAUDE.md`, local-first) never goes to the cloud tier.
+
+Your `profile.md` and the descriptions of images you shared count as private material too (from 2026-12-14): the
+profile is in nearly every chat, so nearly every chat now stays on the local model, `deep` ones included. Each has
+its own kind ("Profile", "Image descriptions") on Settings → Models, so you can accept a cloud
+provider for one without the other.
 
 **Protection is FileVault** (decided 2026-11-21). Turn it on for the Mini's startup disk and for any external
 volume the repository or database lives on, and keep the Mini's login protected. AgentSpine builds no

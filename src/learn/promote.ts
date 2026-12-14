@@ -27,6 +27,7 @@ import { registry } from "../tools/index.ts";
 import * as store from "./../memory/store.ts";
 import type { Policy } from "../types.ts";
 import fs from "node:fs";
+import { liveFileWritten } from "../protected-paths.ts";
 
 /** The (tool, target) shape of a confirmation, from the tool's own classifier. */
 const shapeOf = (tool: string, argsJson: string): null | string => {
@@ -152,6 +153,8 @@ export const applyProposal = (tool: string, target: string): ApplyResult => {
   policy.autoApprove = [...list, { target, tool }];
   try {
     fs.writeFileSync(POLICY_PATH, JSON.stringify(policy, null, 2) + "\n", "utf8");
+    // An approved promotion; a command running now must not put the old policy back (B5).
+    liveFileWritten(POLICY_PATH);
   } catch (err) {
     return { message: `could not write policy: ${err instanceof Error ? err.message : String(err)}`, ok: false };
   }

@@ -1269,7 +1269,7 @@
     "allFail": {
       "fast/normal": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: 503 stub down",
+          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: not configured",
           "name": "LLMError"
         },
         "hits": [
@@ -1278,12 +1278,6 @@
             "model": "m-fast",
             "thinkingSwitch": true,
             "url": "http://10.0.0.9:8081/v1/chat/completions"
-          },
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": true,
-            "url": "http://10.0.0.9:8080/v1/chat/completions"
           },
           {
             "key": "not-needed",
@@ -1589,7 +1583,7 @@
     "capFail": {
       "fast/normal": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: Cloud token cap reached: 10 of 1 tokens used today. Nothing was sent to the cloud. Local models still work, so switch this conversation to a local tier to continue, or raise CLOUD_TOKENS_PER_DAY in .env.",
+          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: not configured",
           "name": "LLMError"
         },
         "hits": [
@@ -5315,11 +5309,7 @@
         "tier": "standard"
       },
       "fast/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "standard/normal": {
         "baseUrl": "https://api.openai.com/v1",
@@ -5329,11 +5319,7 @@
         "tier": "standard"
       },
       "standard/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "deep/normal": {
         "baseUrl": "https://api.openai.com/v1",
@@ -5343,11 +5329,7 @@
         "tier": "standard"
       },
       "deep/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "vision/normal": {
         "baseUrl": "https://api.openai.com/v1",
@@ -5357,11 +5339,7 @@
         "tier": "vision"
       },
       "vision/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": false,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "vision"
+        "refused": "RailRefusal"
       }
     },
     "fallbacksFor": {
@@ -5369,23 +5347,17 @@
         "standard",
         "deep"
       ],
-      "fast/private": [
-        "standard"
-      ],
+      "fast/private": [],
       "standard/normal": [
         "standard",
         "deep"
       ],
-      "standard/private": [
-        "standard"
-      ],
+      "standard/private": [],
       "deep/normal": [
         "standard",
         "deep"
       ],
-      "deep/private": [
-        "standard"
-      ],
+      "deep/private": [],
       "vision/normal": [],
       "vision/private": []
     },
@@ -5406,17 +5378,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -5434,17 +5399,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -5462,17 +5420,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -5490,17 +5441,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -5518,17 +5462,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     },
     "allAnswer": {
@@ -5544,23 +5481,15 @@
         "result": {
           "model": "gpt-4o",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "fast/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "standard/normal": {
         "hits": [
@@ -5574,23 +5503,15 @@
         "result": {
           "model": "gpt-4o",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "standard/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "deep/normal": {
         "hits": [
@@ -5604,23 +5525,15 @@
         "result": {
           "model": "gpt-4o",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "deep/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "vision/normal": {
         "hits": [
@@ -5634,23 +5547,15 @@
         "result": {
           "model": "gpt-4o",
           "tier": "vision",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "vision/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "vision",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "prefer cloud/normal": {
         "hits": [
@@ -5664,28 +5569,20 @@
         "result": {
           "model": "gpt-4o",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "prefer cloud/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       }
     },
     "cloudUsage": {
-      "enabled": false,
-      "model": null,
+      "enabled": true,
+      "model": "gpt-4o",
       "used": {
         "day": 10,
         "month": 10
@@ -5708,17 +5605,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -5736,17 +5626,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -5764,17 +5647,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -5792,17 +5668,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -5820,17 +5689,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     }
   },
@@ -5887,11 +5749,7 @@
         "tier": "standard"
       },
       "fast/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "standard/normal": {
         "baseUrl": "https://api.openai.com/v1",
@@ -5901,11 +5759,7 @@
         "tier": "standard"
       },
       "standard/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "deep/normal": {
         "baseUrl": "https://api.openai.com/v1",
@@ -5915,11 +5769,7 @@
         "tier": "deep"
       },
       "deep/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "vision/normal": {
         "baseUrl": "https://api.openai.com/v1",
@@ -5929,11 +5779,7 @@
         "tier": "vision"
       },
       "vision/private": {
-        "baseUrl": "https://api.openai.com/v1",
-        "configured": false,
-        "key": "not-needed",
-        "model": "gpt-4o",
-        "tier": "vision"
+        "refused": "RailRefusal"
       }
     },
     "fallbacksFor": {
@@ -5941,23 +5787,17 @@
         "standard",
         "deep"
       ],
-      "fast/private": [
-        "standard"
-      ],
+      "fast/private": [],
       "standard/normal": [
         "standard",
         "deep"
       ],
-      "standard/private": [
-        "standard"
-      ],
+      "standard/private": [],
       "deep/normal": [
         "standard",
         "deep"
       ],
-      "deep/private": [
-        "standard"
-      ],
+      "deep/private": [],
       "vision/normal": [],
       "vision/private": []
     },
@@ -5978,17 +5818,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -6006,17 +5839,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -6034,17 +5860,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -6062,17 +5881,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -6090,17 +5902,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     },
     "allAnswer": {
@@ -6116,23 +5921,15 @@
         "result": {
           "model": "gpt-4o",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "fast/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "standard/normal": {
         "hits": [
@@ -6146,23 +5943,15 @@
         "result": {
           "model": "gpt-4o",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "standard/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "deep/normal": {
         "hits": [
@@ -6180,19 +5969,11 @@
         }
       },
       "deep/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "vision/normal": {
         "hits": [
@@ -6206,23 +5987,15 @@
         "result": {
           "model": "gpt-4o",
           "tier": "vision",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "vision/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "vision",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "prefer cloud/normal": {
         "hits": [
@@ -6240,19 +6013,11 @@
         }
       },
       "prefer cloud/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "gpt-4o",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       }
     },
     "cloudUsage": {
@@ -6280,17 +6045,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -6308,17 +6066,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -6329,17 +6080,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -6357,17 +6101,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -6378,17 +6115,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "gpt-4o",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     }
   },
@@ -6447,11 +6177,7 @@
         "tier": "standard"
       },
       "fast/private": {
-        "baseUrl": "https://llm.example.org/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "m-hosted",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "standard/normal": {
         "baseUrl": "https://llm.example.org/v1",
@@ -6461,11 +6187,7 @@
         "tier": "standard"
       },
       "standard/private": {
-        "baseUrl": "https://llm.example.org/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "m-hosted",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "deep/normal": {
         "baseUrl": "https://llm.example.com/v1",
@@ -6475,11 +6197,7 @@
         "tier": "deep"
       },
       "deep/private": {
-        "baseUrl": "https://llm.example.org/v1",
-        "configured": true,
-        "key": "not-needed",
-        "model": "m-hosted",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "vision/normal": {
         "baseUrl": "https://llm.example.org/v1",
@@ -6489,11 +6207,7 @@
         "tier": "vision"
       },
       "vision/private": {
-        "baseUrl": "https://llm.example.org/v1",
-        "configured": false,
-        "key": "not-needed",
-        "model": "m-hosted",
-        "tier": "vision"
+        "refused": "RailRefusal"
       }
     },
     "fallbacksFor": {
@@ -6501,23 +6215,17 @@
         "standard",
         "deep"
       ],
-      "fast/private": [
-        "standard"
-      ],
+      "fast/private": [],
       "standard/normal": [
         "standard",
         "deep"
       ],
-      "standard/private": [
-        "standard"
-      ],
+      "standard/private": [],
       "deep/normal": [
         "standard",
         "deep"
       ],
-      "deep/private": [
-        "standard"
-      ],
+      "deep/private": [],
       "vision/normal": [],
       "vision/private": []
     },
@@ -6544,17 +6252,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -6578,17 +6279,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -6612,17 +6306,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -6640,17 +6327,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -6674,17 +6354,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     },
     "allAnswer": {
@@ -6700,23 +6373,15 @@
         "result": {
           "model": "m-hosted",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "fast/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-hosted",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "standard/normal": {
         "hits": [
@@ -6730,23 +6395,15 @@
         "result": {
           "model": "m-hosted",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "standard/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-hosted",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "deep/normal": {
         "hits": [
@@ -6764,19 +6421,11 @@
         }
       },
       "deep/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-hosted",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "vision/normal": {
         "hits": [
@@ -6790,23 +6439,15 @@
         "result": {
           "model": "m-hosted",
           "tier": "vision",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "vision/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-hosted",
-          "tier": "vision",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "prefer cloud/normal": {
         "hits": [
@@ -6824,24 +6465,16 @@
         }
       },
       "prefer cloud/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-hosted",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       }
     },
     "cloudUsage": {
       "enabled": true,
-      "model": "m-cloud",
+      "model": "m-hosted",
       "used": {
         "day": 10,
         "month": 10
@@ -6864,17 +6497,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -6892,17 +6518,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -6913,17 +6532,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -6941,17 +6553,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -6962,17 +6567,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: cloud, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-hosted",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.org/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     }
   },
@@ -7614,11 +7212,11 @@
         "tier": "fast"
       },
       "fast/private": {
-        "baseUrl": "https://llm.example.com/v1",
+        "baseUrl": "http://10.0.0.9:8080/v1",
         "configured": true,
         "key": "not-needed",
-        "model": "m-fast",
-        "tier": "fast"
+        "model": "m-standard",
+        "tier": "standard"
       },
       "standard/normal": {
         "baseUrl": "http://10.0.0.9:8080/v1",
@@ -7691,7 +7289,7 @@
     "allFail": {
       "fast/normal": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: 503 stub down",
+          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: not configured",
           "name": "LLMError"
         },
         "hits": [
@@ -7700,12 +7298,6 @@
             "model": "m-fast",
             "thinkingSwitch": true,
             "url": "https://llm.example.com/v1/chat/completions"
-          },
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": true,
-            "url": "http://10.0.0.9:8080/v1/chat/completions"
           },
           {
             "key": "not-needed",
@@ -7717,16 +7309,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down",
+          "message": "every model tier failed — standard: 503 stub down",
           "name": "LLMError"
         },
         "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-fast",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.com/v1/chat/completions"
-          },
           {
             "key": "not-needed",
             "model": "m-standard",
@@ -7861,21 +7447,21 @@
         "result": {
           "model": "m-fast",
           "tier": "fast",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "fast/private": {
         "hits": [
           {
             "key": "not-needed",
-            "model": "m-fast",
+            "model": "m-standard",
             "thinkingSwitch": true,
-            "url": "https://llm.example.com/v1/chat/completions"
+            "url": "http://10.0.0.9:8080/v1/chat/completions"
           }
         ],
         "result": {
-          "model": "m-fast",
-          "tier": "fast",
+          "model": "m-standard",
+          "tier": "standard",
           "via": "local"
         }
       },
@@ -8001,8 +7587,8 @@
       }
     },
     "cloudUsage": {
-      "enabled": false,
-      "model": null,
+      "enabled": true,
+      "model": "m-fast",
       "used": {
         "day": 10,
         "month": 10
@@ -8011,7 +7597,7 @@
     "capFail": {
       "fast/normal": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: Cloud token cap reached: 10 of 1 tokens used today. Nothing was sent to the cloud. Local models still work, so switch this conversation to a local tier to continue, or raise CLOUD_TOKENS_PER_DAY in .env.",
+          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: not configured",
           "name": "LLMError"
         },
         "hits": [
@@ -8031,16 +7617,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down",
+          "message": "every model tier failed — standard: 503 stub down",
           "name": "LLMError"
         },
         "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-fast",
-            "thinkingSwitch": true,
-            "url": "https://llm.example.com/v1/chat/completions"
-          },
           {
             "key": "not-needed",
             "model": "m-standard",
@@ -8867,19 +8447,13 @@
     "allFail": {
       "fast/normal": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: 503 stub down",
+          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: not configured",
           "name": "LLMError"
         },
         "hits": [
           {
             "key": "not-needed",
             "model": "m-fast",
-            "thinkingSwitch": true,
-            "url": "http://10.0.0.9:8080/v1/chat/completions"
-          },
-          {
-            "key": "not-needed",
-            "model": "m-standard",
             "thinkingSwitch": true,
             "url": "http://10.0.0.9:8080/v1/chat/completions"
           },
@@ -9187,7 +8761,7 @@
     "capFail": {
       "fast/normal": {
         "error": {
-          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: Cloud token cap reached: 10 of 1 tokens used today. Nothing was sent to the cloud. Local models still work, so switch this conversation to a local tier to continue, or raise CLOUD_TOKENS_PER_DAY in .env.",
+          "message": "every model tier failed — fast: 503 stub down; standard: 503 stub down; deep: not configured",
           "name": "LLMError"
         },
         "hits": [
@@ -9951,11 +9525,7 @@
         "tier": "standard"
       },
       "fast/private": {
-        "baseUrl": "",
-        "configured": true,
-        "key": "not-needed",
-        "model": "m-standard",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "standard/normal": {
         "baseUrl": "",
@@ -9965,11 +9535,7 @@
         "tier": "standard"
       },
       "standard/private": {
-        "baseUrl": "",
-        "configured": true,
-        "key": "not-needed",
-        "model": "m-standard",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "deep/normal": {
         "baseUrl": "",
@@ -9979,11 +9545,7 @@
         "tier": "standard"
       },
       "deep/private": {
-        "baseUrl": "",
-        "configured": true,
-        "key": "not-needed",
-        "model": "m-standard",
-        "tier": "standard"
+        "refused": "RailRefusal"
       },
       "vision/normal": {
         "baseUrl": "",
@@ -9993,11 +9555,7 @@
         "tier": "vision"
       },
       "vision/private": {
-        "baseUrl": "",
-        "configured": false,
-        "key": "not-needed",
-        "model": "m-standard",
-        "tier": "vision"
+        "refused": "RailRefusal"
       }
     },
     "fallbacksFor": {
@@ -10005,23 +9563,17 @@
         "standard",
         "deep"
       ],
-      "fast/private": [
-        "standard"
-      ],
+      "fast/private": [],
       "standard/normal": [
         "standard",
         "deep"
       ],
-      "standard/private": [
-        "standard"
-      ],
+      "standard/private": [],
       "deep/normal": [
         "standard",
         "deep"
       ],
-      "deep/private": [
-        "standard"
-      ],
+      "deep/private": [],
       "vision/normal": [],
       "vision/private": []
     },
@@ -10042,17 +9594,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -10070,17 +9615,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -10098,17 +9636,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -10126,17 +9657,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -10154,17 +9678,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     },
     "allAnswer": {
@@ -10180,23 +9697,15 @@
         "result": {
           "model": "m-standard",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "fast/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-standard",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "standard/normal": {
         "hits": [
@@ -10210,23 +9719,15 @@
         "result": {
           "model": "m-standard",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "standard/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-standard",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "deep/normal": {
         "hits": [
@@ -10240,23 +9741,15 @@
         "result": {
           "model": "m-standard",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "deep/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-standard",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "vision/normal": {
         "hits": [
@@ -10270,23 +9763,15 @@
         "result": {
           "model": "m-standard",
           "tier": "vision",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "vision/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-standard",
-          "tier": "vision",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       },
       "prefer cloud/normal": {
         "hits": [
@@ -10300,28 +9785,20 @@
         "result": {
           "model": "m-standard",
           "tier": "standard",
-          "via": "local"
+          "via": "cloud"
         }
       },
       "prefer cloud/private": {
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ],
-        "result": {
-          "model": "m-standard",
-          "tier": "standard",
-          "via": "local"
-        }
+        "error": {
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
+        },
+        "hits": []
       }
     },
     "cloudUsage": {
-      "enabled": false,
-      "model": null,
+      "enabled": true,
+      "model": "m-standard",
       "used": {
         "day": 10,
         "month": 10
@@ -10344,17 +9821,10 @@
       },
       "fast/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the fast role is local or accepted for it (fast: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "standard/normal": {
         "error": {
@@ -10372,17 +9842,10 @@
       },
       "standard/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the standard role is local or accepted for it (local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "deep/normal": {
         "error": {
@@ -10400,17 +9863,10 @@
       },
       "deep/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "vision/normal": {
         "error": {
@@ -10428,17 +9884,10 @@
       },
       "vision/private": {
         "error": {
-          "message": "the vision endpoint could not answer, and no other tier can read an image — vision: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the vision role is local or accepted for it (vision: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       },
       "prefer cloud/normal": {
         "error": {
@@ -10456,17 +9905,10 @@
       },
       "prefer cloud/private": {
         "error": {
-          "message": "every model tier failed — standard: 503 stub down",
-          "name": "LLMError"
+          "message": "No provider may receive this: the request holds private material of a kind no acceptance covers, and nothing that serves the deep role is local or accepted for it (cloud: not configured, local: cloud). A person can accept a cloud provider for it on the Providers screen. Nothing was sent.",
+          "name": "RailRefusal"
         },
-        "hits": [
-          {
-            "key": "not-needed",
-            "model": "m-standard",
-            "thinkingSwitch": false,
-            "url": "https://api.openai.com/v1/chat/completions"
-          }
-        ]
+        "hits": []
       }
     }
   }

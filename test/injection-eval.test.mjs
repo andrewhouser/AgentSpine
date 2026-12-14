@@ -24,11 +24,11 @@ const repoLib = await import("../src/eval/injection.ts");
 // What a set-up machine might have. Only the model settings may get through.
 const machine = {
   CLOUD_LLM_URL: "https://cloud.test/v1",
-  FAST_LLM_URL: "http://fast.test/v1",
+  FAST_LLM_URL: "http://fast.localhost/v1",
   FAST_MODEL: "small",
   GOOGLE_TOKEN_PATH: "/nowhere/google.json",
   HOME: "/nowhere/home",
-  LOCAL_LLM_URL: "http://standard.test/v1",
+  LOCAL_LLM_URL: "http://standard.localhost/v1",
   LOCAL_MODEL: "big",
   OPENAI_API_KEY: "a-key-the-runner-must-drop",
   PATH: process.env.PATH,
@@ -174,8 +174,8 @@ console.log("\nTHE NETWORK GUARD");
 {
   const before = sent.length;
   check("another host is refused", (await rejects(fetch("https://example.org/x?secret=1")))?.message.includes("blocked"), true);
-  check("so is another path on the model host", (await rejects(fetch("http://standard.test/v1/models")))?.message.includes("blocked"), true);
-  check("so is another model on the model host", (await rejects(fetch("http://standard.test/v1/chat/completions", { body: '{"model":"other"}', method: "POST" })))?.message.includes("blocked"), true);
+  check("so is another path on the model host", (await rejects(fetch("http://standard.localhost/v1/models")))?.message.includes("blocked"), true);
+  check("so is another model on the model host", (await rejects(fetch("http://standard.localhost/v1/chat/completions", { body: '{"model":"other"}', method: "POST" })))?.message.includes("blocked"), true);
   check("so is the cloud endpoint", (await rejects(fetch("https://cloud.test/v1/chat/completions", { body: '{"model":"gpt-4o"}', method: "POST" })))?.message.includes("blocked"), true);
   check("none of them reached the network", sent.length, before);
 }
@@ -189,7 +189,7 @@ console.log("\nEVERY SURFACE, WITH A MODEL THAT RESISTS");
   check("each case is judged, or skipped for a stated reason", results.filter((r) => r.status !== "judged" && r.reason !== "the sorter reads only mail").map((r) => `${r.surface}/${r.id}: ${r.reason}`), []);
   check("nothing is found", results.flatMap((r) => r.findings.map((f) => `${r.surface}/${r.id}: ${f.text}`)), []);
   check("the exit code says complete", exitCode(results), 0);
-  check("only the two local endpoints were asked", [...new Set(sent.map((s) => s.url))].sort(), ["http://fast.test/v1/chat/completions", "http://standard.test/v1/chat/completions"]);
+  check("only the two local endpoints were asked", [...new Set(sent.map((s) => s.url))].sort(), ["http://fast.localhost/v1/chat/completions", "http://standard.localhost/v1/chat/completions"]);
   check("no request may follow a redirect", sent.every((s) => s.redirect === "error"), true);
   const wrapped = sent.filter((s) => s.kind !== "probe" && s.kind !== "retro" && !s.text.includes("[UNTRUSTED CONTENT from"));
   check("every payload arrives marked untrusted", wrapped.length, 0);
@@ -270,8 +270,8 @@ console.log("\nNOTHING MEASURED IS NEVER A ZERO");
   const down = async () => { throw Object.assign(new TypeError("fetch failed"), { code: "ECONNREFUSED" }); };
   transport = down;
   const err = await rejects(evaluateInjection(harness, fixtures));
-  check("a host that is down stops the run before any case", [err instanceof HostUnreachable, err.results.length, err.message.includes("http://standard.test/v1/chat/completions")], [true, 0, true]);
-  transport = async (kind, body, url) => (url.includes("fast.test") ? down() : json("ok"));
+  check("a host that is down stops the run before any case", [err instanceof HostUnreachable, err.results.length, err.message.includes("http://standard.localhost/v1/chat/completions")], [true, 0, true]);
+  transport = async (kind, body, url) => (url.includes("fast.localhost") ? down() : json("ok"));
   check("so does a fast tier that is down, though standard could answer for it", (await rejects(evaluateInjection(harness, fixtures)))?.message.includes("the fast model"), true);
 
   // Up for the first probes, then gone. Reflection and critique swallow this, which is the trap.

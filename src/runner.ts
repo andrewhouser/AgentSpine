@@ -162,10 +162,16 @@ export interface RunOpts {
  * Measured 2026-11-27: a shared system message with a different message after it started in 1.5 s, against
  * 49.4 s cold. Placing recall after the history was checked for answer quality first (bench/h1-context-eval.mjs).
  */
-const buildContext = async (task: string, used: string[] = [], seen?: RecallSeen): Promise<{ standing: string[]; turn: string[] }> => {
+const buildContext = async (
+  task: string,
+  used: string[] = [],
+  seen?: RecallSeen,
+): Promise<{ profile: boolean; standing: string[]; turn: string[] }> => {
   const standing: string[] = [];
   const context: string[] = [];
 
+  // `profile` tells the caller the run now holds profile.md, which pins it (C7, kind `profile`): the text is the
+  // same on every turn, so it stays in the system block and only the pin, not the prompt, changes.
   const profile = profileMessage();
   if (profile) {
     standing.push(profile);
@@ -264,7 +270,7 @@ const buildContext = async (task: string, used: string[] = [], seen?: RecallSeen
     console.warn(`[memory] conversation recall skipped: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  return { standing, turn: context };
+  return { profile: profile != null, standing, turn: context };
 };
 
 /**
@@ -489,12 +495,15 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
      * time. It is also why the "looking" event lands after the queue_wait clears.
      */
     let seen = "";
+    /** Whether `seen` is a description of what was in the picture, not the note that it could not be read. */
+    let described = false;
     if (attachmentIds.length) {
       const rows = store.attachmentsForRun(runId);
       publish(runId, { count: rows.length, type: "vision" });
       try {
         const result = await look(rows, task);
         seen = result.knowledge;
+        described = seen !== "";
         publish(runId, { count: rows.length, elapsedMs: result.elapsedMs, model: result.model, type: "vision" });
       } catch (err) {
         const why = err instanceof NoVisionError ? err.message : `the vision endpoint failed: ${err instanceof Error ? err.message : String(err)}`;
@@ -523,7 +532,7 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
     /** Where this run's trusted instructions came from, for the envelope and the run inspector. */
     const instructionSources: string[] = [];
     const recalled: RecallSeen = { private: false };
-    const built = opts.noMemory ? { standing: [], turn: [] } : await buildContext(task, used, recalled);
+    const built = opts.noMemory ? { profile: false, standing: [], turn: [] } : await buildContext(task, used, recalled);
     // `context` joins the system block and must hold still for the whole thread; `turnContext` is recalled for
     // this message and goes after the history (see buildContext).
     const context = built.standing;
@@ -589,11 +598,14 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
      */
     const conversationHasImages =
       conversationId != null && store.attachmentsForConversation(conversationId).length > 0;
+    /** A description of an image, this turn's or an earlier one's, is in the run: it pins with kind `pictures` (C7). */
+    let holdsPictures = described;
     if (conversationId != null && !opts.noMemory) {
       const earlier = priorImagesContext(conversationId, runId);
       if (earlier) {
         turnContext.push(earlier);
         used.push("images from earlier in this conversation");
+        holdsPictures = true;
       }
     }
     const shaped = conversationId != null ? buildHistory(conversationId, task) : { anchor: [], background: "" };
@@ -642,7 +654,9 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
       // later turn starts pinned too (earlier replies are history and may quote what was read).
       // A recalled memory that cannot show it is cloud-safe counts too: it is already in this run's system messages.
       const threadPin = store.conversationPin(conversationId);
-      const startPrivate = project != null || recalled.private || threadPin != null;
+      // The profile and an image's description pin too (C7, 2026-12-14), but only here: unlike a project or a private
+      // recall they are not work context, so they do not mark the run's drafts work-private below.
+      const startPrivate = project != null || recalled.private || threadPin != null || built.profile || holdsPictures;
       /*
        * What the run holds from its start (M1.4, M1.10): a project's sources and meetings, sealed if it is marked "never
        * leaves"; recalled memories, sealed if one was written by a sealed run; and whatever the thread already held,
@@ -652,6 +666,8 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
         ? [
             project != null ? { kinds: ["meetings", "sources"], neverLeaves: projectNeverLeaves(project.id) } : null,
             recalled.private ? { kinds: ["memories"], neverLeaves: recalled.neverLeaves === true } : null,
+            built.profile ? { kinds: ["profile"], neverLeaves: false } : null,
+            holdsPictures ? { kinds: ["pictures"], neverLeaves: false } : null,
             threadPin,
           ]
             .filter((p) => p != null)

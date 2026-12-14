@@ -79,13 +79,16 @@ check("the control-file constants are found where they are defined", filesMatchi
 console.log("\nCONTROL FILES: WHO CAN NAME THEM");
 // The path constants for policy.json, goals.md, agents/ and profile.md. Each may be named only by config
 // (which defines it) and by the one module that has a reason to. The three readers must never write.
+// run-command.ts since M1.15 B5: it lists the live control files so that every command (and git_write's hooks and
+// XcodeGen, through it) has them put back afterwards by keepingLiveFiles in protected-paths.ts. It names them to
+// guard them; it never writes them itself.
 const HOLDERS = {
   AGENTS_DIR: ["src/agents.ts", "src/config.ts"],
-  GOALS_PATH: ["src/config.ts", "src/spine.ts"],
+  GOALS_PATH: ["src/config.ts", "src/spine.ts", "src/tools/run-command.ts"],
   // acceptance.ts since M1.10: the record of a cloud provider a person accepted, written from one click.
   // write-file.ts since M1.15: it refuses the policy where .env actually puts it, so it names the path to refuse it.
-  POLICY_PATH: ["src/acceptance.ts", "src/config.ts", "src/learn/promote.ts", "src/tools/write-file.ts"],
-  PROFILE_PATH: ["src/config.ts", "src/memory/profile.ts"],
+  POLICY_PATH: ["src/acceptance.ts", "src/config.ts", "src/learn/promote.ts", "src/tools/run-command.ts", "src/tools/write-file.ts"],
+  PROFILE_PATH: ["src/config.ts", "src/memory/profile.ts", "src/tools/run-command.ts"],
 };
 for (const [name, expected] of Object.entries(HOLDERS)) {
   check(`${name} is named only by ${expected.map((f) => path.basename(f)).join(" and ")}`, filesMatching(new RegExp(`\\b${name}\\b`)), expected);
@@ -292,6 +295,7 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     // The trust dials (section 15, R3): it decides whether the outgoing check refuses, so it is a gate.
     "src/modes.ts",
     "src/outgoing.ts",
+    "src/outgoing-rail.ts",
     "src/projects/narrow-policy.ts",
     "src/projects/store.ts",
     "src/protected-paths.ts",
