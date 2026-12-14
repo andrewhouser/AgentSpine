@@ -6,10 +6,11 @@
  *
  *   - **Which tier should do this work** — a cost/latency question, answered by the
  *     caller (an agent's declared tier, the turn classifier, or an explicit override).
- *   - **Which tier is ALLOWED to see this** — a privacy question, answered by
- *     `sensitivity`. `"private"` can never resolve to the cloud tier no matter what the
- *     first question said. That pin lives in `resolveTier`, so there is exactly one place
- *     it can be got wrong.
+ *   - **Which provider is ALLOWED to see this** — a privacy question, answered by
+ *     `sensitivity` and the provider's class (src/providers.ts). `"private"` goes only to a
+ *     `local` provider, or a `cloud` one accepted for it (M1.10), no matter what the first
+ *     question said. `resolveTier` decides it, and `send` checks it again, because every
+ *     leg passes through `send` and a fallback must not be the way round it.
  *
  * Fallback is always *downward into local*: if the chosen tier's server is down we try
  * standard, and only reach for cloud when the caller allowed it. A tier being unreachable
@@ -18,6 +19,7 @@
  * `vision` is the exception, and `fallbacksFor` below is where it is made.
  */
 import { CloudCapError, guardCloudCall } from "./cloud-cap.ts";
+import { mayCarry, RailRefusal } from "./providers.ts";
 import { LLM_RETRIES, LLM_RETRY_BASE_MS } from "./config.ts";
 import { chatReply, clientFor, LLMError } from "./llm.ts";
 import type { ChatOpts, Msg } from "./llm.ts";
@@ -43,9 +45,9 @@ export type Sensitivity = "normal" | "private";
 export type Prefer = "cloud" | "local";
 
 export interface RouteOpts extends ChatOpts {
-  /** "cloud" tries the deep tier first (e.g. for a hard reasoning step). */
+  /** "cloud" asks for the deep role, which the cloud provider serves when there is one. */
   prefer?: Prefer;
-  /** "private" forbids the cloud tier entirely. */
+  /** "private" goes only to a local provider, or a cloud one accepted for it (src/providers.ts). */
   sensitivity?: Sensitivity;
   /** Which tier should do this work. Defaults to "standard". */
   tier?: Tier;
@@ -66,12 +68,16 @@ export interface RouteResult {
   via: "cloud" | "local";
 }
 
-const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts): Promise<RouteResult> => {
+const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts, sensitivity: Sensitivity): Promise<RouteResult> => {
+  // The rail, again. `resolveTier` and `fallbacksFor` already kept private content off any
+  // provider that may not carry it; this is the one place every leg passes, so a future caller
+  // that builds its own list cannot get round it. Unreachable today, and a refusal if reached.
+  if (!mayCarry(config, sensitivity)) throw new RailRefusal(config.tier, `${config.provider} is ${config.class}`);
   // The cloud token cap (src/cloud-cap.ts). Here rather than in route() because this is the one
   // place every cloud request passes through, fallback legs included, so a cap cannot be
-  // skipped by a call that reached `deep` as somebody's second choice. Throws before anything
-  // is sent; local tiers never reach it.
-  if (config.tier === "deep") guardCloudCall(opts.runId);
+  // skipped by a call that reached the cloud as somebody's second choice. Throws before
+  // anything is sent; local providers never reach it. Counted per provider.
+  if (config.class === "cloud") guardCloudCall(opts.runId, { provider: config.provider });
   // `tier` is stamped here rather than by the caller because this is the first point that
   // knows which tier is actually being asked. On a fallback the caller's answer is stale,
   // and a timing row blaming `fast` for a call that `standard` served would make the one
@@ -80,7 +86,7 @@ const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts): Promis
     ...opts,
     tier: config.tier,
   });
-  const via = config.tier === "deep" ? "cloud" : "local";
+  const via = config.class;
   // Written down against the run so the thread can say what really answered. A bookkeeping
   // failure must never fail the call it describes.
   if (opts.runId != null) {
@@ -104,11 +110,16 @@ const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts): Promis
  * also not retried; see the note at the catch below. When retries are
  * exhausted the last error propagates, and the tier-fallback loop in `route` takes over.
  */
-const sendWithRetry = async (config: TierConfig, messages: Msg[], opts: ChatOpts): Promise<RouteResult> => {
+const sendWithRetry = async (
+  config: TierConfig,
+  messages: Msg[],
+  opts: ChatOpts,
+  sensitivity: Sensitivity,
+): Promise<RouteResult> => {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= LLM_RETRIES; attempt++) {
     try {
-      return await send(config, messages, opts);
+      return await send(config, messages, opts, sensitivity);
     } catch (err) {
       lastErr = err;
       // A timeout is transient-looking but is NOT worth re-attempting here: it says this
@@ -146,10 +157,15 @@ const sendWithRetry = async (config: TierConfig, messages: Msg[], opts: ChatOpts
  * about content parts, sending whoever read it to look in entirely the wrong place.
  *
  * So: no fallbacks for vision. The honest failure is that there is nothing else that can see.
+ *
+ * For everything else the order is standard, then deep, minus any whose provider the rail
+ * forbids for this sensitivity. Today that drops `deep` from a private request's list because
+ * its provider is `cloud` (configured or not), not because of its name. M1.5 replaces the fixed
+ * pair with each role's ordered provider list and cool-downs.
  */
 export const fallbacksFor = (chosen: Tier, sensitivity: Sensitivity): Tier[] => {
   if (chosen === "vision") return [];
-  return sensitivity === "private" ? ["standard"] : ["standard", "deep"];
+  return (["standard", "deep"] as Tier[]).filter((t) => mayCarry(tierConfig(t), sensitivity));
 };
 
 export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<RouteResult> => {
@@ -157,16 +173,20 @@ export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<Rout
 
   // `prefer: "cloud"` is the older spelling of "use the deep tier" and still means it.
   const wanted = prefer === "cloud" ? "deep" : tier;
+  // Throws `RailRefusal` when no provider for the role may carry this; that reaches the caller
+  // as it is, since anything else would be sending it somewhere the rail forbids.
   const chosen = resolveTier(wanted, sensitivity);
 
   try {
-    return await sendWithRetry(chosen, messages, chatOpts);
+    return await sendWithRetry(chosen, messages, chatOpts, sensitivity);
   } catch (err) {
     // A cloud cap is a decision, not an outage, so it is not routed around. If the cloud was
     // the first choice the person (or the schedule's owner) is told and decides; quietly
     // answering from a local tier would run an unattended loop on a model nobody picked for it.
     // Reached as a fallback leg below, it is only one more tier that could not answer.
     if (err instanceof CloudCapError) throw err;
+    // Neither is the rail: a refusal is the answer, not an outage to route round.
+    if (err instanceof RailRefusal) throw err;
     // A stop is the user's decision too; another tier must not pick the turn back up.
     if (err instanceof StoppedError) throw err;
     // The chosen tier could not answer — down, or unable to finish inside its window. Try
@@ -194,7 +214,7 @@ export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<Rout
       }
       try {
         console.warn(`[router] ${chosen.tier} failed (${reason(err)}), falling back to ${next}`);
-        return await sendWithRetry(config, messages, chatOpts);
+        return await sendWithRetry(config, messages, chatOpts, sensitivity);
       } catch (fallbackErr) {
         failures.push(`${next}: ${reason(fallbackErr)}`);
         console.warn(`[router] fallback ${next} also failed: ${reason(fallbackErr)}`);

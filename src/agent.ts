@@ -775,7 +775,7 @@ const runAgentLoop = async (
 
   let tierCorrected = false;
   /** A `deep` task that a local model is serving: pinned private, or no cloud tier to send it to (LP2). */
-  const localDeep = (): boolean => tier === "deep" && resolveTier("deep", isPinned(rootId) ? "private" : "normal").tier !== "deep";
+  const localDeep = (): boolean => tier === "deep" && resolveTier("deep", isPinned(rootId) ? "private" : "normal").class === "local";
   /** The last tool call came back as an error, so the next step has something to work out. */
   let afterError = false;
 

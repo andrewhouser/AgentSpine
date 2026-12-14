@@ -43,13 +43,72 @@ export class LLMError extends Error {
    * instead of spending three full timeouts on the same wall.
    */
   readonly timedOut: boolean;
-  constructor(message: string, opts: { retryable?: boolean; timedOut?: boolean } = {}) {
+  /**
+   * What the provider said, carried through for the limit table (M1.6, PLAN-open-work section 22). The same
+   * status means different things: one provider's 429 is a rate limit with a reset time, another's is an unpaid
+   * bill, and only the headers and the error code tell them apart. Before 2026-12-13 the streaming path kept the
+   * status alone and the SDK path dropped all three. Nothing decides on these yet; `retryable` still does.
+   */
+  readonly status: null | number;
+  /** The rate-limit headers only (`retry-after`, `x-ratelimit-*`, `anthropic-ratelimit-*`, `ratelimit*`), lower-cased. */
+  readonly headers: Record<string, string>;
+  /** The provider's own error code or type (`rate_limit_exceeded`, `insufficient_quota`, `overloaded_error`…). */
+  readonly code: null | string;
+  constructor(message: string, opts: { code?: null | string; headers?: Record<string, string>; retryable?: boolean; status?: null | number; timedOut?: boolean } = {}) {
     super(message);
     this.name = "LLMError";
     this.retryable = opts.retryable ?? false;
     this.timedOut = opts.timedOut ?? false;
+    this.status = opts.status ?? null;
+    this.headers = opts.headers ?? {};
+    this.code = opts.code ?? null;
   }
 }
+
+const LIMIT_HEADER = /^(?:retry-after(?:-ms)?|x-ratelimit-.+|anthropic-ratelimit-.+|ratelimit(?:-.+)?)$/;
+
+/** The rate-limit headers of an answer, from a fetch `Headers`, the SDK's headers, or a plain record. */
+export const limitHeaders = (h: unknown): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (!h || typeof h !== "object") return out;
+  const entries: Iterable<[string, unknown]> =
+    typeof (h as Headers).forEach === "function" && typeof (h as Headers).get === "function"
+      ? (() => {
+          const list: [string, string][] = [];
+          (h as Headers).forEach((v, k) => list.push([k, v]));
+          return list;
+        })()
+      : Object.entries(h as Record<string, unknown>);
+  for (const [k, v] of entries) {
+    const key = k.toLowerCase();
+    if (LIMIT_HEADER.test(key) && (typeof v === "string" || typeof v === "number")) out[key] = String(v);
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)));
+};
+
+/** The error code or type from an error body (OpenAI: `error.code`/`error.type`; Anthropic: `error.type`), or null. */
+export const errorCode = (body: unknown): null | string => {
+  let j: unknown = body;
+  if (typeof body === "string") {
+    try {
+      j = JSON.parse(body);
+    } catch {
+      return null;
+    }
+  }
+  const e = (j as { error?: unknown })?.error ?? j;
+  if (!e || typeof e !== "object") return null;
+  const { code, type } = e as { code?: unknown; type?: unknown };
+  return typeof code === "string" && code ? code : typeof type === "string" && type ? type : null;
+};
+
+/** What the provider said, read off whatever was thrown: the SDK's APIError, or the streaming path's error. */
+const providerFacts = (err: unknown): { code: null | string; headers: Record<string, string>; status: null | number } => {
+  const e = err as { code?: unknown; error?: unknown; headers?: unknown; status?: unknown; type?: unknown; body?: unknown };
+  const status = typeof e?.status === "number" ? e.status : null;
+  const code = (typeof e?.code === "string" && e.code && !/^E[A-Z]+$/.test(e.code) ? e.code : null) ?? errorCode(e?.error) ?? errorCode(e?.body) ?? (typeof e?.type === "string" ? e.type : null);
+  return { code, headers: limitHeaders(e?.headers), status };
+};
 
 /**
  * Classify an error thrown by the OpenAI SDK / fetch layer as transient (worth retrying the
@@ -335,7 +394,7 @@ const readEventStream = async (res: Response, report: (text: string) => void): P
     const data = raw.slice(5).trim();
     if (data === "[DONE]") return true;
     const chunk = JSON.parse(data);
-    if (chunk.error) throw new LLMError(`the model server reported: ${chunk.error.message ?? JSON.stringify(chunk.error)}`);
+    if (chunk.error) throw new LLMError(`the model server reported: ${chunk.error.message ?? JSON.stringify(chunk.error)}`, { code: errorCode(chunk) });
     if (chunk.usage) usage = chunk.usage;
     const choice = chunk.choices?.[0];
     if (choice?.finish_reason) finishReason = choice.finish_reason;
@@ -413,7 +472,8 @@ const streamedCompletion = async (
     if (!res.ok) {
       const detail = (await res.text().catch(() => "")).slice(0, 300);
       // `status` is what isTransient reads to tell a 503 worth retrying from a 400 that is not.
-      throw Object.assign(new Error(`${res.status} ${detail}`.trim()), { status: res.status });
+      // The headers and the body's code go too: they are what tells a rate limit from a bill (M1.6).
+      throw Object.assign(new Error(`${res.status} ${detail}`.trim()), { body: detail, headers: limitHeaders(res.headers), status: res.status });
     }
     // A server that ignores `stream` still answered, so that reply is used as it is.
     if (!(res.headers.get("content-type") ?? "").includes("text/event-stream")) return (await res.json()) as Completion;
@@ -543,7 +603,7 @@ export const chatReply = async (
         : err instanceof Error
           ? err.message
           : String(err),
-      { retryable: isTransient(err), timedOut },
+      { ...providerFacts(err), retryable: isTransient(err), timedOut },
     );
   } finally {
     callEnded();

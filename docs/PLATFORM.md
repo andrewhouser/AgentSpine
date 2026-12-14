@@ -367,7 +367,10 @@ What the model layer must stop assuming, as a table of numbers in code and never
 
 An existing `.env` keeps working: a loader turns today's variables into providers (`LOCAL_LLM_URL` becomes a
 `local` provider with one slot that a run holds; `CLOUD_LLM_URL` with `OPENAI_API_KEY` becomes a `cloud` one)
-and a test proves the resulting routing table is the one in use today.
+and a test proves the resulting routing table is the one in use today (`test/routing-table.test.mjs`, M1.1).
+The class comes from the setting that declared the provider, not from its address, so the accident above is
+still in that table; the loader says so at boot when a `local` provider's address is not a home address, and
+whether the class should follow the address instead is left to a decision.
 
 ### Several providers, in order (added 2026-12-13)
 

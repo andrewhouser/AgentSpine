@@ -2295,3 +2295,13 @@ What is left is in `PLAN-open-work.md` section 20.
   dashboard-address check (`src/dashboard-address.ts`) compares addresses rather than strings (an
   IPv4-mapped `[::ffff:7f00:1]` was missed) and the browser tool and `web_read` resolve the name and check
   the address Chrome connected to (`serverAddr()`), so a name resolving here on the dashboard's port is refused.
+
+- **M1.12 [Opus, S] Embeddings carry the name of the model that made them. Done 2026-12-13.** Each vector
+  the embedder makes is marked with a short hash of the model's name, `toBlob` stores the mark in a 16-byte
+  header, and `cosine` scores two vectors from different models, or of different lengths, as 0 (it used to
+  compare over the shorter length), with one warning in the log. A mark on the vector rather than a column, so
+  the four tables that hold vectors and every reader are unchanged (`src/memory/rag.ts`,
+  `test/embedding-model.test.mjs`). A vector stored before this has no mark and is still compared unless its
+  length differs; a model change that keeps the length is the one case not caught for those rows, so re-embed
+  after one.
+

@@ -271,6 +271,7 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/outgoing.ts",
     "src/projects/narrow-policy.ts",
     "src/protected-paths.ts",
+    "src/providers.ts",
     "src/router.ts",
     "src/runner.ts",
     "src/secrets.ts",

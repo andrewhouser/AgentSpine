@@ -1,7 +1,8 @@
 /**
  * Private output pins the run that read it to the local model.
  *
- * `sensitivity: "private"` already means "never the cloud tier" (resolveTier refuses it), but
+ * `sensitivity: "private"` already means "only a local provider" (the rail in providers.ts, applied
+ * by resolveTier and again at the router's send), but
  * until now only calls that were private on their own, like meeting extraction, passed it. The
  * agent loop did not. A run that called `meeting_list` with a transcript put that transcript
  * in the message history, and the loop's next request carried it to whichever tier the task

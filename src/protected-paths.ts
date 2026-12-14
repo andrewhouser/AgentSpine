@@ -15,7 +15,7 @@
  *     the builder's check (`build-check.ts`), declared commands, `propose_change`, and the folder scoping they share;
  *   - the modules that hold the Google and Instagram write tokens, the browser, and the test that pins all of it;
  *   - (M0.5, 2026-12-13) what the multi-user work makes load-bearing: the model rail that keeps private text local
- *     (`router.ts`, `tiers.ts`, `llm.ts`, `cloud-cap.ts`, the embedder in `memory/rag.ts`), the API's own guard
+ *     (`router.ts`, `tiers.ts`, `providers.ts`, `llm.ts`, `cloud-cap.ts`, the embedder in `memory/rag.ts`), the API's own guard
  *     (`http-guard.ts`), `web_read`, and the settings and secrets readers and writers. The paths module, the route
  *     dispatcher, the plugin loader and `src/hub/` join as each appears. And the parity snapshot (M0.4), so the
  *     record of what the work must not change cannot be rewritten to match a change without a card.
@@ -59,6 +59,7 @@ export const PROTECTED_PATHS = [
   "src/outgoing.ts",
   "src/projects/narrow-policy.ts",
   "src/protected-paths.ts",
+  "src/providers.ts",
   "src/router.ts",
   "src/runner.ts",
   "src/secrets.ts",

@@ -54,20 +54,30 @@
  * With `FAST_LLM_URL` unset, `fast` resolves to `standard` and every routing decision
  * becomes a no-op. Nothing here has to be switched on for the system to work, and turning
  * the fast tier on later is one environment variable, not a code change.
+ *
+ * ## Tiers are roles; providers have the class (M1.1)
+ *
+ * A tier is now a *role* served by a provider (src/providers.ts), and the privacy rule is
+ * stated on the provider's class, `local` or `cloud`, never on the word `deep`. `deep` is still
+ * the role the cloud provider fills when `OPENAI_API_KEY` is set, and still the name stamped on
+ * its rows. Privacy, whether the cap applies, and `via` are decided by class; the cap's COUNT is
+ * still read from rows stamped `deep` (store.ts), because `llm_calls` has no provider column yet
+ * (M1.5). The routing
+ * this produces from today's `.env` is pinned by `test/routing-table.test.mjs`.
  */
 import {
   CLOUD_API_KEY,
   CLOUD_BASE_URL,
-  CLOUD_ENABLED,
   CLOUD_MODEL,
   FAST_BASE_URL,
   FAST_MODEL,
   LOCAL_BASE_URL,
   LOCAL_MODEL,
   VISION_BASE_URL,
-  VISION_ENABLED,
   VISION_MODEL,
 } from "./config.ts";
+import { pickOrRefuse, providersFromEnv, providerWarnings } from "./providers.ts";
+import type { Provider, ProviderClass, ProviderId } from "./providers.ts";
 
 export type Tier = "deep" | "fast" | "standard" | "vision";
 
@@ -76,33 +86,73 @@ export const TIERS: Tier[] = ["fast", "standard", "deep", "vision"];
 export interface TierConfig {
   apiKey: string;
   baseUrl: string;
+  /**
+   * The class of the provider this role's slot holds. An empty slot keeps the class of the
+   * provider it would hold: an unconfigured `deep` is `cloud`, so the rail treats the role the
+   * same whether or not a key is set. See `empty` below for why that matters.
+   */
+  class: ProviderClass;
   /** False when the tier has no endpoint of its own and falls back to another. */
   configured: boolean;
   model: string;
+  /** The provider in this role's slot, present or not. Caps count by it; acceptance (M1.10) asks by it. */
+  provider: ProviderId;
   tier: Tier;
 }
 
-const standard: TierConfig = {
-  apiKey: "not-needed",
-  baseUrl: LOCAL_BASE_URL,
+export const PROVIDERS: Provider[] = providersFromEnv({
+  CLOUD_API_KEY,
+  CLOUD_BASE_URL,
+  CLOUD_MODEL,
+  FAST_BASE_URL,
+  FAST_MODEL,
+  LOCAL_BASE_URL,
+  LOCAL_MODEL,
+  VISION_BASE_URL,
+  VISION_MODEL,
+});
+
+// Said once, at boot, and nothing changes because of it: see "Where the class comes from" in
+// providers.ts. The routing table promised by M1.1 includes the accident this names.
+for (const w of providerWarnings(PROVIDERS)) console.warn(`[providers] ${w}`);
+
+const provider = (id: ProviderId): Provider | undefined => PROVIDERS.find((p) => p.id === id);
+
+const serving = (p: Provider, tier: Tier): TierConfig => ({
+  apiKey: p.apiKey,
+  baseUrl: p.baseUrl,
+  class: p.class,
   configured: true,
-  model: LOCAL_MODEL,
-  tier: "standard",
-};
+  model: p.model,
+  provider: p.id,
+  tier,
+});
 
-const fast: TierConfig = FAST_BASE_URL
-  ? {
-      apiKey: "not-needed",
-      baseUrl: FAST_BASE_URL,
-      configured: true,
-      model: FAST_MODEL,
-      tier: "fast",
-    }
-  : { ...standard, tier: "fast", configured: false };
+// `local` always exists: config.ts gives LOCAL_LLM_URL a default.
+const standard: TierConfig = serving(provider("local") as Provider, "standard");
 
-const deep: TierConfig = CLOUD_ENABLED
-  ? { apiKey: CLOUD_API_KEY, baseUrl: CLOUD_BASE_URL, configured: true, model: CLOUD_MODEL, tier: "deep" }
-  : { ...standard, tier: "deep", configured: false };
+/**
+ * A role whose provider is missing. It carries `standard`'s address, as every unconfigured tier
+ * always has (the boot banner and the router's "not configured" message read it), and the class
+ * of the provider it stands for. Keeping `cloud` on an empty `deep` slot is what reproduces the
+ * old routing exactly: a private request's fallbacks never list it, and a fallback leg that does
+ * reach it is reported `via: "cloud"` and passes the cap check, as it did when both keyed on the
+ * name. That leg re-sends to `standard`'s address; it is a known wart recorded in the routing
+ * table, left for M1.5's ordered list rather than changed under a promise of "no change".
+ */
+const empty = (tier: Tier, id: ProviderId, cls: ProviderClass): TierConfig => ({
+  ...standard,
+  class: cls,
+  configured: false,
+  provider: id,
+  tier,
+});
+
+const fastP = provider("fast");
+const fast: TierConfig = fastP ? serving(fastP, "fast") : empty("fast", "fast", "local");
+
+const cloudP = provider("cloud");
+const deep: TierConfig = cloudP ? serving(cloudP, "deep") : empty("deep", "cloud", "cloud");
 
 /**
  * Unconfigured, this one keeps `standard`'s address like the others — but nothing reads it
@@ -110,13 +160,28 @@ const deep: TierConfig = CLOUD_ENABLED
  * when the answer is no. The shape is kept uniform so `describeTiers` and the boot banner
  * need no special case.
  */
-const vision: TierConfig = VISION_ENABLED
-  ? { apiKey: "not-needed", baseUrl: VISION_BASE_URL, configured: true, model: VISION_MODEL, tier: "vision" }
-  : { ...standard, tier: "vision", configured: false };
+const visionP = provider("vision");
+const vision: TierConfig = visionP ? serving(visionP, "vision") : empty("vision", "vision", "local");
 
 const BY_TIER: Record<Tier, TierConfig> = { deep, fast, standard, vision };
 
 export const tierConfig = (tier: Tier): TierConfig => BY_TIER[tier] ?? standard;
+
+/**
+ * Who may serve each role, in order. The rail picks the first that exists and may carry the
+ * request. `standard` last in `fast` and `deep` is the old "an unconfigured tier silently becomes
+ * standard", and also the old "private `deep` resolves to standard", now one rule instead of two.
+ * `vision` has no second entry: see "`vision` is not a rung" above.
+ */
+const CANDIDATES: Record<Tier, TierConfig[]> = {
+  deep: [deep, standard],
+  fast: [fast, standard],
+  standard: [standard],
+  vision: [vision],
+};
+
+/** Whether any cloud provider is configured at all: what "is there a cloud to plan for" means now. */
+export const cloudConfigured = (): boolean => PROVIDERS.some((p) => p.class === "cloud");
 
 /**
  * Whether a tier is worth routing to — it has its own endpoint AND that endpoint differs
@@ -131,21 +196,24 @@ export const tierIsDistinct = (tier: Tier): boolean => {
 /**
  * The tier a request should actually run on.
  *
- * `sensitivity: "private"` is a hard pin to local, by construction rather than by policy:
- * a private request can never be resolved to `deep`, whatever the caller asked for. This
- * is the same guarantee `reflect.ts` relies on, now enforced in one place.
+ * `sensitivity: "private"` is a hard rail, by construction rather than by policy: a private
+ * request resolves only to a `local` provider, or to a `cloud` one accepted for it (M1.10; none
+ * is yet), whatever the caller asked for. With no such provider for the role it throws
+ * `RailRefusal` rather than send anywhere else. This is the guarantee `reflect.ts` relies on,
+ * enforced in one place; the router checks it again at the send.
  */
 export const resolveTier = (tier: Tier, sensitivity: string): TierConfig => {
-  if (sensitivity === "private" && tier === "deep") return standard;
-  const resolved = tierConfig(tier);
   // `vision` is the one tier with no substitute. Quietly resolving it to `standard` would
   // send an image to a server that cannot read one, and the failure would arrive as an HTTP
   // 400 about content parts rather than as "no vision endpoint is configured". So it is
-  // returned as-is and the caller — which checked `visionConfigured()` before getting here —
-  // owns the honest message.
-  if (tier === "vision") return resolved;
-  // An unconfigured tier silently becomes standard — see "Degrading safely" above.
-  return resolved.configured ? resolved : standard;
+  // returned as-is, configured or not, and the caller — which checked `visionConfigured()`
+  // before getting here — owns the honest message. The rail still applies to it.
+  // Vision counts as present for the pick, so the rail decides and `configured` does not.
+  if (tier === "vision") {
+    pickOrRefuse(tier, [{ ...vision, configured: true }], sensitivity);
+    return vision;
+  }
+  return pickOrRefuse(tier, CANDIDATES[tier] ?? [standard], sensitivity);
 };
 
 /** Whether an image can actually be looked at right now. */

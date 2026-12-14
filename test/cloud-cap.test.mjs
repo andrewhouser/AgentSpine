@@ -172,7 +172,8 @@ const users = fs
   .sort();
 check("the router is the only caller of guardCloudCall", users, ["router.ts"]);
 const routerSource = read("router.ts");
-check("the router guards the deep tier before it sends", [routerSource.includes('if (config.tier === "deep") guardCloudCall(opts.runId);'), routerSource.indexOf("guardCloudCall(opts.runId)") < routerSource.indexOf("await chatReply(")], [true, true]);
+// By class since M1.1 (src/providers.ts), so a cloud provider in any role is guarded, counted as its own provider.
+check("the router guards every cloud provider before it sends", [routerSource.includes('if (config.class === "cloud") guardCloudCall(opts.runId, { provider: config.provider });'), routerSource.indexOf("guardCloudCall(opts.runId") < routerSource.indexOf("await chatReply(")], [true, true]);
 check("the runner does not push a second time for a cap stop", read("runner.ts").includes("!(err instanceof CloudCapError)"), true);
 check("the server checks the caps at boot", read("server.ts").includes("capsProblem()"), true);
 

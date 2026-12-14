@@ -2506,9 +2506,11 @@ Drafts are unchanged otherwise: nothing is sent.
   `@huggingface/transformers` was removed from this project for pulling four no-fix high
   vulnerabilities, and `npm audit` = 0 is a maintained value here, not a coincidence.
 
-  > Don't switch `EMBEDDINGS_MODEL` on a populated store. Different models produce
-  > different vector dimensions, and mixing them corrupts cosine ranking silently.
-  > `DELETE FROM memories` first.
+  > Switching `EMBEDDINGS_MODEL` on a populated store no longer corrupts ranking: since
+  > 2026-12-13 each vector records which model made it, and one from another model (or of
+  > another length) scores 0 instead of being compared. But those memories cannot be found by
+  > meaning until they are embedded again, so a switch still wants a re-embed (projects: re-index
+  > with force). Vectors stored before that date carry no record and are caught only by length.
 
 ## Security notes
 

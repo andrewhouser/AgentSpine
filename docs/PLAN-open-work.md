@@ -1409,6 +1409,18 @@ This comes first because it stands alone and gives you the cloud harness soonest
   or to an accepted `cloud` provider; no eligible provider is a refusal; nothing keys on the word `deep`;
   caps count per provider and stay a stop. A loader turns today's `.env` into providers, and a test proves
   your routing table is unchanged.
+  *Rail built 2026-12-13 (`src/providers.ts`; routing table pinned by `test/routing-table.test.mjs`). Left:*
+  (a) the count is per provider in shape only: `llm_calls`
+  has no provider column, so the one `.env` cloud provider is counted by its rows' role stamp
+  (`tier = 'deep'`, `store.ts`), and any other cloud provider is stopped whenever a cap is set. A
+  `provider` column stamped in `llm.ts` goes with M1.5. (b) The accident (`LOCAL_LLM_URL` at a cloud
+  address is `local`) is unchanged in the table; the loader now warns at boot. Making the class follow
+  the address is a routing change for a person to decide. (c) An empty `deep` slot still keeps the
+  `cloud` class and standard's address, so when a fast tier fails with no key set, standard is tried
+  twice and the second try is reported `via: "cloud"`, checked against the cap and counted as cloud
+  tokens. It is in the recorded table; M1.5's ordered lists drop empty slots.
+  (d) Still keyed on the name, outside M1.1's files: `cloudStatus` in `src/server.ts` (display) and the
+  thinking switch in `src/llm.ts` (`isCloud`, M1.7).
 - **M1.2 [Fable, M]** Close the ways round the router: the direct client in `src/meetings/extract.ts`,
   spoken replies in `src/senses/voice.ts`, image generation, vision, and embeddings in `src/memory/rag.ts`,
   which today embeds private text at whatever address it is given.
@@ -1428,7 +1440,11 @@ This comes first because it stands alone and gives you the cloud harness soonest
   drops the headers, so first carry the status, headers and error code through `LLMError`. Then the table
   per API kind, built from recorded real answers: rate limit with a reset (cool down until then), rate
   limit without (a doubling wait with a ceiling, one probe), quota or billing with no reset (broken until a
-  person fixes it), overloaded (retry here). Every boundary tested against the recordings.
+  person fixes it), overloaded (retry here). Every boundary tested against the recordings. *First half done
+  2026-12-13 (Opus): `LLMError` carries `status`, the rate-limit headers (`limitHeaders`) and the provider's error
+  code (`errorCode`) from the streaming, plain and SDK paths; nothing decides on them yet, and what is retried is
+  unchanged (`test/llm-error-facts.test.mjs`). Left: recording real answers from each provider (needs keys, so
+  yours), then the table and the cool-down state, which belong with M1.5's ordered list.*
 - **M1.7 [Opus, M]** Model profiles as a table in code: the thinking switch, what a request may carry,
   timeouts, context budgets, the compaction point. The tool-description mode is fixed per thread, not per
   provider. A conservative default for a model nobody has measured.
@@ -1445,8 +1461,6 @@ This comes first because it stands alone and gives you the cloud harness soonest
 - **M1.11 [Opus, M; You build]** The list on screen, all three clients: order the providers, see each one's
   state and when it comes back, accept or withdraw a provider per kind of content, and the one quiet line
   in a thread when the first choice did not answer.
-- **M1.12 [Opus, S]** Embeddings carry the name of the model that made them; a mismatch is refused, where
-  today it silently corrupts ranking.
 - **M1.13 [Sonnet, S]** `docs/MODELS.md` and `.env.example` rewritten around providers, your Mini's setup
   kept as the worked example.
 - **M1.14 [Opus, M; You run]** The answer-key and injection evals take a provider. You run them on the Mini

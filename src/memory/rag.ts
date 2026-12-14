@@ -10,6 +10,8 @@
  * install stays lean and vulnerability-free. Enable it with:
  *     npm i @huggingface/transformers
  */
+import { createHash } from "node:crypto";
+
 import { logDataEvent, rawDb } from "./store.ts";
 import { EMBEDDINGS_URL, EMBEDDINGS_MODEL, EMBEDDINGS_API_KEY, MEMORY_DEDUPE_THRESHOLD } from "../config.ts";
 
@@ -122,6 +124,34 @@ type Embedder = (text: string) => Promise<Float32Array>;
 let embedderPromise: Promise<Embedder | null> | null = null;
 let warnedNoDep = false;
 
+/**
+ * Which model made a vector (M1.12, PLAN-open-work section 22, 2026-12-13).
+ *
+ * Two models' vectors are not comparable, even at the same length: the numbers mean different things. Before
+ * this, changing `EMBEDDINGS_MODEL` left every stored vector in place and `cosine` compared them with the new
+ * model's queries (over the shorter length, if the lengths differed), and ranking went quietly wrong. Now each
+ * vector the embedder makes is marked with a short hash of the model's name, `toBlob` stores the mark in a
+ * 16-byte header, and `cosine` scores two vectors from different models, or of different lengths, as 0, so a
+ * stale vector never outranks a fresh one. It is a mark on the vector, not a column, so the four tables that hold
+ * vectors (memories, lesson cards, project chunks, inbox chunks) and every reader keep working unchanged.
+ *
+ * A vector stored before this has no mark. It is still compared, as before, unless its length differs. Changing
+ * the model without changing the length is the one case that is not caught for those old rows: re-embed them
+ * (projects: re-index with force) after a model change.
+ */
+const MARK = Buffer.from("ASEMBv1\0", "latin1"); // 8 bytes; then 8 bytes of the model hash; then the floats
+const HEADER = 16;
+const modelOf = new WeakMap<Float32Array, string>();
+const modelHash = (name: string): string => createHash("sha256").update(name).digest("hex").slice(0, 16);
+/** Mark a vector as made by this model. */
+const marked = (v: Float32Array, model: string): Float32Array => {
+  modelOf.set(v, modelHash(model));
+  return v;
+};
+/** An embedder whose every vector carries its model's mark. */
+const marking = (fn: Embedder, model: string): Embedder => async (text) => marked(await fn(text), model);
+let warnedMismatch = false;
+
 const normalize = (v: Float32Array): Float32Array => {
   let n = 0;
   for (let i = 0; i < v.length; i++) n += v[i] * v[i];
@@ -150,7 +180,7 @@ const loadEmbedder = async (): Promise<Embedder | null> => {
   // 1. An OpenAI-spec embeddings endpoint (preferred — no vulnerable native deps).
   if (EMBEDDINGS_URL) {
     console.log(`[rag] embeddings via ${EMBEDDINGS_URL} (${EMBEDDINGS_MODEL})`);
-    return httpEmbedder();
+    return marking(httpEmbedder(), EMBEDDINGS_MODEL);
   }
   // 2. A locally installed Transformers.js package (pulls a heavy native tree).
   for (const pkg of ["@huggingface/transformers", "@xenova/transformers"]) {
@@ -158,10 +188,10 @@ const loadEmbedder = async (): Promise<Embedder | null> => {
       const mod: any = await import(/* @vite-ignore */ pkg);
       const pipe = await mod.pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
       console.log(`[rag] embeddings via ${pkg} (local)`);
-      return async (text: string) => {
+      return marking(async (text: string) => {
         const out = await pipe(text, { pooling: "mean", normalize: true });
         return Float32Array.from(out.data as number[]);
-      };
+      }, "Xenova/all-MiniLM-L6-v2");
     } catch {
       /* try next package name */
     }
@@ -187,18 +217,41 @@ export const getEmbedder = (): Promise<Embedder | null> => (embedderPromise ??= 
 export type { Embedder };
 
 /** Test hook: replace the embedder with a deterministic one, so retrieval can be tested without a model. */
-export const __setEmbedderForTests = (fn: Embedder | null): void => {
-  embedderPromise = Promise.resolve(fn);
+export const __setEmbedderForTests = (fn: Embedder | null, model = "test-embedder"): void => {
+  embedderPromise = Promise.resolve(fn ? marking(fn, model) : null);
 };
 
-export const toBlob = (v: Float32Array): Buffer => Buffer.from(v.buffer, v.byteOffset, v.byteLength);
-export const fromBlob = (b: Buffer): Float32Array =>
-  new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
+export const toBlob = (v: Float32Array): Buffer => {
+  const floats = Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+  const model = modelOf.get(v);
+  return model ? Buffer.concat([MARK, Buffer.from(model, "hex"), floats]) : Buffer.from(floats);
+};
+export const fromBlob = (stored: Buffer | Uint8Array): Float32Array => {
+  // node:sqlite returns a Uint8Array, not a Buffer; wrapped (not copied) for `equals` and `toString("hex")`.
+  const b = Buffer.from(stored.buffer, stored.byteOffset, stored.byteLength);
+  if (b.byteLength >= HEADER && b.subarray(0, MARK.length).equals(MARK)) {
+    // Copied rather than viewed: the floats start 16 bytes in, and a view needs a 4-byte-aligned offset.
+    const v = new Float32Array(b.buffer.slice(b.byteOffset + HEADER, b.byteOffset + b.byteLength));
+    modelOf.set(v, b.subarray(MARK.length, HEADER).toString("hex"));
+    return v;
+  }
+  return b.byteOffset % 4 === 0 ? new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4) : new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+};
+/** The model mark a vector carries, as stored; null for one made before vectors were marked. Exported for tests. */
+export const vectorModel = (v: Float32Array): null | string => modelOf.get(v) ?? null;
+export const modelMarkFor = modelHash;
 
 export const cosine = (a: Float32Array, b: Float32Array): number => {
+  const [ma, mb] = [modelOf.get(a), modelOf.get(b)];
+  if (a.length !== b.length || (ma && mb && ma !== mb)) {
+    if (!warnedMismatch) {
+      warnedMismatch = true;
+      console.warn("[rag] a stored vector was made by another embedding model; it scores 0 until it is embedded again (M1.12)");
+    }
+    return 0;
+  }
   let dot = 0;
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) dot += a[i] * b[i];
+  for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
   return dot; // vectors are normalized, so dot product IS cosine similarity
 };
 

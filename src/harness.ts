@@ -20,7 +20,7 @@
  * either layer.
  */
 import fs from "node:fs";
-import { tierConfig } from "./tiers.ts";
+import { cloudConfigured } from "./tiers.ts";
 import type { Tier } from "./tiers.ts";
 import type { Policy, RunFacts } from "./types.ts";
 
@@ -271,10 +271,10 @@ export const summarizeCapabilities = (
 };
 
 /**
- * Whether the cloud tier could serve this run at all: a deep tier is configured and the run is
- * not pinned local. A fact for the model to plan with; the router enforces it either way.
+ * Whether a cloud provider could serve this run at all: one is configured and the run is not
+ * pinned local. A fact for the model to plan with; the router enforces it either way.
  */
-export const cloudAllowed = (ctx: HarnessContext, pinned: boolean): boolean => !(ctx.private || pinned) && tierConfig("deep").configured;
+export const cloudAllowed = (ctx: HarnessContext, pinned: boolean): boolean => !(ctx.private || pinned) && cloudConfigured();
 
 /**
  * The stable half. Keyed only on which tools are visible and whether a person is reading, never on
