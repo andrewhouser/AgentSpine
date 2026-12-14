@@ -21,6 +21,22 @@
   margin: 0 0 12px;
 }
 
+.toggle {
+  align-items: center;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  font-size: 0.875rem;
+  gap: 8px;
+}
+
+.toggle input {
+  accent-color: var(--accent);
+  height: 16px;
+  margin: 0;
+  width: 16px;
+}
+
 .note code {
   background: var(--bg-inset);
   border-radius: 4px;

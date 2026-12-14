@@ -677,12 +677,15 @@ export const api = {
 
   setOnTeam: (id: number, on: boolean) => post<Person>(`/api/people/${id}/team`, { on }),
 
+  /** The project's "never leaves" mark. A person's click only: no tool can change it (M1.4). */
+  setProjectNeverLeaves: (id: number, on: boolean) => post<{ id: number; neverLeaves: boolean }>(`/api/projects/${id}/never-leaves`, { on }),
   /** Name a speaker in a finished meeting; an empty name goes back to "Speaker N". */
   setSpeakerName: (id: number, index: number, name: string) =>
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),
   /** Take a waiting Bluesky or Threads post off the queue (skipped, so a seed does not bring it back). */
   skipSocial: (platform: SocialPlatform, id: string) => post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/skip`),
   socialQueue: (platform: SocialPlatform) => request<SocialQueue>(`/api/social/${platform}/queue`),
+
   /** Synthesise `text`. Resolves to WAV audio; rejects with the service's own reason. */
   speak: async (text: string): Promise<Blob> => {
     const token = getToken();
@@ -698,20 +701,20 @@ export const api = {
     }
     return res.blob();
   },
-
   /** Today plus what is ahead (section 15, R1). Seen and Later stay on the Today routes. */
   spine: () => request<Spine>("/api/spine"),
+
   starRun: (runId: number, starred: boolean) => post<{ ok: boolean }>(`/api/runs/${runId}/star`, { starred }),
 
   startDictation: () => post<{ device: string }>("/api/dictate/start"),
-
   startMeeting: (device: string, projectId: null | number, title?: string) =>
     post<{ meetingId: number }>("/api/meetings", { device, projectId, title }),
+
   status: () =>
     request<{ cloud?: { configured: boolean; host: null | string; model: null | string }; inbox?: null | number; lastRun?: FinishedRun | null; queue: { depth: number; running: boolean }; quiet?: boolean; schedules: number }>("/api/status"),
-
   stopDictation: () => post<{ text: string }>("/api/dictate/stop"),
   stopMeeting: () => post<{ meetingId: number }>("/api/meetings/stop"),
+
   /** Stop a running turn. It ends at its next safe point; the stream's run_end says "stopped". */
   stopRun: (runId: number) => post<{ ok: boolean }>(`/api/runs/${runId}/stop`),
 
@@ -729,8 +732,8 @@ export const api = {
   today: () => request<Today>("/api/today"),
 
   todayLater: (key: string, undo = false) => post<Today>("/api/today/later", { key, undo }),
-
   todayLaterClear: () => post<Today>("/api/today/later", { all: true, undo: true }),
+
   todaySeen: () => post<Today>("/api/today/seen"),
 
   toggleSchedule: (id: number, enabled: boolean) =>
@@ -743,7 +746,6 @@ export const api = {
     patch<BoardNote>(`/api/boards/notes/${id}`, fields),
 
   updateHeadsupDate: (id: number, edit: HeadsupDateEdit) => patch<HeadsupDates & { withdrawn: number }>(`/api/headsups/dates/${id}`, edit),
-
   updateProject: (id: number, fields: { instructions?: string; instructionsFile?: null | string; name?: string; transcriptRetentionDays?: null | number }) =>
     request<Project>(`/api/projects/${id}`, { body: JSON.stringify(fields), method: "PATCH" }),
   /**

@@ -467,6 +467,7 @@ const parseOr = async (messages: Msg[], opts: RouteOpts, read: (text: string, tr
     actualTier: result.tier,
     looped: result.looped,
     parsed: read(result.text, result.truncated, result.looped),
+    stayOn: result.stayOn,
     text: result.text,
     truncated: result.truncated,
     via: result.via,
@@ -787,6 +788,13 @@ const runAgentLoop = async (
   linkRun(runId, rootId);
 
   let tierCorrected = false;
+  /**
+   * The provider this run moved to when the first in its list could not answer (M1.5). Carried to every
+   * later step so the run stays where it switched, since the next provider has no cached prefix; the
+   * router still asks the rail of it each time, so a run that turns private moves off it. Per run: a
+   * thread's next run starts from the top of the list again.
+   */
+  let stayOn: string | undefined;
   /** A `deep` task that a local model is serving: pinned private, or no cloud tier to send it to (LP2). */
   const localDeep = (): boolean => tier === "deep" && resolveTier("deep", isPinned(rootId) ? "private" : "normal").class === "local";
   /** The last tool call came back as an error, so the next step has something to work out. */
@@ -879,7 +887,7 @@ const runAgentLoop = async (
 
     const thinkFirst = thinkNow({ afterError, localDeep: localDeep(), reask: false, step });
     afterError = false;
-    let { text, parsed, actualTier, via, truncated, looped } = await parseOr(messages, {
+    let { text, parsed, actualTier, via, truncated, looped, stayOn: moved } = await parseOr(messages, {
       purpose: "step",
       runId,
       step: step + 1,
@@ -887,7 +895,9 @@ const runAgentLoop = async (
       ...(thinkFirst ? { thinking: true } : {}),
       ...streaming,
       ...sens(),
+      stayOn,
     }, read);
+    stayOn = moved;
 
     // A malformed reply gets one retry a tier up. This is where small-model unreliability
     // is absorbed: a 3B that fumbles the JSON protocol costs one extra call rather than
@@ -906,7 +916,7 @@ const runAgentLoop = async (
       // out how often that is actually happening rather than to assume.
       // The re-ask sends the whole prompt again, so it is spent again.
       estimatedSpend += estimateTokens(messages) + estimateTokens([{ content: text, role: "assistant" }]);
-      ({ text, parsed, actualTier, via, truncated, looped } = await parseOr(messages, {
+      ({ text, parsed, actualTier, via, truncated, looped, stayOn: moved } = await parseOr(messages, {
         purpose: "step-reask",
         runId,
         step: step + 1,
@@ -916,7 +926,11 @@ const runAgentLoop = async (
         ...(thinkNow({ afterError: false, localDeep: localDeep(), reask: true, step }) ? { thinking: true } : {}),
         ...streaming,
         ...sens(),
+        stayOn,
       }, read));
+      // The re-ask asks a role one up, whose list starts elsewhere: it may move the run, but its first
+      // provider answering says nothing about the step's own list, so it never clears where the run is.
+      if (moved) stayOn = moved;
     }
 
     estimatedSpend += estimateTokens([{ content: text, role: "assistant" }]);

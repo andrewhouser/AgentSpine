@@ -426,7 +426,8 @@
       "prompt_tokens INTEGER",
       "completion_tokens INTEGER",
       "ok INTEGER NOT NULL DEFAULT 1",
-      "purpose TEXT"
+      "purpose TEXT",
+      "provider TEXT"
     ],
     "meeting_chat": [
       "id INTEGER PK1",

@@ -17,8 +17,15 @@
  * must never quietly upgrade a private request.
  *
  * `vision` is the exception, and `fallbacksFor` below is where it is made.
+ *
+ * Since M1.5 the fallback is a role's ordered list of providers (`orderFor`), walked by
+ * `walkProviders`: a provider at its limit or broken (src/provider-state.ts, read through the
+ * limit table in src/limit-table.ts) is passed over without a request, and a run that moved down
+ * stays where it moved (`stayOn`). PLATFORM section 7, "Several providers, in order".
  */
 import { CloudCapError, guardCloudCall } from "./cloud-cap.ts";
+import { apiKindOf, classify } from "./limit-table.ts";
+import { availability, claim, noteAnswered, noteBroken, noteLimited, settle } from "./provider-state.ts";
 import { mayCarry, RailRefusal } from "./providers.ts";
 import type { Carrying } from "./providers.ts";
 import { LLM_RETRIES, LLM_RETRY_BASE_MS } from "./config.ts";
@@ -58,6 +65,27 @@ export interface RouteOpts extends ChatOpts {
   sensitivity?: Sensitivity;
   /** Which tier should do this work. Defaults to "standard". */
   tier?: Tier;
+  /**
+   * The provider this run moved to earlier (`RouteResult.stayOn`), so it starts there rather than at the top
+   * of the list: the next provider has no cached prefix, so a run that switched stays switched until it ends
+   * (PLATFORM section 7). Ignored when that provider is not in this role's list, may not carry this request
+   * (the pin wins), or is not available. A thread's next run passes nothing and starts from the top.
+   */
+  stayOn?: string;
+}
+
+/**
+ * Why the first provider in the list did not answer: the data for the thread's quiet line ("Answered by B.
+ * A is at its limit until 3:10 pm"). Absent when the first provider answered.
+ */
+export interface FirstChoice {
+  provider: string;
+  /** At its limit, broken, failed this time, or the run had moved off it at an earlier step. */
+  reason: "broken" | "cooling" | "failed" | "moved";
+  /** ISO time a cool-down ends. */
+  until?: string;
+  /** What it said, as status and code, or the error. */
+  why?: string;
 }
 
 export interface RouteResult {
@@ -73,9 +101,21 @@ export interface RouteResult {
   /** Tokens the answering server reported for this call. See ChatReply in llm.ts. */
   usage?: { completionTokens: null | number; promptTokens: null | number };
   via: "cloud" | "local";
+  /** The provider that answered. */
+  provider: string;
+  /** Why not the first in the list, when it was not. */
+  firstChoice?: FirstChoice;
+  /** What the run should pass as `stayOn` next: the provider it moved to, or nothing when it is on the first. */
+  stayOn?: string;
 }
 
-const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts, sensitivity: Carrying | Sensitivity): Promise<RouteResult> => {
+const send = async (
+  config: TierConfig,
+  messages: Msg[],
+  opts: ChatOpts,
+  sensitivity: Carrying | Sensitivity,
+  firstChoice?: FirstChoice,
+): Promise<RouteResult> => {
   // The rail, again. `resolveTier` and `fallbacksFor` already kept private content off any
   // provider that may not carry it; this is the one place every leg passes, so a future caller
   // that builds its own list cannot get round it. Unreachable today, and a refusal if reached.
@@ -91,8 +131,10 @@ const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts, sensiti
   // knows which tier is actually being asked. On a fallback the caller's answer is stale,
   // and a timing row blaming `fast` for a call that `standard` served would make the one
   // table meant to settle arguments the source of a new one.
+  // `provider` likewise: it is what `llm_calls.provider` records, and what each provider's cap counts.
   const { looped, text, truncated, usage } = await chatReply(clientFor(config.baseUrl, config.apiKey), config.model, messages, {
     ...opts,
+    provider: config.provider,
     tier: config.tier,
   });
   const via = config.class;
@@ -100,12 +142,12 @@ const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts, sensiti
   // failure must never fail the call it describes.
   if (opts.runId != null) {
     try {
-      store.noteServed(opts.runId, { model: config.model, tier: config.tier, via });
+      store.noteServed(opts.runId, { firstChoice, model: config.model, provider: config.provider, tier: config.tier, via });
     } catch (err) {
       console.warn(`[router] could not note which model served run ${opts.runId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  return { looped, model: config.model, text, tier: config.tier, truncated, usage, via };
+  return { firstChoice, looped, model: config.model, provider: config.provider, text, tier: config.tier, truncated, usage, via };
 };
 
 /**
@@ -124,11 +166,12 @@ const sendWithRetry = async (
   messages: Msg[],
   opts: ChatOpts,
   sensitivity: Carrying | Sensitivity,
+  firstChoice?: FirstChoice,
 ): Promise<RouteResult> => {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= LLM_RETRIES; attempt++) {
     try {
-      return await send(config, messages, opts, sensitivity);
+      return await send(config, messages, opts, sensitivity, firstChoice);
     } catch (err) {
       lastErr = err;
       // A timeout is transient-looking but is NOT worth re-attempting here: it says this
@@ -136,7 +179,10 @@ const sendWithRetry = async (
       // the same prompt with the same window. Observed cost of treating it as retryable:
       // three full timeouts back to back before the first fallback was even tried. The
       // fallback below is the useful response to a timeout; a retry is pure latency.
-      const retryable = err instanceof LLMError && err.retryable && !err.timedOut;
+      // Nor is a limit or a broken provider (src/limit-table.ts): the same request would be refused the same
+      // way, so the walk below moves down at once. Before M1.6 a 429 was retried here like a dropped socket.
+      const verdict = err instanceof LLMError ? classify(apiKindOf(config), err).kind : "unmatched";
+      const retryable = err instanceof LLMError && err.retryable && !err.timedOut && verdict !== "rate_limit" && verdict !== "broken";
       if (!retryable || attempt === LLM_RETRIES) break;
       const wait = backoffMs(attempt + 1);
       console.warn(
@@ -169,16 +215,172 @@ const sendWithRetry = async (
  *
  * For everything else the order is standard, then deep, minus any whose provider the rail
  * forbids for this sensitivity. Today that drops `deep` from a private request's list because
- * its provider is `cloud` (configured or not), not because of its name. M1.5 replaces the fixed
- * pair with each role's ordered provider list and cool-downs.
+ * its provider is `cloud` (configured or not), not because of its name. `orderFor` below turns
+ * this into a role's ordered list (M1.5), and `walkProviders` walks it with cool-downs.
  */
 export const fallbacksFor = (chosen: Tier, sensitivity: Carrying | Sensitivity): Tier[] => {
   if (chosen === "vision") return [];
   return (["standard", "deep"] as Tier[]).filter((t) => mayCarry(tierConfig(t), sensitivity));
 };
 
+/** One entry of a role's ordered list. A `note` is a leg already decided against, with the reason to report. */
+export interface Leg {
+  config: TierConfig;
+  note?: string;
+}
+
+/**
+ * A role's ordered list of providers, as today's `.env` produces it: the provider `resolveTier` picks, then
+ * `fallbacksFor`'s, with a fallback at the first one's address and model reported rather than sent (an
+ * unconfigured tier carries standard's address, see tiers.ts "Degrading safely"). This is the order the
+ * router always walked, now a value, so the routing table (test/routing-table.test.mjs) pins it unchanged.
+ *
+ * The comparison is with the FIRST provider, not the one before, which keeps the recorded wart: with no cloud
+ * key, `deep`'s empty slot carries standard's address, so a failed `fast` call tries standard twice and the
+ * second counts as cloud. Dropping empty slots would change rows a real install produces (a fast tier and no
+ * key), so it waits for a person to decide (PLAN-open-work section 22, M1.1 left (c)).
+ *
+ * Throws `RailRefusal` when nothing serving the role may carry the request.
+ */
+export const orderFor = (wanted: Tier, sensitivity: Carrying | Sensitivity): Leg[] => {
+  const head = resolveTier(wanted, sensitivity);
+  const legs: Leg[] = [{ config: head }];
+  for (const t of fallbacksFor(head.tier, sensitivity)) {
+    const config = tierConfig(t);
+    if (config.baseUrl === head.baseUrl && config.model === head.model) {
+      // WHY it was skipped is what the error used to lack: "deep: not configured" is the difference
+      // between "the cloud was tried and refused us" and "there was never a cloud to try".
+      if (t !== head.tier) legs.push({ config, note: config.configured ? `same endpoint as ${head.tier}` : "not configured" });
+      continue;
+    }
+    legs.push({ config });
+  }
+  return legs;
+};
+
+const clock = (ms: number): string => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+/** Learn from a failure what the limit table says about the provider. Only a provider that exists has state. */
+const learn = (config: TierConfig, err: unknown): void => {
+  if (!config.configured || !(err instanceof LLMError)) return;
+  const v = classify(apiKindOf(config), err);
+  if (v.kind === "rate_limit") noteLimited(config.provider, v.until, v.why);
+  else if (v.kind === "broken") noteBroken(config.provider, v.why);
+};
+
+/**
+ * Walk a role's ordered list (PLATFORM section 7, "Several providers, in order"): the first provider that is
+ * eligible and available answers, and a failure moves down.
+ *
+ * - **Eligible** is the rail, asked of every leg: one that may not carry this request is passed over, so a
+ *   fallback never widens what may leave. With no eligible leg at all it is a `RailRefusal`.
+ * - **Available** is src/provider-state.ts: a provider cooling down or broken is passed over without a
+ *   request. One whose cool-down has ended is probed by this request alone.
+ * - **A switch happens only here**, between calls, never inside one: a call that fails has ended, and the
+ *   next leg is sent the same `messages`, so the system block is byte-identical on whichever provider
+ *   answers. The run then carries `stayOn` and starts there at its next step.
+ * - **Not a fall-through**: a stop, the rail, and a token cap on the first provider actually tried. A cap is
+ *   a decision: the person (or the schedule's owner) is told and decides, and quietly answering elsewhere
+ *   would run an unattended loop on a model nobody picked for it. Reached after another leg failed, a cap is
+ *   one more provider that could not answer, as before.
+ *
+ * Every tried leg's failure is kept. This used to be a bare `catch {}` that rethrew the FIRST tier's error,
+ * so a run where the local model timed out and the cloud key was then rejected reported only "Request timed
+ * out.": what reaches the person now names each tier and what it said.
+ */
+export const walkProviders = async (
+  role: Tier,
+  list: Leg[],
+  messages: Msg[],
+  opts: ChatOpts,
+  sensitivity: Carrying | Sensitivity,
+  stayOn?: string,
+): Promise<RouteResult> => {
+  const legs = list.filter((l) => mayCarry(l.config, sensitivity));
+  if (!legs.length) {
+    throw new RailRefusal(
+      role,
+      list.map((l) => `${l.config.provider}: ${l.config.class}`).join(", ") || "none",
+      typeof sensitivity === "string" ? {} : sensitivity,
+    );
+  }
+  const head = legs[0].config;
+  /** Why `provider` is not answering, from its state; `otherwise` when it has none (it failed, or was left). */
+  const stateOf = (provider: string, otherwise: string | null): FirstChoice => {
+    const a = availability(provider);
+    if (a.ok) return otherwise == null ? { provider, reason: "moved" } : { provider, reason: "failed", why: otherwise };
+    return a.reason === "broken"
+      ? { provider, reason: "broken", why: a.why }
+      : { provider, reason: "cooling", until: new Date(a.until).toISOString(), why: a.why };
+  };
+  const whyNotFirst = (): FirstChoice => (head.configured ? stateOf(head.provider, null) : { provider: head.provider, reason: "moved" });
+  let start = 0;
+  if (stayOn && stayOn !== head.provider) {
+    const i = legs.findIndex((l) => !l.note && l.config.configured && l.config.provider === stayOn);
+    if (i > 0 && availability(stayOn).ok) start = i;
+  }
+  let firstChoice: FirstChoice | undefined = start > 0 ? whyNotFirst() : undefined;
+  const failures: string[] = [];
+  let firstErr: unknown = null;
+  let tried = 0;
+  let previous = "";
+  // From where the run is, down the list, then round to the ones above it: a run that moved off the first
+  // provider must not fail a step the first could now answer (before M1.5 every step started at the top).
+  const order = [...legs.slice(start), ...legs.slice(0, start)];
+  for (const { config, note } of order) {
+    if (note) {
+      failures.push(`${config.tier}: ${note}`);
+      continue;
+    }
+    let probe = false;
+    if (config.configured) {
+      const a = claim(config.provider);
+      if (!a.ok) {
+        const until = a.reason === "cooling" ? a.until : null;
+        failures.push(`${config.tier}: ${config.provider} ${until != null ? `is at its limit until ${clock(until)}` : "is broken"} (${a.why})`);
+        firstChoice ??= stateOf(config.provider, null);
+        continue;
+      }
+      probe = a.probe;
+    }
+    const isFirstTry = tried === 0;
+    tried++;
+    if (!isFirstTry) console.warn(`[router] ${previous} failed (${reason(firstErr)}), falling back to ${config.tier}`);
+    try {
+      const r = await sendWithRetry(config, messages, opts, sensitivity, config.provider === head.provider ? undefined : firstChoice);
+      if (config.configured) noteAnswered(config.provider);
+      return { ...r, ...(config.provider !== head.provider ? { stayOn: config.provider } : {}) };
+    } catch (err) {
+      if (err instanceof RailRefusal || err instanceof StoppedError) throw err;
+      if (err instanceof CloudCapError && isFirstTry) throw err;
+      learn(config, err);
+      if (firstErr == null) firstErr = err;
+      failures.push(`${config.tier}: ${reason(err)}`);
+      if (!isFirstTry) console.warn(`[router] fallback ${config.tier} also failed: ${reason(err)}`);
+      // What it said just now decides the reason: at its limit (and until when), broken, or failed this once.
+      firstChoice ??= config.configured ? stateOf(config.provider, reason(err)) : { provider: config.provider, reason: "failed", why: reason(err) };
+      previous = config.tier;
+    } finally {
+      // A probe that ended without a verdict on the limit (a stop, our own timeout, an overloaded answer)
+      // gives the probe back; one that answered or was limited again has already been decided.
+      if (probe) settle(config.provider);
+    }
+  }
+  if (tried === 0) {
+    throw new LLMError(`no provider for the ${role} role is available — ${failures.join("; ")}`, { retryable: false });
+  }
+  const message =
+    head.tier === "vision"
+      ? `the vision endpoint could not answer, and no other tier can read an image — ${failures.join("; ")}`
+      : `every model tier failed — ${failures.join("; ")}`;
+  throw new LLMError(message, {
+    retryable: firstErr instanceof LLMError && firstErr.retryable,
+    timedOut: firstErr instanceof LLMError && firstErr.timedOut,
+  });
+};
+
 export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<RouteResult> => {
-  const { neverLeaves, prefer = "local", sensitivity: level = "normal", tier = "standard", ...chatOpts } = opts;
+  const { neverLeaves, prefer = "local", sensitivity: level = "normal", stayOn, tier = "standard", ...chatOpts } = opts;
   // What the rail weighs at every leg below. A never-leaves call is private as well, so code that
   // only knows "private" (the fallback list, the cap) treats it at least that strictly.
   const sensitivity: Carrying | Sensitivity = neverLeaves ? { neverLeaves: true, sensitivity: "private" } : level;
@@ -187,58 +389,5 @@ export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<Rout
   const wanted = prefer === "cloud" ? "deep" : tier;
   // Throws `RailRefusal` when no provider for the role may carry this; that reaches the caller
   // as it is, since anything else would be sending it somewhere the rail forbids.
-  const chosen = resolveTier(wanted, sensitivity);
-
-  try {
-    return await sendWithRetry(chosen, messages, chatOpts, sensitivity);
-  } catch (err) {
-    // A cloud cap is a decision, not an outage, so it is not routed around. If the cloud was
-    // the first choice the person (or the schedule's owner) is told and decides; quietly
-    // answering from a local tier would run an unattended loop on a model nobody picked for it.
-    // Reached as a fallback leg below, it is only one more tier that could not answer.
-    if (err instanceof CloudCapError) throw err;
-    // Neither is the rail: a refusal is the answer, not an outage to route round.
-    if (err instanceof RailRefusal) throw err;
-    // A stop is the user's decision too; another tier must not pick the turn back up.
-    if (err instanceof StoppedError) throw err;
-    // The chosen tier could not answer — down, or unable to finish inside its window. Try
-    // standard, then — only if this isn't private — deep. Each fallback tier gets its own retry budget for the same reason: the
-    // fallback is worth nothing if a single blip on it fails the run too.
-    //
-    // Every leg's failure is kept. This used to be a bare `catch {}` that rethrew the FIRST
-    // tier's error, so a run where the local model timed out and the cloud key was then
-    // rejected reported only "Request timed out." — the cloud leg left no trace at all, in
-    // the log or on screen, and there was no way to tell from the dashboard whether it had
-    // even been attempted. What reaches the user now names each tier and what it said.
-    const fallbacks = fallbacksFor(chosen.tier, sensitivity);
-    const failures = [`${chosen.tier}: ${reason(err)}`];
-    for (const next of fallbacks) {
-      const config = tierConfig(next);
-      // An unconfigured tier carries standard's address (see tiers.ts "Degrading safely"),
-      // so both of these are the same skip — but WHY it was skipped is the thing that was
-      // missing from the error. "deep: not configured" is the difference between "the cloud
-      // was tried and refused us" and "there was never a cloud to try".
-      if (config.baseUrl === chosen.baseUrl && config.model === chosen.model) {
-        if (next !== chosen.tier) {
-          failures.push(`${next}: ${config.configured ? `same endpoint as ${chosen.tier}` : "not configured"}`);
-        }
-        continue;
-      }
-      try {
-        console.warn(`[router] ${chosen.tier} failed (${reason(err)}), falling back to ${next}`);
-        return await sendWithRetry(config, messages, chatOpts, sensitivity);
-      } catch (fallbackErr) {
-        failures.push(`${next}: ${reason(fallbackErr)}`);
-        console.warn(`[router] fallback ${next} also failed: ${reason(fallbackErr)}`);
-      }
-    }
-    const message =
-      chosen.tier === "vision"
-        ? `the vision endpoint could not answer, and no other tier can read an image — ${failures.join("; ")}`
-        : `every model tier failed — ${failures.join("; ")}`;
-    throw new LLMError(message, {
-      retryable: err instanceof LLMError && err.retryable,
-      timedOut: err instanceof LLMError && err.timedOut,
-    });
-  }
+  return walkProviders(wanted, orderFor(wanted, sensitivity), messages, chatOpts, sensitivity, stayOn);
 };

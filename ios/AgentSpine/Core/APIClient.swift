@@ -1539,6 +1539,13 @@ final class APIClient {
         )
     }
 
+    /// Turn the project's "never leaves this machine" switch on or off. The server answers {id, neverLeaves}.
+    func setProjectNeverLeaves(id: Int, on: Bool) async throws {
+        try await sendRaw(
+            jsonRequest("/api/projects/\(id)/never-leaves", method: "POST", body: ["on": on])
+        )
+    }
+
     /// What is kept, and for how long, per kind of thing. Read-only.
     func retentionRules() async throws -> [RetentionRule] {
         try await send(request("/api/retention"), as: [RetentionRule].self)

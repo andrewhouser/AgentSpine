@@ -1413,7 +1413,7 @@ This comes first because it stands alone and gives you the cloud harness soonest
   (a) the count is per provider in shape only: `llm_calls`
   has no provider column, so the one `.env` cloud provider is counted by its rows' role stamp
   (`tier = 'deep'`, `store.ts`), and any other cloud provider is stopped whenever a cap is set. A
-  `provider` column stamped in `llm.ts` goes with M1.5. (b) The accident (`LOCAL_LLM_URL` at a cloud
+  `provider` column stamped in `llm.ts` goes with M1.5 (done 2026-12-13: caps now count per provider). (b) The accident (`LOCAL_LLM_URL` at a cloud
   address is `local`) is unchanged in the table; the loader now warns at boot. Making the class follow
   the address is a routing change for a person to decide. (c) An empty `deep` slot still keeps the
   `cloud` class and standard's address, so when a fast tier fails with no key set, standard is tried
@@ -1464,12 +1464,32 @@ This comes first because it stands alone and gives you the cloud harness soonest
   memories written by a sealed run are only non-`cloud_safe`; these calls about a project's material are private
   but not sealed: `reflect.ts`, `judge.ts`, `dispatch.ts`, `memory/summarize.ts`, `learn/retro.ts`,
   `learn/rewrite.ts`, `learn/critique.ts`, `knowledge/extract.ts`, `knowledge/runbook.ts`. A meeting filed
-  under no project is private, not sealed.*
+  under no project is private, not sealed.* The switch is on each project's Settings tab on web, Mac and iPhone
+  ("Never leaves this machine", 2026-12-13; the Swift builds compile, not yet run on a device).
 - **M1.5 [Fable, L]** The ordered list (PLATFORM section 7, "Several providers, in order"): the router
   takes the first eligible, available provider and moves down when one is at its limit. Tests first: private
   content with a cloud-only tail is refused and never rerouted; a run that becomes private mid-way moves to
   an eligible provider; a switch happens only at a step boundary and does not change the system block; a
   token cap stops the run and is not a fall-through; your `.env` yields today's order.
+  *Built 2026-12-13 (Opus). `orderFor` in `src/router.ts` makes a role's list from the `.env` providers in the
+  order the router always tried, and `walkProviders` walks it: each leg must pass `mayCarry` (no eligible leg is
+  a `RailRefusal`), a provider cooling down or broken (`src/provider-state.ts`) is passed over without a request,
+  one whose cool-down has ended is probed by one request, and a failure moves down. A run that moved carries
+  `stayOn` (`RouteResult.stayOn`, held per run in `src/agent.ts`) and starts there at its next step, unless the
+  rail now refuses it, and goes round to the top of the list if that provider fails (a re-ask one role up never
+  clears it); a new run starts at the top. Every answer records its provider: `llm_calls.provider`, and
+  `runs.served` gains `provider` and `firstChoice` (who was first, and why not: `cooling` with `until`, `broken`,
+  `failed`, or `moved`), the data for the quiet line. Caps count per provider from that column; the `.env` cloud
+  provider still counts its older rows by `tier = 'deep'`. Proof: `test/provider-order.test.mjs` (the five
+  claims), `test/provider-stay.test.mjs` (the agent loop carrying it), with `test/routing-table.test.mjs` unchanged. Behaviour changes: a classified limit is no longer
+  retried in place; a fast-tier run whose fast server failed stays on standard for the rest of the run.
+  Left: (a) the empty `deep` slot wart (M1.1 (c)) is kept, because dropping it changes rows a real install
+  produces (fast set, no key); a person decides. (b) Lists beyond `.env` (a second cloud provider, a per-home
+  order) need the provider registry and M1.11's screen; `ProviderId` is still the four `.env` names. (c) Not
+  built from PLATFORM section 7: one model lease at a time across a switch, skipping a provider whose context
+  is too small for the thread, and the one push when the whole list is exhausted during unattended work.
+  (d) Settings: `providerStates()` and `clearProvider(id)` in `src/provider-state.ts` are ready for an API route
+  and M1.11's screen (each provider's state, when it comes back, and a "fixed it" button for a broken one).*
 - **M1.6 [Fable, L]** Limits and cool-downs. `src/llm.ts` treats a 429 as transient and the streaming path
   drops the headers, so first carry the status, headers and error code through `LLMError`. Then the table
   per API kind, built from recorded real answers: rate limit with a reset (cool down until then), rate
@@ -1478,7 +1498,18 @@ This comes first because it stands alone and gives you the cloud harness soonest
   2026-12-13 (Opus): `LLMError` carries `status`, the rate-limit headers (`limitHeaders`) and the provider's error
   code (`errorCode`) from the streaming, plain and SDK paths; nothing decides on them yet, and what is retried is
   unchanged (`test/llm-error-facts.test.mjs`). Left: recording real answers from each provider (needs keys, so
-  yours), then the table and the cool-down state, which belong with M1.5's ordered list.*
+  yours), then the table and the cool-down state, which belong with M1.5's ordered list.* *Table and state built
+  2026-12-13 (Opus), with M1.5: `src/limit-table.ts`, one table per API kind (`openai`, `anthropic`,
+  `openai-compatible`, `local`, from the provider's address), every row `source: "docs"`. Rate limit: cool down
+  until `retry-after(-ms)` or the reset of the limit actually hit (`x-ratelimit-reset-*` durations,
+  `anthropic-ratelimit-*-reset` times), held to between 1 s and a day; with no reset, 30 s doubling to 10 minutes,
+  one probe. Broken: 401, 403, a wrong model name, OpenAI's `insufficient_quota`, Anthropic's 402
+  `billing_error`, OpenRouter's 402; told once a day per provider through `notify`, cleared only by
+  `clearProvider`. Retry here: 5xx, 529, network. Anything else is today's handling with no state. A local
+  provider is never cooled or broken. State is in memory per process (hub mode later). Proof:
+  `test/limit-table.test.mjs` runs each answer in `test/fixtures/limit-answers.json` through the real error
+  path. The rows were written from memory of those pages and not re-read against them. Left: record real answers (yours: a 429 from each key, an exhausted quota if one can be had, a wrong
+  model name) into that fixture as `"source": "recorded"`, and change a row only where one disagrees.*
 - **M1.8 [Opus, L]** The Anthropic adapter (D10 decides SDK or `fetch`): streaming, the stable system block
   as a cached prefix, per-turn context after the history, cache reads and writes recorded in `llm_calls`, a
   refusal treated as an answer. Tools stay JSON in the text. Tested against a recorded stream.

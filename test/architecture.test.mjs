@@ -264,6 +264,8 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/instagram/api.ts",
     "src/instagram/token.ts",
     "src/learn/promote.ts",
+    // Which providers may be skipped, cooled or marked broken (M1.5, M1.6): what decides where a request goes.
+    "src/limit-table.ts",
     "src/llm.ts",
     "src/memory/rag.ts",
     "src/model-profiles.ts",
@@ -273,6 +275,7 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/projects/narrow-policy.ts",
     "src/projects/store.ts",
     "src/protected-paths.ts",
+    "src/provider-state.ts",
     "src/providers.ts",
     "src/router.ts",
     "src/runner.ts",

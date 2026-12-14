@@ -381,6 +381,11 @@ export interface Project {
   /** The one workspace file (AGENTSPINE.md) the owner vouches for as trusted instructions. */
   instructions_file?: null | string;
   name: string;
+  /**
+   * The "never leaves" mark (M1.4): 1 keeps this project's runs, meetings and sources on a local model whatever cloud
+   * provider is accepted. Every project starts marked; the server reads anything but 0 as marked.
+   */
+  never_leaves?: number;
   policy_overlay: null | string;
   /** This project's own raw-transcript window in days; null follows the global setting, 0 keeps them until the meeting is deleted. */
   transcript_retention_days?: null | number;

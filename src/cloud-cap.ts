@@ -14,9 +14,10 @@
  *   a call that died before the server answered has no token count, so it is not counted, and
  *   one request can overshoot the cap by its own size because the check runs before the call
  *   and the count lands after it. The cap is a fence, not a meter.
- * - **Cloud only, per provider** (M1.1). The router guards every call to a provider whose class is
- *   `cloud`, and each provider's tokens are its own count (`COUNTERS` below). Today's `.env` declares
- *   one cloud provider, and its rows are the ones stamped with the role it serves, `tier = 'deep'`.
+ * - **Cloud only, per provider** (M1.1, M1.5). The router guards every call to a provider whose class is
+ *   `cloud`, and each provider's tokens are its own count (`counterFor` below), read from the rows
+ *   `llm_calls.provider` stamps with it. Today's `.env` declares one cloud provider, `cloud`; its rows
+ *   from before that column are the ones stamped with the role it serves, `tier = 'deep'`, and still count.
  *   Local calls are free and never count.
  * - **Checked in the router, before the call** (`send()` in router.ts), the one place every
  *   completion passes through. Nothing is sent to the cloud once a cap is reached.
@@ -176,22 +177,15 @@ export const breachMessage = (b: Breach): string => {
 /** Runs where a person is reading the screen or the terminal already see the error. Everything else gets one push. */
 const NEEDS_PUSH_EXEMPT = new Set(["chat", "approval", "do"]);
 
-/** Where one cloud provider's spend is read from. */
-interface Counter {
-  inRun: (runId: number) => number;
-  since: (iso: string) => number;
-}
-
 /**
- * Each cloud provider's own count. The one `.env` provider, `cloud`, is counted from the rows
- * stamped with the role it serves (`tier = 'deep'`, store.ts), the same rows as before M1.1, so
- * this month's spend carries over. A second cloud provider needs its own counter, and for that
- * `llm_calls` needs to record the provider (M1.5); until it has one, `guardCloudCall` refuses it
- * whenever a cap is set, because a cap that cannot count reads as protection and is none.
+ * Each cloud provider's own count, from the rows `llm_calls.provider` stamps with it (M1.5). The one `.env`
+ * provider, `cloud`, also counts its rows from before that column, stamped with the role it serves
+ * (`tier = 'deep'`, store.ts), so this month's spend carries over the upgrade.
  */
-const COUNTERS: Record<string, Counter> = {
-  cloud: { inRun: (runId) => store.cloudTokensInRun(runId), since: (iso) => store.cloudTokensSince(iso) },
-};
+const counterFor = (provider: string): { inRun: (runId: number) => number; since: (iso: string) => number } => ({
+  inRun: (runId) => store.cloudTokensInRun(runId, provider),
+  since: (iso) => store.cloudTokensSince(iso, provider),
+});
 
 export interface GuardDeps {
   caps?: Caps;
@@ -216,15 +210,7 @@ export const guardCloudCall = (runId: null | number | undefined, deps: GuardDeps
   const now = deps.now ?? new Date();
   const run = runId ?? null;
   const provider = deps.provider ?? "cloud";
-  const counter = COUNTERS[provider];
-  if (!counter) {
-    // Unreachable from today's `.env`. A stop, not a send: see COUNTERS.
-    const cap: CapName = caps.day > 0 ? "day" : caps.month > 0 ? "month" : "run";
-    throw new CloudCapError(
-      `Cloud token cap: there is no token count for the provider "${provider}", so a cap cannot be checked for it. Nothing was sent.`,
-      { cap, limit: caps[cap], period: `uncounted-${provider}`, used: 0 },
-    );
-  }
+  const counter = counterFor(provider);
   const usage: Usage = {
     day: caps.day > 0 ? counter.since(startOfDay(now)) : 0,
     month: caps.month > 0 ? counter.since(startOfMonth(now)) : 0,

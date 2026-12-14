@@ -375,6 +375,7 @@ const cut = (start, end) => {
 const notesSection = cut("// MARK: - Refused calls and run notes", "\n// MARK:");
 const instagramSection = cut("// MARK: - Instagram queue", "\n// MARK:");
 const clientSection = `${cut("struct Client:", "\n}\n")}\n}\n`;
+const projectSection = `${cut("struct Project:", "\n}\n")}\n}\n`;
 const socialSection = cut("// MARK: - Social queues (Bluesky, Threads)", "\n// MARK:");
 const featureSection = cut("// MARK: - Feature settings (the Features screen)", "\n// MARK:");
 
@@ -435,6 +436,15 @@ const main = [
   '    check("meetingId maps onto meetingID", live.meetingID == 12, "\\(live.meetingID ?? -1)")',
   "} catch {",
   '    print("  FAIL  live status threw: \\(error)")',
+  "    failed += 1",
+  "}",
+  "do {",
+  '    let pj = { (extra: String) in try dec.decode(Project.self, from: Data("{\\"id\\":1,\\"name\\":\\"Demo\\"\\(extra)}".utf8)) }',
+  '    check("never_leaves 0 decodes as off", try pj(",\\"never_leaves\\":0").neverLeavesOn == false)',
+  '    check("never_leaves 1 decodes as on", try pj(",\\"never_leaves\\":1").neverLeavesOn == true)',
+  '    check("a missing never_leaves reads as on", try pj("").neverLeavesOn == true)',
+  "} catch {",
+  '    print("  FAIL  project threw: \\(error)")',
   "    failed += 1",
   "}",
   "do {",
@@ -612,7 +622,7 @@ const main = [
 ].join("\n");
 
 const swiftFile = path.join(root, "decode.swift");
-fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + instagramSection + "\n" + socialSection + "\n" + featureSection + main);
+fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + projectSection + "\n" + instagramSection + "\n" + socialSection + "\n" + featureSection + main);
 
 // --- compile and run ---
 const binary = path.join(root, "decode");

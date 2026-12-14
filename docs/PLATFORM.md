@@ -421,6 +421,23 @@ down the list when one is at its limit, until the higher one is usable again.
 Today's `fallbacksFor` in `src/router.ts` is this list with two fixed entries; the env loader produces the
 same order from an existing `.env`.
 
+*Built 2026-12-13 (M1.5, and the table half of M1.6).* `orderFor` in `src/router.ts` makes a role's list from
+the `.env` providers, in exactly the order the router always tried (`test/routing-table.test.mjs` is unchanged),
+and `walkProviders` walks it. Three points the bullets above leave open were settled this way:
+
+- **A local provider is never cooled or broken.** No local server documents a rate limit or a quota, and a
+  local provider is the only place private work may go, so a false "broken" would stop all of it until a
+  person noticed. Its failures are retried here and then fail the call, as before.
+- **The cap stops the run when it is on the first provider actually tried**: the first in the list, or the
+  first available one when those above it are cooling down. After another provider has failed, a cap is one
+  more provider that could not answer, as it was before.
+- **Broken is told once a day per provider**, through `notify` like a cap breach, and for chat runs too,
+  since a chat run that fell through shows no error. Cool-downs and broken marks are in memory per process
+  (`src/provider-state.ts`): a restart forgets them and re-learns on the first refusal.
+
+The table is `src/limit-table.ts`, every row from the providers' documentation until a real answer is
+recorded (`test/fixtures/limit-answers.json`).
+
 ## 8. A shared model host: who goes next
 
 `src/queue.ts` gives the model to one run at a time, lets a person's turn go before background work, and has a

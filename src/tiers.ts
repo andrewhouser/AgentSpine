@@ -61,9 +61,10 @@
  * stated on the provider's class, `local` or `cloud`, never on the word `deep`. `deep` is still
  * the role the cloud provider fills when `OPENAI_API_KEY` is set, and still the name stamped on
  * its rows. Privacy, whether the cap applies, and `via` are decided by class; the cap's COUNT is
- * still read from rows stamped `deep` (store.ts), because `llm_calls` has no provider column yet
- * (M1.5). The routing
- * this produces from today's `.env` is pinned by `test/routing-table.test.mjs`.
+ * read per provider from `llm_calls.provider` (M1.5), with the `.env` cloud provider's older rows
+ * still found by their `deep` stamp (store.ts). Each role's ordered list of providers is built from
+ * this file by `orderFor` in router.ts; the routing it produces from today's `.env` is pinned by
+ * `test/routing-table.test.mjs`.
  */
 import {
   CLOUD_API_KEY,
@@ -138,7 +139,8 @@ const standard: TierConfig = serving(provider("local") as Provider, "standard");
  * old routing exactly: a private request's fallbacks never list it, and a fallback leg that does
  * reach it is reported `via: "cloud"` and passes the cap check, as it did when both keyed on the
  * name. That leg re-sends to `standard`'s address; it is a known wart recorded in the routing
- * table, left for M1.5's ordered list rather than changed under a promise of "no change".
+ * table. M1.5's ordered list keeps it, because dropping the empty slot changes rows a real install
+ * produces (a fast tier and no key); that is a person's call (PLAN-open-work section 22, M1.1 (c)).
  */
 const empty = (tier: Tier, id: ProviderId, cls: ProviderClass): TierConfig => ({
   ...standard,

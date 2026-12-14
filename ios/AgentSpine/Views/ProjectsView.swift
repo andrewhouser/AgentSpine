@@ -243,6 +243,8 @@ struct ProjectDetailView: View {
     @State private var retentionSeeded = false
     @State private var retentionSaving = false
     @State private var rules: [RetentionRule] = []
+    @State private var neverLeaves = true
+    @State private var neverLeavesSaving = false
     @State private var confirmDelete = false
     @Environment(\.dismiss) private var dismiss
 
@@ -310,6 +312,17 @@ struct ProjectDetailView: View {
                     }
                 }
             }
+                Section {
+                    Toggle("Keep this project on my own machine", isOn: Binding(
+                        get: { neverLeaves },
+                        set: { on in Task { await saveNeverLeaves(on) } }
+                    ))
+                    .disabled(neverLeavesSaving)
+                } header: {
+                    Text("Never leaves this machine")
+                } footer: {
+                    Text("While this is on, this project's conversations, meetings and sources are only ever sent to a model on your own hardware, even if you accept a cloud provider for other material. Every project starts with it on. Turn it off only for a project whose material may go to a cloud provider you have accepted.")
+                }
                 Section {
                     TextField("Follow the global setting", text: $retentionDays)
                         .autocorrectionDisabled()
@@ -450,6 +463,21 @@ struct ProjectDetailView: View {
         .task { rules = (try? await APIClient.shared.retentionRules()) ?? [] }
     }
 
+    /// Optimistic: the switch moves at once, is disabled while the save is in flight, and goes back if it fails.
+    private func saveNeverLeaves(_ on: Bool) async {
+        let before = neverLeaves
+        neverLeaves = on
+        neverLeavesSaving = true
+        defer { neverLeavesSaving = false }
+        do {
+            try await APIClient.shared.setProjectNeverLeaves(id: projectID, on: on)
+            error = nil
+        } catch {
+            neverLeaves = before
+            self.error = error.localizedDescription
+        }
+    }
+
     private func saveRetention() async {
         guard case .some(let days) = retentionValue else { return }
         retentionSaving = true
@@ -497,6 +525,7 @@ struct ProjectDetailView: View {
                 seeded = true
             }
             seedRetention()
+            if !neverLeavesSaving { neverLeaves = fresh.project.neverLeavesOn }
             error = nil
         } catch {
             self.error = error.localizedDescription

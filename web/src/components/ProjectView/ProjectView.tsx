@@ -55,6 +55,7 @@ export const ProjectView = ({
   // Which converters this machine actually has, so the page states the truth rather than
   // promising formats that will silently be skipped.
   const [retentionDays, setRetentionDays] = useState<null | string>(null);
+  const [savingMark, setSavingMark] = useState(false);
   const [rules] = useResource(api.retention, null as null | RetentionRule[]);
   const [formats] = useResource(api.formats, null as { pdf: boolean; rich: boolean } | null);
 
@@ -257,6 +258,30 @@ export const ProjectView = ({
             </button>
           </section>
 
+
+          <section>
+            <h2 className={styles.subhead}>Never leaves this machine</h2>
+            <p className={styles.note}>
+              While this is on, this project&apos;s conversations, meetings and sources are only ever sent to a model
+              on your own hardware, even if you accept a cloud provider for other material. Every project starts with
+              it on. Turn it off only for a project whose material may go to a cloud provider you have accepted.
+            </p>
+            <label className={styles.toggle}>
+              <input
+                checked={detail.project.never_leaves !== 0}
+                disabled={savingMark}
+                onChange={(e) => {
+                  setSavingMark(true);
+                  void api
+                    .setProjectNeverLeaves(projectId, e.target.checked)
+                    .then(reload)
+                    .finally(() => setSavingMark(false));
+                }}
+                type="checkbox"
+              />
+              Keep this project on my own machine
+            </label>
+          </section>
 
           <section>
             <h2 className={styles.subhead}>Meeting transcript retention</h2>

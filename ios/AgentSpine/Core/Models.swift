@@ -362,11 +362,17 @@ struct Project: Codable, Identifiable, Hashable {
     /// Days to keep this project's raw meeting transcripts; nil follows the global setting, 0 keeps
     /// them until the meeting is deleted. Absent from older servers.
     let transcriptRetentionDays: Int?
+    /// 0 = off, anything else = on. Absent from older servers, which is read as on: every project starts on.
+    let neverLeaves: Int?
+
+    /// While on, this project's material is only ever sent to a model on the owner's own hardware.
+    var neverLeavesOn: Bool { (neverLeaves ?? 1) != 0 }
 
     enum CodingKeys: String, CodingKey {
         case id, name, instructions, chunks
         case instructionsFile = "instructions_file"
         case transcriptRetentionDays = "transcript_retention_days"
+        case neverLeaves = "never_leaves"
     }
 }
 

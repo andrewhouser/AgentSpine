@@ -42,7 +42,7 @@ export class LLMError extends Error {
    * What the provider said, carried through for the limit table (M1.6, PLAN-open-work section 22). The same
    * status means different things: one provider's 429 is a rate limit with a reset time, another's is an unpaid
    * bill, and only the headers and the error code tell them apart. Before 2026-12-13 the streaming path kept the
-   * status alone and the SDK path dropped all three. Nothing decides on these yet; `retryable` still does.
+   * status alone and the SDK path dropped all three. The limit table (src/limit-table.ts) reads them.
    */
   readonly status: null | number;
   /** The rate-limit headers only (`retry-after`, `x-ratelimit-*`, `anthropic-ratelimit-*`, `ratelimit*`), lower-cased. */
@@ -215,6 +215,8 @@ export interface ChatOpts {
   purpose?: null | string;
   /** The tier being asked. Injected by the router, which knows it after fallback. */
   tier?: null | string;
+  /** The provider being asked, recorded on `llm_calls` so each provider's cap counts its own rows (M1.5). Injected by the router. */
+  provider?: null | string;
   /**
    * Stream this call and report the raw reply so far. Called with "" as each attempt starts,
    * so a retry or a tier fallback clears what the failed attempt had written.
@@ -487,7 +489,7 @@ export const chatReply = async (
   client: OpenAI,
   model: string,
   messages: Msg[],
-  { maxTokens, onDelta, purpose, runId, step, temperature = 0.2, thinking = false, tier, timeoutMs }: ChatOpts = {},
+  { maxTokens, onDelta, provider, purpose, runId, step, temperature = 0.2, thinking = false, tier, timeoutMs }: ChatOpts = {},
 ): Promise<ChatReply> => {
   const isCloud = sameEndpoint(String(client.baseURL ?? ""), CLOUD_BASE_URL);
   // What this model may be sent and how long it gets (src/model-profiles.ts, M1.7).
@@ -504,6 +506,7 @@ export const chatReply = async (
       ms: performance.now() - startedAt,
       ok,
       promptTokens: usage?.prompt_tokens ?? null,
+      provider: provider ?? null,
       purpose: purpose ?? null,
       runId: runId ?? null,
       step: step ?? null,

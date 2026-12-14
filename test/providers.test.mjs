@@ -113,13 +113,23 @@ check("standard is the local provider", [tiers.tierConfig("standard").class, tie
 check("an empty deep slot keeps the cloud class", [tiers.tierConfig("deep").configured, tiers.tierConfig("deep").class], [false, "cloud"]);
 check("no cloud configured", tiers.cloudConfigured(), false);
 const cap = await import("../src/cloud-cap.ts");
-let uncounted;
-try {
-  cap.guardCloudCall(null, { caps: { day: 10, month: 0, run: 0 }, notifyFn: async () => {}, provider: "some-other-cloud" });
-} catch (err) {
-  uncounted = err;
-}
-check("a cloud provider with no count is stopped when a cap is set", uncounted?.name, "CloudCapError");
+const capStore = await import("../src/memory/store.ts");
+// Since M1.5 every provider is counted from the rows `llm_calls.provider` stamps with it, so a second cloud
+// provider has a count of its own (before, with no column, it was stopped whenever a cap was set).
+const capTry = (provider) => {
+  try {
+    cap.guardCloudCall(null, { caps: { day: 10, month: 0, run: 0 }, notifyFn: async () => {}, provider });
+    return "sent";
+  } catch (err) {
+    return err.name;
+  }
+};
+check("a second cloud provider with nothing spent may send under a cap", capTry("some-other-cloud"), "sent");
+capStore.logLlmCall({ completionTokens: 10, model: "m", ms: 1, promptTokens: 5, provider: "some-other-cloud", tier: "deep" });
+check("its own rows count against it", capTry("some-other-cloud"), "CloudCapError");
+check("and not against the .env cloud provider", capTry("cloud"), "sent");
+capStore.logLlmCall({ completionTokens: 10, model: "m", ms: 1, promptTokens: 5, tier: "deep" });
+check("a row from before the column still counts for the .env cloud provider", capTry("cloud"), "CloudCapError");
 let none;
 try {
   cap.guardCloudCall(null, { caps: { day: 0, month: 0, run: 0 }, provider: "some-other-cloud" });
@@ -134,7 +144,7 @@ const router = src("router.ts");
 check("the cap is guarded by class", router.includes('if (config.class === "cloud") guardCloudCall(opts.runId'), true);
 check("via is the class", router.includes("const via = config.class;"), true);
 // route() rethrows RailRefusal like CloudCapError; asserted by reading, since no .env reaches it.
-check("route() rethrows a refusal untouched", router.includes("if (err instanceof RailRefusal) throw err;"), true);
+check("route() rethrows a refusal untouched", /if \(err instanceof RailRefusal[^;]*\) throw err;/.test(router), true);
 check("router has no `tier === \"deep\"`", /tier === "deep"/.test(router), false);
 check("tiers has no `tier === \"deep\"`", /tier === "deep"/.test(src("tiers.ts")), false);
 check("harness asks for a cloud provider, not the deep tier", /tierConfig\("deep"\)/.test(src("harness.ts")), false);

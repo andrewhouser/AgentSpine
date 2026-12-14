@@ -209,6 +209,9 @@ addColumn("runs", "agent", "TEXT");
 // 1 when the run started with work-private context: inside a project, or with recalled memories not marked
 // cloud_safe. Read by the draft tool (CP2) to keep such text out of Gmail, at the time it runs and on a later approval.
 addColumn("runs", "work_private", "INTEGER NOT NULL DEFAULT 0");
+// Which provider answered (M1.5): what each provider's cloud cap counts. Null on rows from before it; the one
+// `.env` cloud provider still counts those by their role stamp, `tier = 'deep'` (cloudTokensSince below).
+addColumn("llm_calls", "provider", "TEXT");
 addColumn("conversations", "tier", "TEXT");
 // Cross-conversation memory: the ISO time this thread was last summarised into a
 // `conversation` memory, or null if never. Lets the summariser skip threads it has already
@@ -713,9 +716,19 @@ export const setRunTier = (id: number, tier: string): void => {
  * `cloud` is sticky, true once ANY call of the run went to the cloud, because "did this leave
  * the machine" must not be answered by whichever call happened to come last.
  */
-export type Served = { cloud: boolean; model: string; tier: string; via: "cloud" | "local" };
+export type Served = { cloud: boolean; model: string; tier: string; via: "cloud" | "local" } & ServedBy;
 
-export const noteServed = (id: number, now: { model: string; tier: string; via: "cloud" | "local" }): void => {
+/**
+ * Which provider answered the latest call, and why not the first in its list when it was not: the data for
+ * the thread's quiet line, "Answered by B. A is at its limit until 3:10 pm" (M1.5; the line itself is the
+ * clients'). See `FirstChoice` in src/router.ts.
+ */
+export interface ServedBy {
+  firstChoice?: { provider: string; reason: string; until?: string; why?: string };
+  provider?: string;
+}
+
+export const noteServed = (id: number, now: { model: string; tier: string; via: "cloud" | "local" } & ServedBy): void => {
   const row = db.prepare("SELECT served FROM runs WHERE id = ?").get(id) as { served: null | string } | undefined;
   if (!row) return;
   let before: Partial<Served> = {};
@@ -2309,6 +2322,8 @@ export interface LlmCallRow {
   ms: number;
   ok: number;
   prompt_tokens: number | null;
+  /** The provider asked (M1.5); null on rows from before it was recorded. */
+  provider: string | null;
   /** Which call site spent this: "step", "dispatch", "closing", "judge", … */
   purpose: string | null;
   run_id: number | null;
@@ -2323,6 +2338,7 @@ export interface LlmCallInput {
   ms: number;
   ok?: boolean;
   promptTokens?: null | number;
+  provider?: null | string;
   purpose?: null | string;
   runId?: null | number;
   step?: null | number;
@@ -2331,8 +2347,8 @@ export interface LlmCallInput {
 
 export const logLlmCall = (call: LlmCallInput): void => {
   db.prepare(
-    `INSERT INTO llm_calls (ts, run_id, step, tier, model, ms, prompt_tokens, completion_tokens, ok, purpose)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO llm_calls (ts, run_id, step, tier, model, ms, prompt_tokens, completion_tokens, ok, purpose, provider)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     now(),
     call.runId ?? null,
@@ -2344,6 +2360,7 @@ export const logLlmCall = (call: LlmCallInput): void => {
     call.completionTokens ?? null,
     call.ok === false ? 0 : 1,
     call.purpose ?? null,
+    call.provider ?? null,
   );
 };
 
@@ -2389,30 +2406,34 @@ export const usageForRuns = (runIds: number[]): RunUsage => {
 };
 
 /**
- * Cloud tokens spent since `sinceIso`, prompt plus completion, from the same rows the timing
- * report reads. Only the `deep` tier counts: it is the one that bills. A call that failed
- * before the server answered has null token counts and adds nothing, which under-counts a
- * request the provider may still have charged for. That is the price of counting from a
- * measurement instead of keeping a second tally that could drift from it.
+ * One provider's tokens spent since `sinceIso`, prompt plus completion, from the same rows the timing
+ * report reads. Counted per provider (M1.5): a row stamped with it, and for the one `.env` cloud provider,
+ * `cloud`, also the rows from before the column existed, which it served under the role stamp
+ * `tier = 'deep'`, so a month's spend carries over the upgrade. A call that failed before the server
+ * answered has null token counts and adds nothing, which under-counts a request the provider may still
+ * have charged for. That is the price of counting from a measurement instead of keeping a second tally
+ * that could drift from it.
  */
-export const cloudTokensSince = (sinceIso: string): number =>
+const PROVIDER_ROWS = "(provider = ? OR (provider IS NULL AND tier = 'deep' AND ? = 'cloud'))";
+
+export const cloudTokensSince = (sinceIso: string, provider = "cloud"): number =>
   (
     db
       .prepare(
         `SELECT COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0) AS n
-           FROM llm_calls WHERE tier = 'deep' AND ts >= ?`,
+           FROM llm_calls WHERE ${PROVIDER_ROWS} AND ts >= ?`,
       )
-      .get(sinceIso) as { n: number }
+      .get(provider, provider, sinceIso) as { n: number }
   ).n;
 
-export const cloudTokensInRun = (runId: number): number =>
+export const cloudTokensInRun = (runId: number, provider = "cloud"): number =>
   (
     db
       .prepare(
         `SELECT COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0) AS n
-           FROM llm_calls WHERE tier = 'deep' AND run_id = ?`,
+           FROM llm_calls WHERE ${PROVIDER_ROWS} AND run_id = ?`,
       )
-      .get(runId) as { n: number }
+      .get(provider, provider, runId) as { n: number }
   ).n;
 
 /**
