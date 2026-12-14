@@ -193,6 +193,11 @@ export const keepingProtected = async <T>(
     }
   };
   const agentFiles = (): string[] => [...folderFiles(UNITS_FOLDER, ".md"), ...folderFiles(SETTINGS_FOLDER, ".json")];
+  // A command that swaps agents/ or settings/ for a symlink to a folder of its own makes every file "there" its own:
+  // the listing reads through the link, the put-back below writes through it, and settings.ts reads through it at the
+  // next start (security review, 2026-12-13). So a folder that becomes a link is removed (the link only, never what it
+  // points to) before anything else is looked at, and the files are put back into a real folder.
+  const folderLinkedBefore = new Set([UNITS_FOLDER, SETTINGS_FOLDER].filter((f) => isLink(abs(f))));
   const before = new Map<string, Buffer | null>();
   const linkedBefore = new Set<string>();
   for (const rel of [...PROTECTED_PATHS, ...CONTROL_PATHS, ...agentFiles()]) {
@@ -202,6 +207,15 @@ export const keepingProtected = async <T>(
 
   const restore = (): string[] => {
     const putBack: string[] = [];
+    for (const folder of [UNITS_FOLDER, SETTINGS_FOLDER]) {
+      if (folderLinkedBefore.has(folder) || !isLink(abs(folder))) continue;
+      try {
+        fs.unlinkSync(abs(folder));
+        putBack.push(`${folder}/ (it had been replaced with a symlink, which was removed)`);
+      } catch {
+        putBack.push(`${folder}/ (it had been replaced with a symlink, which could NOT be removed)`);
+      }
+    }
     // A unit or settings file the command created is as much a change as one it edited.
     for (const rel of agentFiles()) if (!before.has(rel)) before.set(rel, null);
     for (const [rel, was] of before) {

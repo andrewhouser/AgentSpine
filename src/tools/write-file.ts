@@ -34,9 +34,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { BASE, MEETING_MOVES_PATH, SETTINGS_DIR } from "../config.ts";
+import { BASE, CONFIG_DIR, MEETING_MOVES_PATH, SECRETS_DIR, SETTINGS_DIR } from "../config.ts";
 import { recordDeliverable } from "../deliverables.ts";
-import { expand, insideWritable, real, realForWrite } from "../fs-scope.ts";
+import { expand, insideFolded, insideWritable, real, realForWrite } from "../fs-scope.ts";
 import { listSources } from "../projects/store.ts";
 import * as store from "../memory/store.ts";
 import { diffPreview, protectedPathOf } from "../protected-paths.ts";
@@ -249,14 +249,22 @@ const controlFiles = (): string[] => [
   real(AREA_MAP_PATH),
 ];
 
+/*
+ * Compared with case ignored (security review of M3.9, 2026-12-13). The Mac's disk ignores case and fs.realpathSync
+ * keeps the case it was given, so an exact match let write_file write "POLICY.JSON", "Settings/social.json" or
+ * "Agents/x.md", each the control file itself. protected-paths.ts already folded case; this list did not. On a
+ * case-sensitive disk folding refuses a few more names than it must, which is the safe side.
+ *
+ * The secrets and config folders (src/secrets.ts; the Google, Instagram, Bluesky and Threads tokens) are refused
+ * too: both sit outside the checkout by default, but either can be pointed into a writable folder, and a key a
+ * tool could swap is a provider account it could swap.
+ */
 export const isControlFile = (target: string): boolean => {
   if (!target) return false;
-  const t = realForWrite(target);
-  if (controlFiles().includes(t)) return true;
-  const agents = path.join(real(BASE), "agents");
-  if (t === agents || t.startsWith(agents + path.sep)) return true;
-  const settings = realForWrite(SETTINGS_DIR);
-  return t === settings || t.startsWith(settings + path.sep);
+  const t = realForWrite(target).toLowerCase();
+  if (controlFiles().some((f) => f.toLowerCase() === t)) return true;
+  const folders = [path.join(real(BASE), "agents"), realForWrite(SETTINGS_DIR), realForWrite(SECRETS_DIR), realForWrite(CONFIG_DIR)];
+  return folders.some((dir) => insideFolded(t, dir));
 };
 
 export const WRITE_EXTENSIONS = [...DOCUMENT_EXTENSIONS, ...WEB_EXTENSIONS, ...CODE_EXTENSIONS];
@@ -324,7 +332,7 @@ export const textTargetGate = (policy: Policy, target: string, { ext = true } = 
     return {
       allowed: false,
       reason:
-        `${target} is one of AgentSpine's own control files (policy.json, profile.md, goals.md, modes.json, agents/*.md, settings/*.json, src/area-map.md). ` +
+        `${target} is one of AgentSpine's own control files (policy.json, profile.md, goals.md, modes.json, agents/*.md, settings/*.json, src/area-map.md, the secrets and config folders). ` +
         `No tool may write them — permissions and trusted context are changed in the dashboard, by a person. ` +
         `Say what you would change and why, and let the user make the edit.`,
     };

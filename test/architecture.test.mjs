@@ -291,7 +291,7 @@ check("only the runner asks for it", filesMatching(/\bareaMapFor\s*\(/).filter((
 check("the committed map exists", fs.existsSync(path.join(SRC, "area-map.md")), true);
 console.log("\nA FEATURE'S SETTINGS AND SECRETS: READ BY ONE MODULE EACH, WRITTEN BY ONE ROUTE");
 check("SETTINGS_DIR is named only where it is defined, read and guarded", filesMatching(/\bSETTINGS_DIR\b/), ["src/config.ts", "src/settings.ts", "src/tools/write-file.ts"]);
-check("SECRETS_DIR is named only where it is defined and read", filesMatching(/\bSECRETS_DIR\b/), ["src/config.ts", "src/secrets.ts"]);
+check("SECRETS_DIR is named only where it is defined, read and guarded", filesMatching(/\bSECRETS_DIR\b/), ["src/config.ts", "src/fs-scope.ts", "src/secrets.ts", "src/tools/write-file.ts"]);
 {
   // The two modules write in one place, writeWhole (a fresh name opened "wx", renamed into place).
   const outsideWriteWhole = (src) => src.replace(/export const writeWhole[\s\S]*?\n};\n/, "");
@@ -305,6 +305,18 @@ check("SECRETS_DIR is named only where it is defined and read", filesMatching(/\
 }
 check("the settings folder is a control folder", /realForWrite\(SETTINGS_DIR\)/.test(sources["src/tools/write-file.ts"]), true);
 check("a command's changes there are put back", /SETTINGS_FOLDER/.test(sources["src/protected-paths.ts"]), true);
+{
+  // Security review, 2026-12-13 (behaviour is tested in test/settings.test.mjs). readableDirs can hold the checkout, so
+  // .env and the secrets and config folders are refused by a deny that every reader shares, checked after the allowlist.
+  const scope = sources["src/fs-scope.ts"];
+  check("the read deny names the secrets and config folders", /realForWrite\(SECRETS_DIR\)/.test(scope) && /realForWrite\(CONFIG_DIR\)/.test(scope), true);
+  check("insideReadable applies it", /insideReadable[\s\S]{0,120}readDenial\(target\) === null/.test(scope), true);
+  check("readableGate applies it", /readableGate[\s\S]{0,300}readDenial\(p\)/.test(scope), true);
+  check("search_files applies it to every entry, not just the root", /readDenier\(\)/.test(sources["src/tools/search-files.ts"]) && (sources["src/tools/search-files.ts"].match(/sweep\.denied\(full\)/g) ?? []).length === 2, true);
+  check("no reader of files gates on readableDirs without it", filesMatching(/\binsideAny\s*\(\s*policy\.fs\?\.readableDirs/).filter((f) => f !== "src/fs-scope.ts"), []);
+  check("the control-file test ignores case, as the disk does", /realForWrite\(target\)\.toLowerCase\(\)/.test(sources["src/tools/write-file.ts"]), true);
+  check("and refuses the secrets and config folders", /realForWrite\(SECRETS_DIR\)/.test(sources["src/tools/write-file.ts"]) && /realForWrite\(CONFIG_DIR\)/.test(sources["src/tools/write-file.ts"]), true);
+}
 console.log("\nEVERY SUITE RUNS: npm test lists each test/*.test.mjs");
 {
   // `npm test` is a hand-kept list, so a new suite that is not added to it never runs in `npm run check` and its

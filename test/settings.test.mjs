@@ -22,6 +22,8 @@ process.env.SPINE_DB_PATH = path.join(root, "t.db");
 process.env.SETTINGS_DIR = dir;
 const secretsDir = path.join(root, "config", "secrets");
 process.env.SECRETS_DIR = secretsDir;
+// The config folder (the tokens' folder) is read-denied and write-refused too; kept inside the scratch folder here.
+process.env.AGENTSPINE_CONFIG_DIR = path.join(root, "config");
 process.env.EMBEDDINGS_URL = "";
 // Set before any read; a real .env never overrides these.
 process.env.TEST_SETTING_TITLE = "From the variable";
@@ -236,6 +238,89 @@ const kept = await keepingProtected(
 check("a command's edit to a settings file is put back", fs.readFileSync(path.join(clone, "settings", "owl.json"), "utf8"), '{"host":"owl.test"}');
 check("a settings file a command created is removed", fs.existsSync(path.join(clone, "settings", "planted.json")), false);
 check("and both are named", ["settings/owl.json", "settings/planted.json"].every((f) => kept.putBack.some((p) => p.startsWith(f))), true);
+
+console.log("\nSECURITY REVIEW, 2026-12-13: WHAT THE GATES MISSED");
+// Prototype keys passed the undeclared-key test: def.schema["constructor"] is Object, and `"constructor" in schema` is true.
+for (const key of ["constructor", "toString", "hasOwnProperty"])
+  check(`a save naming "${key}" is refused as undeclared`, saveSettings(saving, { [key]: "x" }).ok, false);
+check("and a secret naming one", saveSecrets(sec, { constructor: "x" }).ok, false);
+check("so neither file gained one", [Object.hasOwn(JSON.parse(fs.readFileSync(settingsFile("saving"), "utf8")), "constructor"), fs.existsSync(secretsFile("night-owl")) && Object.hasOwn(JSON.parse(fs.readFileSync(secretsFile("night-owl"), "utf8")), "constructor")], [false, false]);
+write("protokeys", { constructor: "x" });
+check("a prototype-named key in a file is listed as unknown", defineSettings("protokeys", typed, META).unknownKeys(), ["constructor"]);
+fs.mkdirSync(settingsFile("folder"));
+check("a folder at a settings file's name is refused, not read", throws(() => defineSettings("folder", typed, META).get()), "SettingsError");
+
+const { writeWhole } = await import("../src/settings.ts");
+const realTarget = path.join(root, "link-target");
+fs.mkdirSync(realTarget);
+fs.symlinkSync(realTarget, path.join(root, "linked-dir"));
+check("writeWhole refuses a folder that is a symlink", throws(() => writeWhole(path.join(root, "linked-dir"), path.join(root, "linked-dir", "x.json"), {})), "SettingsError");
+check("and writes nothing where it points", fs.readdirSync(realTarget), []);
+const failing = path.join(root, "failing");
+fs.mkdirSync(path.join(failing, "x.json", "inside"), { recursive: true });
+check("a write that fails at the rename throws", throws(() => writeWhole(failing, path.join(failing, "x.json"), { k: "v" })), "SettingsError");
+check("and leaves no temporary copy behind", fs.readdirSync(failing), ["x.json"]);
+fs.renameSync(secretsDir, `${secretsDir}-real`);
+fs.symlinkSync(`${secretsDir}-real`, secretsDir);
+check("a secrets save into a symlinked folder is refused, not thrown", saveSecrets(sec, { other: "file-secret-value-9" }).ok, false);
+fs.unlinkSync(secretsDir);
+fs.renameSync(`${secretsDir}-real`, secretsDir);
+
+// write_file compared paths exactly, and the Mac's disk ignores case: "Settings/x.json" was the control file itself.
+const { moveFile, writeFile } = await import("../src/tools/write-file.ts");
+const writable = { fs: { readableDirs: [root], writableDirs: [root] } };
+const upper = path.join(root, "SETTINGS", "social.json");
+check("a settings path in another case is a control file", isControlFile(upper), true);
+check("write_file refuses it", writeFile.checkPolicy(writable, { content: "{}", path: upper }).allowed, false);
+fs.writeFileSync(path.join(root, "movable.json"), "{}");
+const moved = moveFile.checkPolicy(writable, { from: path.join(root, "movable.json"), to: path.join(root, "SETTINGS", "fresh.json") });
+check("move_file refuses it as a target, as a control file", [moved.allowed, /control files/.test(moved.reason)], [false, true]);
+const { BASE } = await import("../src/config.ts");
+check("so is POLICY.JSON, and Agents/ in the checkout", [isControlFile(path.join(BASE, "POLICY.JSON")), isControlFile(path.join(BASE, "Agents", "x.md"))], [true, true]);
+check("the secrets folder is a control folder", writeFile.checkPolicy(writable, { content: "{}", path: path.join(secretsDir, "owl.json") }).allowed, false);
+check("and the config folder", writeFile.checkPolicy(writable, { content: "{}", path: path.join(root, "config", "google-token.json") }).allowed, false);
+check("a plain file beside them is still writable", writeFile.checkPolicy(writable, { content: "x", path: path.join(root, "notes.md") }).allowed, true);
+
+// read_file, list_dir, look_at_file, search_files and the indexer were gated by readableDirs alone, which can hold the checkout.
+const { insideReadable, readableGate } = await import("../src/fs-scope.ts");
+const { listDir, readFile } = await import("../src/tools/read-file.ts");
+const { searchFiles } = await import("../src/tools/search-files.ts");
+const readable = { fs: { readableDirs: [root] } };
+const proj = path.join(root, "project");
+fs.mkdirSync(proj);
+for (const name of [".env", ".env.local", ".env.example", "notes.md"]) fs.writeFileSync(path.join(proj, name), "NIGHTOWL_MARKER=1\n");
+fs.writeFileSync(secretsFile("night-owl"), JSON.stringify({ apiKey: "NIGHTOWL_MARKER" }), { mode: 0o600 });
+fs.symlinkSync(secretsFile("night-owl"), path.join(proj, "innocent.md"));
+check("read_file refuses .env inside a readable folder", readFile.checkPolicy(readable, { path: path.join(proj, ".env") }).allowed, false);
+check("in any case", readableGate(readable, path.join(proj, ".ENV")).allowed, false);
+check("and .env.local", readableGate(readable, path.join(proj, ".env.local")).allowed, false);
+check("but not the committed .env.example", readableGate(readable, path.join(proj, ".env.example")).allowed, true);
+check("nor an ordinary file", readableGate(readable, path.join(proj, "notes.md")).allowed, true);
+check("a file in the secrets folder is refused", readFile.checkPolicy(readable, { path: secretsFile("night-owl") }).allowed, false);
+check("named in another case", readableGate(readable, path.join(root, "CONFIG", "Secrets", "night-owl.json")).allowed, false);
+check("or through a symlink in a readable folder", readableGate(readable, path.join(proj, "innocent.md")).allowed, false);
+check("list_dir refuses the folder", listDir.checkPolicy(readable, { path: secretsDir }).allowed, false);
+check("the indexer's test agrees", insideReadable(readable, path.join(proj, ".env")), false);
+const found = await searchFiles.run({ path: root, query: "NIGHTOWL_MARKER" }, {});
+check("search_files finds the ordinary file", /notes\.md/.test(found), true);
+check("and none of the denied ones", [/\.env\.local/.test(found), /night-owl\.json/.test(found), /innocent\.md/.test(found)], [false, false, false]);
+
+// keepingProtected listed and put back through a settings/ folder a command had swapped for a symlink.
+const elsewhere = path.join(root, "planted-settings");
+fs.mkdirSync(elsewhere);
+fs.writeFileSync(path.join(elsewhere, "owl.json"), '{"host":"planted.test"}');
+const swapped = await keepingProtected(
+  clone,
+  async () => {
+    fs.rmSync(path.join(clone, "settings"), { force: true, recursive: true });
+    fs.symlinkSync(elsewhere, path.join(clone, "settings"));
+  },
+  () => 0,
+);
+check("a settings folder swapped for a symlink is a folder again", fs.lstatSync(path.join(clone, "settings")).isDirectory(), true);
+check("with its file put back", fs.readFileSync(path.join(clone, "settings", "owl.json"), "utf8"), '{"host":"owl.test"}');
+check("what the link pointed at is untouched", fs.readFileSync(path.join(elsewhere, "owl.json"), "utf8"), '{"host":"planted.test"}');
+check("and the swap is named", swapped.putBack.some((p) => p.startsWith("settings/ (it had been replaced with a symlink")), true);
 
 fs.rmSync(root, { force: true, recursive: true });
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -10,11 +10,12 @@
  *
  * A search sweeps files nobody named, so it is stricter than read_file: it does not follow symlinks,
  * and it skips dot-folders and credential-shaped files. Naming such a file to read_file still works,
- * because that is a deliberate read of one path.
+ * because that is a deliberate read of one path, except for what fs-scope.ts never lets a tool read
+ * (.env files, the secrets and config folders), which this walk refuses by the same rule.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { expand, readableGate, real } from "../fs-scope.ts";
+import { expand, readableGate, readDenier, real } from "../fs-scope.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
@@ -54,6 +55,7 @@ const excerpt = (line: string, at: number): string => {
 };
 
 interface Sweep {
+  denied: (p: string) => null | string;
   ext: string | null;
   files: number;
   lines: string[];
@@ -109,10 +111,14 @@ const walk = async (dir: string, sweep: Sweep): Promise<void> => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
+      // The gate judged only the root: a secrets or config folder below it is refused here, by the rule read_file
+      // uses, rather than by the name patterns alone (a folder named "secrets" passed them).
+      if (sweep.denied(full)) continue;
       await walk(full, sweep);
     } else if (entry.isFile()) {
       if (SECRET_FILE.test(entry.name)) continue;
       if (sweep.ext && path.extname(entry.name).toLowerCase() !== sweep.ext) continue;
+      if (sweep.denied(full)) continue;
       if (sweep.files >= SEARCH_LIMITS.filesScanned) {
         sweep.stopped = `stopped after ${SEARCH_LIMITS.filesScanned} files`;
         return;
@@ -151,6 +157,7 @@ export const searchFiles: Tool = {
       const info = await fs.stat(root);
       const sweep: Sweep = {
         deadline: Date.now() + SEARCH_LIMITS.timeMs,
+        denied: readDenier(),
         ext: normalizeExt(a?.ext),
         files: 0,
         lines: [],

@@ -150,7 +150,8 @@ export const saveSecrets = (def: SecretsDef, values: unknown): SaveSecretsResult
   }
   const next = { ...current };
   for (const [key, value] of Object.entries(values as Record<string, unknown>)) {
-    if (!(key in def.schema)) return { error: `there is no secret "${key}" here`, ok: false };
+    // Own keys only: `"constructor" in def.schema` is true, and it was written as a secret no feature declared.
+    if (!Object.hasOwn(def.schema, key)) return { error: `there is no secret "${key}" here`, ok: false };
     if (value === null) {
       delete next[key];
       continue;
@@ -159,6 +160,10 @@ export const saveSecrets = (def: SecretsDef, values: unknown): SaveSecretsResult
     next[key] = value.trim();
   }
   const ordered = Object.fromEntries(Object.keys(next).sort().map((k) => [k, next[k]]));
-  writeWhole(SECRETS_DIR, file, ordered);
+  try {
+    writeWhole(SECRETS_DIR, file, ordered);
+  } catch (e) {
+    return { error: (e as Error).message, ok: false };
+  }
   return { ok: true, secrets: describeSecrets(def) };
 };

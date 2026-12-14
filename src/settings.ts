@@ -98,7 +98,10 @@ const readFile = (file: string): null | Record<string, unknown> => {
   let raw: string;
   try {
     // A symlink is not a file a person's click wrote, and it could point anywhere: refused, as modes.json's is.
-    if (fs.lstatSync(file).isSymbolicLink()) throw new SettingsError(`${file} is a symlink. Replace it with the file itself, then restart.`);
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink()) throw new SettingsError(`${file} is a symlink. Replace it with the file itself, then restart.`);
+    // A folder or a FIFO at that name would otherwise throw a vaguer error or, for a FIFO, hang startup on the read.
+    if (!stat.isFile()) throw new SettingsError(`${file} is not a file.`);
     raw = fs.readFileSync(file, "utf8");
   } catch (e) {
     if (e instanceof SettingsError) throw e;
@@ -215,7 +218,7 @@ const load = (id: string, schema: Record<string, Field>): { fromFile: Record<str
     const fromEnv = field.env ? process.env[field.env] : undefined;
     values[key] = resolve(file, key, field, fromFile[key], fromEnv);
   }
-  return { fromFile, unknown: Object.keys(fromFile).filter((k) => !(k in schema)), values };
+  return { fromFile, unknown: Object.keys(fromFile).filter((k) => !Object.hasOwn(schema, k)), values };
 };
 
 /**
@@ -342,9 +345,18 @@ const tidy = (field: Field, value: unknown): unknown => {
  */
 export const writeWhole = (dir: string, file: string, body: unknown): void => {
   fs.mkdirSync(dir, { mode: 0o700, recursive: true });
+  // The folder itself swapped for a symlink would carry the fresh name and the rename wherever it points (security
+  // review, 2026-12-13): refused, as a symlinked file is. A person who wants the folder elsewhere sets the variable.
+  if (fs.lstatSync(dir).isSymbolicLink()) throw new SettingsError(`${dir} is a symlink. Replace it with the folder itself, or point the variable at the real folder.`);
   const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`);
-  fs.writeFileSync(tmp, `${JSON.stringify(body, null, 2)}\n`, { flag: "wx", mode: 0o600 });
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(body, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    // For a secrets file the half-done copy holds the values: never left behind under a name nothing reads or cleans.
+    fs.rmSync(tmp, { force: true });
+    throw new SettingsError(`${file} could not be written: ${(e as Error).message}`);
+  }
 };
 
 export type SaveResult = { feature: FeatureView; ok: true } | { error: string; ok: false };
@@ -369,7 +381,9 @@ export const saveSettings = (def: SettingsDef, values: unknown): SaveResult => {
   }
   const next = { ...current };
   for (const [key, value] of Object.entries(values as Record<string, unknown>)) {
-    const field = def.schema[key];
+    // Own keys only: `def.schema["constructor"]` is Object itself, which matched no case in resolve and was written
+    // to the file as a setting no feature declared (security review, 2026-12-13).
+    const field = Object.hasOwn(def.schema, key) ? def.schema[key] : undefined;
     if (!field) return { error: `${def.meta.label} has no setting "${key}"`, ok: false };
     if (value === null) {
       delete next[key];
@@ -384,6 +398,10 @@ export const saveSettings = (def: SettingsDef, values: unknown): SaveResult => {
   }
   // Keys in a stable order, so the file diffs cleanly from one save to the next.
   const ordered = Object.fromEntries(Object.keys(next).sort().map((k) => [k, next[k]]));
-  writeWhole(SETTINGS_DIR, file, ordered);
+  try {
+    writeWhole(SETTINGS_DIR, file, ordered);
+  } catch (e) {
+    return { error: (e as Error).message, ok: false };
+  }
   return { feature: describeSettings(def), ok: true };
 };
