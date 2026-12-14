@@ -73,6 +73,7 @@ export const critiqueRun = async (
   summary: string,
   sampleOverride?: boolean,
   runPrivate = false,
+  runKinds: null | readonly string[] = null,
 ): Promise<null | string> => {
   try {
     if (LESSON_SAMPLE_RATE <= 0) return null;
@@ -85,7 +86,11 @@ export const critiqueRun = async (
       `--- transcript ---\n${renderTrace(trace)}`;
 
     // The audit log cannot see a run pinned by its project or by a recalled memory, so the runner's answer counts too.
-    const isPrivate = runPrivate || touchedSensitive(runId);
+    const touched = touchedSensitive(runId);
+    const isPrivate = runPrivate || touched;
+    // The runner's kinds cover what pinned the run. A sensitive tool the audit log saw is not proven to be among them, so
+    // its lesson records none, which reads as work context when recalled (fail closed).
+    const kinds = touched ? null : runKinds;
 
     // "yes = the run was fine" — so a NO is the thing worth recording. Fallback true, so an
     // unreachable model produces no false lesson.
@@ -102,7 +107,7 @@ export const critiqueRun = async (
     const lesson = `On a task like "${task.slice(0, 120)}", a past run fell short: ${reason}`;
     // Proposed, never remembered: the reason can be shaped by a page in the transcript, so a person reads it before
     // any later run can (learn/lessons.ts).
-    if (!proposeLesson(lesson, runId, !isPrivate)) return null; // seen before, or the review queue is full
+    if (!proposeLesson(lesson, runId, !isPrivate, kinds)) return null; // seen before, or the review queue is full
     console.log(`[critique] lesson proposed for review (run ${runId})`);
     return lesson;
   } catch (err) {

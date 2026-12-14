@@ -37,3 +37,33 @@ export const KIND_LABELS: Readonly<Record<SourceKind, string>> = {
 export const UNKNOWN_KIND = "unknown";
 
 export const isSourceKind = (k: unknown): k is SourceKind => typeof k === "string" && (SOURCE_KINDS as readonly string[]).includes(k);
+
+/**
+ * The kinds that are the person's own rather than work material: what they wrote about themselves, and what was seen in
+ * a picture they shared. Holding only these does not make a run's drafts work-private (CP2), which is why C7 pins a run
+ * for them without marking it, and why a memory learned from such a run is recalled the same way (memory kinds,
+ * 2026-12-14). Every other kind, and any kind this list does not know, is work context.
+ */
+export const PERSONAL_KINDS: readonly SourceKind[] = ["pictures", "profile"];
+
+/**
+ * The kinds a memory records as having come from, or null when they cannot be shown: nothing said, an empty list, or a
+ * word that is not a source kind (`UNKNOWN_KIND` among them). Null reads as the generic `memories` kind and as work
+ * context, which is what every memory was before the column, so an unreadable record fails closed.
+ */
+export const memoryKinds = (raw: unknown): null | SourceKind[] => {
+  let v = raw;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(v) || v.length === 0 || !v.every(isSourceKind)) return null;
+  return [...new Set(v as SourceKind[])].sort();
+};
+
+/** Whether material of these kinds is work context: true for null (unknown), and for any kind outside `PERSONAL_KINDS`. */
+export const isWorkContext = (kinds: null | readonly string[]): boolean =>
+  kinds == null || kinds.length === 0 || kinds.some((k) => !(PERSONAL_KINDS as readonly string[]).includes(k));

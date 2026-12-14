@@ -23,6 +23,7 @@ import { EMBEDDINGS_URL, EMBEDDINGS_MODEL, EMBEDDINGS_API_KEY, MEMORY_DEDUPE_THR
 import { mayCarry } from "../providers.ts";
 import type { ProviderClass, SensitivityInput } from "../providers.ts";
 import { classOfAddress } from "../tiers.ts";
+import { isWorkContext, memoryKinds } from "../source-kinds.ts";
 
 rawDb.exec(`
   CREATE TABLE IF NOT EXISTS memories (
@@ -55,7 +56,14 @@ try {
 // `sealed` (M1.4, M1.10) is 0 only when code saw the writer's run was not sealed by a project marked "never leaves". NULL,
 // and so every row from before the column, reads as sealed: recalling it seals the run, which no acceptance of a cloud
 // provider for memories then opens. Never read for a `cloud_safe` row, which is free to leave anyway.
-for (const col of ["run_id INTEGER", "origin TEXT", "cloud_safe INTEGER", "sealed INTEGER"]) {
+//
+// `kinds` (2026-12-14) is a JSON list of the source kinds the writer's run held, set by code for a row that is not
+// cloud-safe. C7 made the profile private, and the profile is in nearly every run, so nearly every learned memory became
+// private, and recalling one marked the next run's drafts work-private (no Gmail). With the kinds recorded, a memory
+// learned from a run that held only the profile or a picture pins a later run with those kinds, and is not work context.
+// NULL, and so every row from before the column, reads as the generic `memories` kind and as work context, as before.
+// Never read for a `cloud_safe` row.
+for (const col of ["run_id INTEGER", "origin TEXT", "cloud_safe INTEGER", "sealed INTEGER", "kinds TEXT"]) {
   try {
     rawDb.exec(`ALTER TABLE memories ADD COLUMN ${col}`);
   } catch {
@@ -87,6 +95,11 @@ const RECALLABLE = "(kind IS NOT 'lesson' OR origin = 'reviewed_lesson') AND (ki
 export interface MemorySource {
   /** True only when code showed the writer saw nothing private. Anything else is stored as local-only. */
   cloudSafe?: boolean;
+  /**
+   * The source kinds the writer's run held, from the runner's record of its pins. Set by code, never by the model.
+   * Stored only on a row that is not cloud-safe, and only when every entry is a known kind (`memoryKinds`).
+   */
+  kinds?: null | readonly string[];
   origin: Origin;
   /** The run that wrote it, when there is one. Many writers (a summary, a dismissal) have none. */
   runId?: null | number;
@@ -94,10 +107,24 @@ export interface MemorySource {
 
 /** Filled in by recall for a caller that must pin itself local when a returned memory is not cloud-safe. */
 export interface RecallSeen {
+  /** The kinds the recalled private memories came from; `memories` for one that cannot say. Accumulates across recalls. */
+  kinds?: string[];
   /** A recalled memory was sealed (M1.4): the run that recalled it is sealed too. */
   neverLeaves?: boolean;
   private: boolean;
+  /**
+   * A recalled private memory carried work context (`isWorkContext`), so the run's drafts stay files (CP2). Sticky: once
+   * true it stays true. A caller treats anything but an explicit `false` on a private recall as work context.
+   */
+  work?: boolean;
 }
+
+/** The `kinds` column for a new row: null for a cloud-safe row, or when the kinds cannot be shown. */
+const kindsColumn = (source?: MemorySource): null | string => {
+  if (source?.cloudSafe === true) return null;
+  const kinds = memoryKinds(source?.kinds ?? null);
+  return kinds ? JSON.stringify(kinds) : null;
+};
 
 /*
  * Memory you can read (PLAN-open-work section 15, R6). `uses` and `last_used` count a memory each time recall
@@ -121,13 +148,37 @@ const noteRecalled = (rows: { cloud_safe?: null | number; id?: number }[], seen?
     seen.private = true;
     // Asked by id rather than carried in every recall query: only the rows that were not cloud-safe matter.
     const ids = rows.filter((r) => r.cloud_safe !== 1 && typeof r.id === "number").map((r) => r.id as number);
+    // Every unknown fails closed: a row with no id, a record that cannot be read, or a failed query is the generic
+    // `memories` kind, work context and sealed, which is what every private recall was before kinds were recorded.
+    const kinds = new Set<string>(seen.kinds ?? []);
+    let work = false;
     try {
-      if (ids.length < rows.filter((r) => r.cloud_safe !== 1).length) seen.neverLeaves = true;
-      else if (ids.length && rawDb.prepare(`SELECT 1 FROM memories WHERE id IN (${ids.map(() => "?").join(",")}) AND sealed IS NOT 0 LIMIT 1`).get(...ids))
+      if (ids.length < rows.filter((r) => r.cloud_safe !== 1).length) {
         seen.neverLeaves = true;
+        kinds.add("memories");
+        work = true;
+      }
+      const found = ids.length
+        ? (rawDb.prepare(`SELECT id, sealed, kinds FROM memories WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids) as { id: number; kinds: null | string; sealed: null | number }[])
+        : [];
+      if (found.length < new Set(ids).size) {
+        seen.neverLeaves = true;
+        kinds.add("memories");
+        work = true;
+      }
+      for (const r of found) {
+        if (r.sealed !== 0) seen.neverLeaves = true;
+        const k = memoryKinds(r.kinds);
+        if (isWorkContext(k)) work = true;
+        for (const kind of k ?? ["memories"]) kinds.add(kind);
+      }
     } catch {
       seen.neverLeaves = true;
+      kinds.add("memories");
+      work = true;
     }
+    seen.kinds = [...kinds].sort();
+    seen.work = seen.work === true || work;
   }
   // Counted only for a recall into a run, and never allowed to fail the recall.
   if (!seen) return;
@@ -359,8 +410,8 @@ export const remember = async (text: string, kind = "note", source?: MemorySourc
 
   const { origin, runId } = sourceColumns(source);
   rawDb
-    .prepare("INSERT INTO memories (ts, kind, text, embedding, origin, run_id, cloud_safe, sealed) VALUES (?,?,?,?,?,?,?,?)")
-    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null, source?.cloudSafe === true ? 0 : memorySealed(runId));
+    .prepare("INSERT INTO memories (ts, kind, text, embedding, origin, run_id, cloud_safe, sealed, kinds) VALUES (?,?,?,?,?,?,?,?,?)")
+    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null, source?.cloudSafe === true ? 0 : memorySealed(runId), kindsColumn(source));
   return true;
 };
 
@@ -461,10 +512,12 @@ export const confirmMemory = (id: number): boolean => rawDb.prepare("UPDATE memo
 /**
  * "Never use for the cloud": clears `cloud_safe`, so recall pins any run it reaches to the local model. There is
  * deliberately no inverse: only code that saw the writer stay off private material may set it (section 15, R6).
+ * `kinds` is cleared with it, so the row reads as the generic `memories` kind and as work context: a person who asked
+ * for this should not find it leaving under an acceptance of the profile kind.
  */
 export const keepMemoryLocal = (id: number): boolean => {
   if (!rawDb.prepare("SELECT 1 FROM memories WHERE id = ?").get(id)) return false;
-  rawDb.prepare("UPDATE memories SET cloud_safe = NULL WHERE id = ?").run(id);
+  rawDb.prepare("UPDATE memories SET cloud_safe = NULL, kinds = NULL WHERE id = ?").run(id);
   return true;
 };
 
@@ -484,9 +537,10 @@ export const fixMemory = async (id: number, text: string): Promise<boolean> => {
     console.warn(`[rag] embedding failed on a fix, keeping the old vector: ${err instanceof Error ? err.message : String(err)}`);
   }
   // The new words are typed by a person on a screen, and nothing checked them for private material, so a fixed
-  // memory is local-only from here (security review, 2026-11-26): code never saw these words stay clean.
-  if (vec) rawDb.prepare("UPDATE memories SET text = ?, embedding = ?, confirmed = 1, cloud_safe = NULL WHERE id = ?").run(t, vec, id);
-  else rawDb.prepare("UPDATE memories SET text = ?, confirmed = 1, cloud_safe = NULL WHERE id = ?").run(t, id);
+  // memory is local-only from here (security review, 2026-11-26): code never saw these words stay clean. For the same
+  // reason its recorded kinds are dropped: they described the old words, so the new ones read as unknown (`memories`).
+  if (vec) rawDb.prepare("UPDATE memories SET text = ?, embedding = ?, confirmed = 1, cloud_safe = NULL, kinds = NULL WHERE id = ?").run(t, vec, id);
+  else rawDb.prepare("UPDATE memories SET text = ?, confirmed = 1, cloud_safe = NULL, kinds = NULL WHERE id = ?").run(t, id);
   return true;
 };
 

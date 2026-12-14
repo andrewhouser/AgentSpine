@@ -208,7 +208,8 @@ addColumn("runs", "served", "TEXT");
 addColumn("runs", "parent_run_id", "INTEGER");
 addColumn("runs", "agent", "TEXT");
 // 1 when the run started with work-private context: inside a project, or with recalled memories not marked
-// cloud_safe. Read by the draft tool (CP2) to keep such text out of Gmail, at the time it runs and on a later approval.
+// cloud_safe whose recorded kinds are work context (any but profile and pictures, or none recorded: src/source-kinds.ts).
+// Read by the draft tool (CP2) to keep such text out of Gmail, at the time it runs and on a later approval.
 addColumn("runs", "work_private", "INTEGER NOT NULL DEFAULT 0");
 // Which provider answered (M1.5): what each provider's cloud cap counts. Null on rows from before it; the one
 // `.env` cloud provider still counts those by their role stamp, `tier = 'deep'` (cloudTokensSince below).

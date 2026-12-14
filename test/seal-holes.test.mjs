@@ -166,7 +166,8 @@ await rag.remember("Nobody knows where this came from.", "note", { origin: "tool
 }
 const seenSealed = { private: false };
 await rag.recall("pier opens", 5, 0, seenSealed);
-check("recalling the sealed one marks the recall sealed", seenSealed, { private: true, neverLeaves: true });
+// The memory records no kinds (written by a tool, not a learner), so it reads as `memories` and work context (memory kinds).
+check("recalling the sealed one marks the recall sealed", seenSealed, { private: true, neverLeaves: true, kinds: ["memories"], work: true });
 {
   const db = new DatabaseSync(dbPath);
   db.prepare("DELETE FROM memories WHERE sealed IS NULL").run();

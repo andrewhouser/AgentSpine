@@ -200,6 +200,7 @@
   "test/learn-weekly.test.mjs",
   "test/learn-lessons.test.mjs",
   "test/memory-privacy.test.mjs",
+  "test/memory-kinds.test.mjs",
   "test/knowledge-closeout.test.mjs",
   "test/answer-key.test.mjs",
   "test/schedule-versions.test.mjs",

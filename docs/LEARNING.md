@@ -52,6 +52,14 @@ memory starts pinned to the local model, and so does its thread. `memory_recall`
 same reason. This costs cloud quality on runs that recall older memories, which is the right way round for a
 local-first system. Suite: `test/memory-privacy.test.mjs`.
 
+**Which kinds a memory came from (2026-12-14).** Since C7 the profile is private and sits in nearly every run, so
+nearly every learned memory is local-only. A local-only memory also records, in `kinds`, the source kinds its run held
+(the start pin plus every pin after it, tracked by the runner), and a review card carries them to the memory it
+becomes. Recall pins the next run with the recalled memories' kinds, and marks its drafts work-private (no Gmail) only
+when one carries work context: a kind other than `profile` and `pictures`, or no record at all. No record, an unknown
+kind, an old row or one a person fixed all read as the generic `memories` kind and as work context, as before. `kinds`
+never widens what `cloud_safe` 1 means and never opens a seal. Suite: `test/memory-kinds.test.mjs`.
+
 **Provenance (Nod N1, 2026-11-21).** Every memory records the route that wrote it (`origin`) and, when there
 is one, the run (`run_id`). Both are set by code at the `remember()` call, never by the model, so a poisoned
 fact cannot claim to have come from you. `origin` is a closed set (`ORIGINS` in `src/memory/rag.ts`:

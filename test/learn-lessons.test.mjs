@@ -44,7 +44,7 @@ console.log("\nTHE CRITIQUE CANNOT WRITE A MEMORY");
 {
   const source = fs.readFileSync(new URL("../src/learn/critique.ts", import.meta.url), "utf8");
   check("critique.ts does not call remember()", /\bremember\s*\(/.test(source), false);
-  check("critique.ts proposes instead", source.includes("proposeLesson(lesson, runId, !isPrivate)"), true);
+  check("critique.ts proposes instead", source.includes("proposeLesson(lesson, runId, !isPrivate, kinds)"), true);
 }
 
 console.log("\nKEEPING IS WHAT MAKES IT USABLE");

@@ -414,7 +414,8 @@
       "decided TEXT",
       "kind TEXT NOT NULL DEFAULT 'lesson'",
       "cloud_safe INTEGER",
-      "embedding BLOB"
+      "embedding BLOB",
+      "kinds TEXT"
     ],
     "llm_calls": [
       "id INTEGER PK1",
@@ -526,6 +527,7 @@
       "origin TEXT",
       "cloud_safe INTEGER",
       "sealed INTEGER",
+      "kinds TEXT",
       "uses INTEGER NOT NULL DEFAULT 0",
       "last_used TEXT",
       "confirmed INTEGER"

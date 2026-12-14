@@ -655,17 +655,21 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
       // A recalled memory that cannot show it is cloud-safe counts too: it is already in this run's system messages.
       const threadPin = store.conversationPin(conversationId);
       // The profile and an image's description pin too (C7, 2026-12-14), but only here: unlike a project or a private
-      // recall they are not work context, so they do not mark the run's drafts work-private below.
+      // recall of work material they are not work context, so they do not mark the run's drafts work-private below.
       const startPrivate = project != null || recalled.private || threadPin != null || built.profile || holdsPictures;
       /*
        * What the run holds from its start (M1.4, M1.10): a project's sources and meetings, sealed if it is marked "never
        * leaves"; recalled memories, sealed if one was written by a sealed run; and whatever the thread already held,
        * kinds and seal both, so a later turn of a thread that read a marked project's meeting stays sealed.
+       *
+       * A recalled memory brings the kinds its own run held (2026-12-14): one learned from a run that held only the
+       * profile pins this run with `profile`, not `memories`. One that cannot say (every memory from before the record)
+       * is `memories`, as before. `recalled.kinds` is always set when `recalled.private` is; the fallback is belt and braces.
        */
       const startPin = startPrivate
         ? [
             project != null ? { kinds: ["meetings", "sources"], neverLeaves: projectNeverLeaves(project.id) } : null,
-            recalled.private ? { kinds: ["memories"], neverLeaves: recalled.neverLeaves === true } : null,
+            recalled.private ? { kinds: recalled.kinds?.length ? recalled.kinds : ["memories"], neverLeaves: recalled.neverLeaves === true } : null,
             built.profile ? { kinds: ["profile"], neverLeaves: false } : null,
             holdsPictures ? { kinds: ["pictures"], neverLeaves: false } : null,
             threadPin,
@@ -675,11 +679,18 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
         : undefined;
       // Kept here because the loop releases its pin when it ends, before the learners below ask what this run saw.
       let runWasPrivate = startPrivate;
-      // Recorded on the run, for the draft tool (CP2): a project or a private recall is work context, and a draft
-      // written from it stays a local file rather than going to Gmail, now or when its card is approved later.
-      if (project != null || recalled.private) store.markRunWorkPrivate(runId);
+      // Every kind the run held, from its start and from each pin after it: what the learners record on a memory written
+      // from this run, so recalling it later pins with these kinds (src/memory/rag.ts). Anything unknown in it, or a
+      // private run with no record at all, is stored as no kinds, which reads as work context (fail closed).
+      let runHeld: null | store.PinRecord = startPin ?? null;
+      // Recorded on the run, for the draft tool (CP2): a project or a private recall of work material is work context,
+      // and a draft written from it stays a local file rather than going to Gmail, now or when its card is approved
+      // later. A recalled memory that came only from the profile or a picture is not (`isWorkContext`); anything else,
+      // and anything recall could not vouch for, is.
+      if (project != null || (recalled.private && recalled.work !== false)) store.markRunWorkPrivate(runId);
       watchPin(runId, (pin) => {
         runWasPrivate = true;
+        runHeld = store.mergePins(runHeld, pin);
         // The thread holds what the run holds, kinds and seal, so its next turn starts where this one ended.
         if (conversationId != null) store.setConversationLocalOnly(conversationId, pin);
       });
@@ -779,7 +790,7 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
         const allowRecipe = RECIPE_ENABLED && store.runIsClean(runId);
         // Nobody watched a scheduled run or the heartbeat read what it read, so its facts wait for review, as its
         // own `memory_save` calls do. Its subagents' work reaches reflection only through this trace.
-        const result = await reflect(task, trace, { allowRecipe, cloudSafe: !runWasPrivate, hold: isUnattended(kind), runId });
+        const result = await reflect(task, trace, { allowRecipe, cloudSafe: !runWasPrivate, hold: isUnattended(kind), kinds: runWasPrivate ? (runHeld?.kinds ?? null) : null, runId });
         // Standing intent caught in conversation (Phase 4.2) becomes a PROPOSED recurring
         // job — queued for approval, never installed. Chat only: a scheduled run restating
         // its own standing task would propose itself forever.
@@ -797,7 +808,7 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
       // reading a scheduled or watcher run, so critiquing it teaches against the wrong bar.
       // Never throws; runs after the result is persisted.
       if (kind === "chat" && !opts.noMemory) {
-        await critiqueRun(runId, task, trace, summary, undefined, runWasPrivate);
+        await critiqueRun(runId, task, trace, summary, undefined, runWasPrivate, runWasPrivate ? (runHeld?.kinds ?? null) : null);
       }
 
       // Keep the thread's running summary current. Chat only, and only for a turn that

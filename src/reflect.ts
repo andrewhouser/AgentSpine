@@ -138,6 +138,11 @@ export interface ReflectOpts {
   cloudSafe?: boolean;
   /** Hold the facts for the weekly review (learn/lessons.ts). The runner sets it for a run nobody was watching. */
   hold?: boolean;
+  /**
+   * The source kinds a private run held, from the runner's record of its pins, stored on what this writes so a later
+   * recall can tell a profile-only memory from work context (src/memory/rag.ts). Null when unknown, which fails closed.
+   */
+  kinds?: null | readonly string[];
   /** The run being reflected on, recorded as the provenance of whatever is saved (Nod N1). */
   runId?: number;
 }
@@ -209,14 +214,14 @@ export const reflect = async (task: string, trace: Msg[], opts: ReflectOpts = {}
     let skipped = 0;
     for (const fact of candidates) {
       if (opts.hold) {
-        if (await holdMemory(fact, opts.runId ?? null, { cloudSafe: opts.cloudSafe === true, source: "reflection" })) held.push(fact);
+        if (await holdMemory(fact, opts.runId ?? null, { cloudSafe: opts.cloudSafe === true, kinds: opts.kinds ?? null, source: "reflection" })) held.push(fact);
         else skipped++;
         continue;
       }
       // The dedupe this loop used to do by hand now lives inside `remember`, so every
       // writer gets it rather than only this one — see the note there about the 20 copies
       // the `memory_save` tool managed to store by not asking. `false` means already known.
-      if (await remember(fact, REFLECTION_KIND, { cloudSafe: opts.cloudSafe === true, origin: "reflection", runId: opts.runId })) saved.push(fact);
+      if (await remember(fact, REFLECTION_KIND, { cloudSafe: opts.cloudSafe === true, kinds: opts.kinds ?? null, origin: "reflection", runId: opts.runId })) saved.push(fact);
       else skipped++;
     }
 
@@ -231,7 +236,7 @@ export const reflect = async (task: string, trace: Msg[], opts: ReflectOpts = {}
     let recipe: string | undefined;
     if (allowRecipe) {
       const text = renderRecipe(parsed?.recipe);
-      if (text && proposeRecipe(text, opts.runId ?? null, opts.cloudSafe === true)) {
+      if (text && proposeRecipe(text, opts.runId ?? null, opts.cloudSafe === true, opts.kinds ?? null)) {
         recipe = text;
         console.log(`[reflect] proposed a recipe for review: ${text.split("\n")[0]}`);
       }

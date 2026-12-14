@@ -1639,6 +1639,14 @@ This comes first because it stands alone and gives you the cloud harness soonest
     Mac and iPhone list the kinds the server sends, so both appear on Settings → Models with no client change
     (`test/c7-profile-pictures.test.mjs`). Consequence: nearly every chat is now pinned, so `deep` runs go local unless
     the profile is accepted, memories from chats are no longer cloud-safe, and critiques stay local.*
+    *Built 2026-12-14, memory kinds (the owner's follow-up): the consequence above also made every recalled chat
+    memory work context, so drafts went to a local file instead of Gmail. A memory, and a review card on its way to
+    being one, now records the kinds its run held (`kinds` on `memories` and `lesson_proposals`, written by reflection,
+    critique and the review path). Recall pins with those kinds instead of `memories`, and marks the run work-private
+    only when one carries work context: no kinds recorded, or any kind but `profile` and `pictures`
+    (`PERSONAL_KINDS`, `isWorkContext` in `src/source-kinds.ts`). Old rows, `memory_save`, thread summaries and the
+    other writers record none, so they behave as before; a person's fix or "never use for the cloud" drops the record
+    (`test/memory-kinds.test.mjs`).*
   - **C8** private calls with no kinds (coach, whisper, thread summary, styles, profile) can never be opened by
     acceptance. Fails closed; recommend tagging their kinds when a person wants them in the cloud.
   - **C9** `applyProposal` writes `policy.json` without an atomic rename and through symlinks (promote.ts).

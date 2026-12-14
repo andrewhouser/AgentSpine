@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { LESSON_MEMORY_MAX, MEMORY_DEDUPE_THRESHOLD, RECIPE_MEMORY_MAX } from "../config.ts";
 import { checkKnown, cosine, countMemories, fromBlob, pruneMemories, remember, toBlob } from "../memory/rag.ts";
 import { logDataEvent, rawDb } from "../memory/store.ts";
+import { memoryKinds } from "../source-kinds.ts";
 
 export type ProposalKind = "lesson" | "memory" | "recipe";
 
@@ -48,8 +49,10 @@ rawDb.exec(`
 `);
 
 // `cloud_safe` travels with the proposal so that keeping one cannot launder a private run's words into a cloud request.
+// `kinds` (2026-12-14) travels the same way, so a kept card's memory says what its run held (src/memory/rag.ts); NULL,
+// as on every card from before it and every card `holdUnreviewed` moves, reads as work context when recalled.
 // `embedding` is only on an open memory card, to spot a rewording of it, and is cleared with the words.
-for (const col of ["kind TEXT NOT NULL DEFAULT 'lesson'", "cloud_safe INTEGER", "embedding BLOB"]) {
+for (const col of ["kind TEXT NOT NULL DEFAULT 'lesson'", "cloud_safe INTEGER", "embedding BLOB", "kinds TEXT"]) {
   try {
     rawDb.exec(`ALTER TABLE lesson_proposals ADD COLUMN ${col}`);
   } catch {
@@ -112,26 +115,30 @@ const propose = (
   cloudSafe: boolean,
   source: string,
   vec: Float32Array | null = null,
+  runKinds: null | readonly string[] = null,
 ): boolean => {
   const clean = text.trim();
   if (!clean || openCount(kind) >= LESSON_LIMITS.open) return false;
+  // Kinds only for a private card, and only when every one is known; otherwise NULL, which fails closed.
+  const kinds = cloudSafe ? null : memoryKinds(runKinds);
   const res = rawDb
-    .prepare("INSERT OR IGNORE INTO lesson_proposals (created, text, text_hash, run_id, kind, cloud_safe, source, embedding) VALUES (?,?,?,?,?,?,?,?)")
-    .run(new Date().toISOString(), clean, textHash(clean), runId, kind, cloudSafe ? 1 : null, source, vec ? toBlob(vec) : null);
+    .prepare("INSERT OR IGNORE INTO lesson_proposals (created, text, text_hash, run_id, kind, cloud_safe, source, embedding, kinds) VALUES (?,?,?,?,?,?,?,?,?)")
+    .run(new Date().toISOString(), clean, textHash(clean), runId, kind, cloudSafe ? 1 : null, source, vec ? toBlob(vec) : null, kinds ? JSON.stringify(kinds) : null);
   return Number(res.changes) === 1;
 };
 
 /** Queue a lesson for review. False when it was seen before, in any state, or the queue is full. */
-export const proposeLesson = (text: string, runId: null | number = null, cloudSafe = false): boolean =>
-  propose("lesson", text, runId, cloudSafe, "critique");
+export const proposeLesson = (text: string, runId: null | number = null, cloudSafe = false, kinds: null | readonly string[] = null): boolean =>
+  propose("lesson", text, runId, cloudSafe, "critique", null, kinds);
 
 /** Queue a learned recipe for review. False when it was seen before, in any state, or its queue is full. */
-export const proposeRecipe = (text: string, runId: null | number = null, cloudSafe = false): boolean =>
-  propose("recipe", text, runId, cloudSafe, "reflection");
+export const proposeRecipe = (text: string, runId: null | number = null, cloudSafe = false, kinds: null | readonly string[] = null): boolean =>
+  propose("recipe", text, runId, cloudSafe, "reflection", null, kinds);
 
 /** Where a held memory came from: the run's own `memory_save`, or the reflection pass after it. */
 /** `after_outside`: a chat's `memory_save` after its thread read an email, a page or a file (src/tools/memory.ts). */
-export type HeldFrom = { cloudSafe?: boolean; source: "after_outside" | "reflection" | "unattended" };
+/** `kinds`: what the run held, set by the runner's code only (see `MemorySource.kinds`). */
+export type HeldFrom = { cloudSafe?: boolean; kinds?: null | readonly string[]; source: "after_outside" | "reflection" | "unattended" };
 
 /**
  * Hold what an unattended run, or the reflection on one, would have remembered. False when it is empty, too long, known,
@@ -153,7 +160,7 @@ export const holdMemory = async (text: string, runId: null | number = null, from
       .all() as { embedding: Buffer }[];
     if (waiting.some((w) => cosine(vec, fromBlob(w.embedding)) > MEMORY_DEDUPE_THRESHOLD)) return false;
   }
-  return propose("memory", clean, runId, from.cloudSafe === true, from.source, vec);
+  return propose("memory", clean, runId, from.cloudSafe === true, from.source, vec, from.kinds ?? null);
 };
 
 export interface LessonCard {
@@ -188,9 +195,9 @@ export type LessonAnswer = "accept" | "reject";
 
 /** Keep or dismiss one open card. Null if it is not open, so a double tap cannot answer twice. */
 export const answerLesson = async (id: number, answer: LessonAnswer, now: Date = new Date()): Promise<null | { message: string }> => {
-  const row = rawDb.prepare("SELECT text, run_id, kind, cloud_safe FROM lesson_proposals WHERE id = ? AND state = 'open'").get(id) as
+  const row = rawDb.prepare("SELECT text, run_id, kind, cloud_safe, kinds FROM lesson_proposals WHERE id = ? AND state = 'open'").get(id) as
     | undefined
-    | { cloud_safe: null | number; kind: ProposalKind; run_id: null | number; text: string };
+    | { cloud_safe: null | number; kind: ProposalKind; kinds: null | string; run_id: null | number; text: string };
   if (!row) return null;
   const close = rawDb.prepare("UPDATE lesson_proposals SET state = ?, decided = ?, text = '', embedding = NULL WHERE id = ? AND state = 'open'");
 
@@ -201,12 +208,13 @@ export const answerLesson = async (id: number, answer: LessonAnswer, now: Date =
 
   // Write first and close after, so a failed write leaves the card open with its words.
   const cloudSafe = row.cloud_safe === 1;
+  const kinds = memoryKinds(row.kinds);
   const stored =
     row.kind === "memory"
-      ? await remember(row.text, "note", { cloudSafe, origin: "reviewed_memory", runId: row.run_id })
+      ? await remember(row.text, "note", { cloudSafe, kinds, origin: "reviewed_memory", runId: row.run_id })
       : row.kind === "recipe"
-      ? await remember(row.text, "recipe", { cloudSafe, origin: "reviewed_recipe", runId: row.run_id })
-      : await remember(row.text, "lesson", { cloudSafe, origin: "reviewed_lesson", runId: row.run_id });
+      ? await remember(row.text, "recipe", { cloudSafe, kinds, origin: "reviewed_recipe", runId: row.run_id })
+      : await remember(row.text, "lesson", { cloudSafe, kinds, origin: "reviewed_lesson", runId: row.run_id });
   if (Number(close.run("accepted", now.toISOString(), id).changes) !== 1) return null;
   // A kept memory is an ordinary `note`, which has its own ceiling (config.ts, applied by the daily prune).
   if (row.kind === "memory") return { message: stored ? "Kept. Later runs can recall it." : "I already have a note like this, so nothing new was added." };
