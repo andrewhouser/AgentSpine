@@ -42,6 +42,16 @@ you and is injected as trusted context on every run, which makes it useful to th
 and nobody else's business. AgentSpine runs fine without a profile — it just starts each run
 knowing less.
 
+What a feature needs to know about you (where you live for the weather, where drives start, the
+names you label yourself with in meetings, the wake word, the show's site for social posts) goes
+in that feature's own file, `settings/<id>.json`, not in `.env`, which keeps what belongs to the
+machine. Each has a committed `settings/<id>.example.json` with invented values: copy it to
+`settings/<id>.json` and edit it. `npm run setup` does not copy these, since the example values
+would switch things on for a made-up place. The old `.env` variables still work while a file is
+absent, and a value in the file wins. A file is read once, so a change takes a restart, and a
+broken one stops that feature with an error naming the file rather than quietly dropping a value.
+No tool may write them.
+
 Grant it powers by editing `policy.json` (everything starts empty/denied). To let it
 control Notes, find the bundle id and add it:
 
@@ -246,7 +256,7 @@ One measured detail worth keeping: `large-v3-turbo` returns lowercase, unpunctua
 short clips — and a dictation is always a short clip. `DICTATION_PROMPT` steers it back, and
 the difference is stark: *"great um i by profession and choice uh i'm a tester"* becomes
 *"Great. I, by profession and choice, am a tester."* Note this is the **opposite** lesson from
-`MEETING_CORRECTIONS`, where a prompt was measured *not* to fix a misheard name. A prompt
+the meeting corrections list, where a prompt was measured *not* to fix a misheard name. A prompt
 biases style reliably and vocabulary poorly; the two knobs exist because those differ.
 
 **You can talk to it and type to it in the same thread.** Turn on *Voice* in the composer or
@@ -649,7 +659,7 @@ than "never touches disk" — if the distinction matters to you, point `TMPDIR` 
 **Names need substitution, not a prompt.** Measured on a real recording: feeding Whisper a
 glossary fixed `chat GPT` → `ChatGPT` and still transcribed *Claude* as **"PLOD"** in both
 passes. A prompt biases the decoder; it does not correct a word the model simply did not
-hear. `MEETING_CORRECTIONS` is a find-and-replace list applied to the final transcript.
+hear. `corrections` in `settings/meetings.json` is a find-and-replace list applied to the final transcript.
 
 **A meeting belongs to the machine; filing it belongs to a project.** There is one
 microphone, so "is something recording right now" is global state — which is why capture has
@@ -730,8 +740,8 @@ the meeting's **Re-run** button; a transcript cannot be re-recorded, an extracti
 commitment has an "Add as a task" tick. The task takes the commitment's words and due day (nine
 in the morning, local), the meeting's project and the client that project belongs to, and it
 remembers which commitment it came from. Someone else's promise becomes a waiting-on task naming
-them; yours, or one with no owner, is a plain task. `MEETING_SELF_NAMES` says which names are
-you. Nothing becomes a task without the tick, the preview lists the tasks before anything is
+them; yours, or one with no owner, is a plain task. `selfNames` in `settings/meetings.json` says
+which names are you. Nothing becomes a task without the tick, the preview lists the tasks before anything is
 saved, and the close-out still saves whole or not at all. One commitment makes one task.
 Deleting the meeting leaves the task and adds a line to its notes saying the commitment is gone.
 A client's card lists the reviewed commitments in its project with the task made from each, or
@@ -1176,6 +1186,8 @@ docs/                design records: SPEC, LEARNING (+ROLLOUT), STUDY, MODELS, V
                      IMAGE_GENERATION, WATCHERS, and the PLAN-*.md build plans
 *.example.{json,md}  starting copies of the runtime files read from the repo root (policy.json,
                      goals.md, profile.md, inbox-rules.md); npm run setup copies them into place
+settings/            one JSON file per feature with what it knows about you (src/settings.ts);
+                     yours and gitignored except the *.example.json starting copies
 ```
 
 ## Active memory
@@ -1300,9 +1312,9 @@ it's yours.
 "weather": { "enabled": true }
 ```
 
-```bash
-# .env — so the location isn't restated in every run, or logged on every call
-DEFAULT_LOCATION=Asheville, NC
+```json
+// settings/weather.json — so the location isn't restated in every run, or logged on every call
+{ "defaultLocation": "Asheville, NC" }
 ```
 
 **`weather_alerts`** is the proactive half, and the reason it exists as a separate tool is
@@ -1450,8 +1462,8 @@ comes back only if you move its due time. It keeps quiet hours and the daily cap
 and mail held back by either is still new at the next check.
 
 **What the push contains.** A push leaves the machine, so by default it names senders and counts
-and nothing more: no subject lines, no event or task titles. `CHECKIN_PUSH_DETAIL=subjects` adds
-them. The list in your own terminal always shows subjects.
+and nothing more: no subject lines, no event or task titles. `"pushDetail": "subjects"` in
+`settings/checkin.json` adds them. The list in your own terminal always shows subjects.
 
 It is **off by default**, and switched on in steps:
 

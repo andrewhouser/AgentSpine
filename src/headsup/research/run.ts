@@ -16,10 +16,11 @@
  *
  * Every dependency is injected, so the whole thing runs in tests with no network and no model.
  */
-import { DEFAULT_LOCATION, loadPolicy } from "../../config.ts";
+import { loadPolicy } from "../../config.ts";
 import { notify } from "../../notify.ts";
 import type { NotifyOpts } from "../../notify.ts";
 import { searchHits } from "../../tools/web-search.ts";
+import { weatherSettings } from "../../tools/weather-settings.ts";
 import type { SearchHit } from "../../tools/web-search.ts";
 import { listDates } from "../dates.ts";
 import * as ledger from "../ledger.ts";
@@ -77,7 +78,7 @@ const realDeps: ResearchDeps = {
   getPage: (url) => safeGet(url, { accept: (ct) => ct.includes("html"), maxBytes: 1_500_000, onOverflow: "truncate", timeoutMs: 12_000 }),
   image: (url) => cacheImage(url),
   now: () => new Date(),
-  place: () => DEFAULT_LOCATION.trim(),
+  place: () => weatherSettings.get().defaultLocation,
   recipient: (who, occasion, names) => describeRecipient(who, occasion, names),
   search: (q) => searchHits(q, MAX_PAGES),
   searchAllowed: () => {
@@ -206,7 +207,7 @@ export const researchHeadsup = async (id: number, deps: ResearchDeps = realDeps)
       kind = "restaurant";
       const place = deps.place();
       query = assertAnonymous(dinnerQuery({ cuisines: recipient.cuisines, place }), protect);
-      fallback = linkCard("Search Google Maps for restaurants near you", mapsLink(query), place ? "No readable results, so here is the search to open yourself." : "Set DEFAULT_LOCATION for local results. Maps will use where you are.");
+      fallback = linkCard("Search Google Maps for restaurants near you", mapsLink(query), place ? "No readable results, so here is the search to open yourself." : "Set defaultLocation in settings/weather.json for local results. Maps will use where you are.");
       if (!place) {
         // Without a place the web results are not local. Maps, opened by you, knows where you are.
         ledger.mergePayload(id, { query }, deps.now());

@@ -1,0 +1,6 @@
+{
+  "excludeCalendars": ["Work Shifts", "Family Chores"],
+  "home": "123 Main St, Concord, NH",
+  "includeCalendars": ["Kids Soccer"],
+  "leaveBufferMinutes": 10
+}

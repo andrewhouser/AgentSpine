@@ -122,7 +122,7 @@ import * as checkinStore from "./checkin/store.ts";
 import { pruneHeadsup } from "./headsup/prune.ts";
 import { asBundleId, defaultApnsEnv, sendPush } from "./push/apns.ts";
 import { APNS_ENABLED, DASHBOARD_PUBLIC_URL, MAC_BANNER } from "./config.ts";
-import { CHECKIN_PUSH_DETAIL } from "./config.ts";
+import { pushDetail as checkinPushDetail } from "./checkin/settings.ts";
 import { checkinMode, inboxSortMode, listDials, setMode } from "./modes.ts";
 import { agreement, clampDays, isWatched, setThumbsDown, wouldHave } from "./modes-watch.ts";
 import { INBOX_MAX_BYTES, INBOX_WATCH_DIR } from "./config.ts";
@@ -2502,7 +2502,7 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
           lastError: checkinStore.lastError(),
           lastRun: checkinStore.lastRun(),
           mode: checkinMode(),
-          pushDetail: CHECKIN_PUSH_DETAIL,
+          pushDetail: checkinPushDetail(),
           // Which sources a check-in reads; each can be switched off from the screen (POST /api/checkin/sources).
           sources: checkinStore.sourcePrefs(),
           runs: checkinStore.listRuns(Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 20))),

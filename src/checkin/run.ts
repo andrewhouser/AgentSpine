@@ -17,7 +17,7 @@
  * A message held back by quiet hours or the cap is never marked seen, so it is still new at
  * the next check. That is why the check-in enforces both itself and not through the outbox.
  */
-import { CHECKIN_PUSH_DETAIL } from "../config.ts";
+import { pushDetail } from "./settings.ts";
 import { keepCalendar } from "../calendar-cache.ts";
 import { checkinMode } from "../modes.ts";
 import { searchMessages, upcomingEvents } from "../google/client.ts";
@@ -49,7 +49,7 @@ export interface CheckinDeps extends SourceDeps {
 
 export const realDeps: CheckinDeps = {
   approvals: () => listConfirmations("pending"),
-  detail: () => CHECKIN_PUSH_DETAIL,
+  detail: pushDetail,
   // What it reads is also kept for the spine's "Ahead" (calendar-cache.ts), so the spine never calls Google.
   events: async (hours) => {
     const from = new Date();

@@ -8,10 +8,10 @@
  * is "everything, minus a known-noisy set" and you adjust the exceptions.
  *
  * Holidays are recognised by id, which Google makes reliable. Sports have no id convention, so
- * they are matched by name: a heuristic, which is why HEADSUP_INCLUDE_CALENDARS exists and why
+ * they are matched by name: a heuristic, which is why includeCalendars (settings/headsup.json) exists and why
  * it beats every exclusion. A wrong guess costs you one line in .env, not a missed birthday.
  */
-import { HEADSUP_EXCLUDE_CALENDARS, HEADSUP_INCLUDE_CALENDARS } from "../config.ts";
+import { headsupSettings } from "./settings.ts";
 
 export interface CalendarRef {
   id: string;
@@ -44,8 +44,8 @@ const listed = (cal: CalendarRef, list: string[]): boolean =>
   list.includes(norm(cal.id)) || list.includes(norm(cal.name));
 
 export const defaultScope = (): CalendarScope => ({
-  exclude: HEADSUP_EXCLUDE_CALENDARS,
-  include: HEADSUP_INCLUDE_CALENDARS,
+  exclude: headsupSettings.get().excludeCalendars,
+  include: headsupSettings.get().includeCalendars,
 });
 
 /** True when the scanner should skip this calendar. Pure. */

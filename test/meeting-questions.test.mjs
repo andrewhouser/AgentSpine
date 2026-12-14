@@ -16,6 +16,7 @@ const dbPath = path.join(os.tmpdir(), `agentspine-mq-${process.pid}-${Date.now()
 process.env.SPINE_DB_PATH = dbPath;
 process.env.EMBEDDINGS_URL = "";
 process.env.MEETING_SELF_NAMES = "Andy";
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-test-settings"; // so the variable above wins over this machine's settings file
 
 const meetings = await import("../src/meetings/store.ts");
 const projects = await import("../src/projects/store.ts");

@@ -17,6 +17,7 @@ process.env.EMBEDDINGS_URL = "";
 process.env.AERODATABOX_RAPIDAPI_KEY = "test-flight-key";
 process.env.TOMTOM_API_KEY = "test-tomtom-key";
 process.env.HEADSUP_HOME = "1 Home Rd, Asheville, NC";
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-test-settings"; // so the variable above wins over this machine's settings file
 process.env.POLICY_PATH = path.join(root, "policy.json");
 const writePolicy = (headsup) => fs.writeFileSync(process.env.POLICY_PATH, JSON.stringify({ autoExecute: { irreversibleAlwaysConfirm: true, reversible: true }, ...(headsup ? { headsup } : {}), version: 1 }));
 writePolicy({ flights: true, travel: true });

@@ -14,8 +14,8 @@
  * than free prose, so unlike a web page there's no instruction surface to smuggle through
  * — but the place NAME still comes from the model, so it's escaped into the query string.
  */
-import { DEFAULT_LOCATION } from "../config.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
+import { defaultLocationForDescription, weatherSettings } from "./weather-settings.ts";
 
 const GEOCODE = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST = "https://api.open-meteo.com/v1/forecast";
@@ -138,7 +138,7 @@ interface Args {
 }
 
 export const place = (a: { location?: string }): string =>
-  String(a?.location ?? "").trim() || DEFAULT_LOCATION;
+  String(a?.location ?? "").trim() || weatherSettings.get().defaultLocation;
 
 const getJson = async (url: string): Promise<any> => {
   const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
@@ -193,7 +193,7 @@ export const weather: Tool = {
   name: "weather",
   description:
     "Current conditions and a short forecast for a place, by name (e.g. 'Asheville, NC'). " +
-    `Omit the location to use the configured default${DEFAULT_LOCATION ? ` (${DEFAULT_LOCATION})` : ""}. ` +
+    `Omit the location to use the configured default${defaultLocationForDescription() ? ` (${defaultLocationForDescription()})` : ""}. ` +
     "One call, one place — the place the CURRENT request is about, not every place " +
     "mentioned earlier; check several only when asked for several. Useful in a morning " +
     "brief, and worth checking before an outdoor or travel-involving calendar event. " +
@@ -219,7 +219,7 @@ export const weather: Tool = {
     const where = place(a);
     if (!where) {
       return (
-        "ERROR: no location given and DEFAULT_LOCATION is not set in .env. " +
+        "ERROR: no location given and no defaultLocation is set in settings/weather.json. " +
         'Pass one explicitly, e.g. { "location": "Asheville, NC" }.'
       );
     }

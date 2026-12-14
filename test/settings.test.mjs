@@ -1,8 +1,11 @@
 /**
  * A feature's settings file, `settings/<id>.json` (src/settings.ts, PLAN-open-work section 22, M3.9): the file
  * wins over the environment variable it replaced, which wins over the default; a missing file is normal; a broken
- * one stops loudly instead of quietly dropping a setting; and no tool or command may change one. Names are
- * invented.
+ * one stops loudly instead of quietly dropping a setting; each committed example loads under its feature; and no
+ * tool or command may change one. Names are invented.
+ *
+ * `npm test` points SETTINGS_DIR at a folder that does not exist for every suite, so a suite that sets an old variable
+ * (MEETING_SELF_NAMES, say) is never overridden by this machine's own settings file.
  *
  * Run with `node test/settings.test.mjs`.
  */
@@ -21,6 +24,17 @@ process.env.EMBEDDINGS_URL = "";
 // Set before any read; a real .env never overrides these.
 process.env.TEST_SETTING_TITLE = "From the variable";
 delete process.env.TEST_SETTING_UNSET;
+process.env.TEST_SETTING_COUNT = "12";
+process.env.TEST_SETTING_BAD_COUNT = "twelve";
+process.env.TEST_SETTING_ON = "false";
+process.env.TEST_SETTING_ODD_ON = "yes";
+process.env.TEST_SETTING_NAMES = " Robin Vale , ,ROBIN ";
+process.env.TEST_SETTING_FIXES = "PLOD=Claude, chat GPT = ChatGPT,=nothing,no-equals";
+process.env.TEST_SETTING_MODE = "subject";
+// The real features' variables, cleared so their examples are read from the files alone.
+for (const v of ["DEFAULT_LOCATION", "HEADSUP_HOME", "HEADSUP_LEAVE_BUFFER_MINUTES", "HEADSUP_INCLUDE_CALENDARS", "HEADSUP_EXCLUDE_CALENDARS",
+  "CHECKIN_PUSH_DETAIL", "MEETING_SELF_NAMES", "MEETING_CORRECTIONS", "VOICE_WAKE_WORD", "VOICE_WAKE_ALIASES", "VOICE_WAKE_SOUNDS",
+  "TTS_VOICE", "TTS_SPEED"]) delete process.env[v];
 
 const { defineSettings, SettingsError, settingsFile } = await import("../src/settings.ts");
 const { isControlFile } = await import("../src/tools/write-file.ts");
@@ -73,6 +87,60 @@ write("extra", { host: "owl.test", later: "from a newer version" });
 const extra = defineSettings("extra", schema);
 check("an undeclared key is ignored, so a newer file still starts", extra.get().host, "owl.test");
 check("and listed for the form", extra.unknownKeys(), ["later"]);
+
+console.log("\nNUMBERS, SWITCHES, LISTS AND MAPS");
+const typed = {
+  count: { default: 10, describe: "a count", env: "TEST_SETTING_COUNT", max: 60, min: 0, type: "number" },
+  badCount: { default: 10, describe: "a count", env: "TEST_SETTING_BAD_COUNT", type: "number" },
+  on: { default: true, describe: "a switch", env: "TEST_SETTING_ON", type: "boolean" },
+  oddOn: { default: true, describe: "a switch", env: "TEST_SETTING_ODD_ON", type: "boolean" },
+  names: { default: [], describe: "names", env: "TEST_SETTING_NAMES", normalize: (v) => v.toLowerCase(), type: "list" },
+  fixes: { default: {}, describe: "fixes", env: "TEST_SETTING_FIXES", type: "map" },
+  mode: { choices: ["senders", "subjects"], default: "senders", describe: "a mode", env: "TEST_SETTING_MODE", type: "string" },
+};
+check("variables parse as the old reads did", defineSettings("typed-absent", typed).get(), {
+  count: 12, badCount: 10, on: false, oddOn: true, names: ["robin vale", "robin"],
+  fixes: { PLOD: "Claude", "chat GPT": "ChatGPT" }, mode: "senders",
+});
+write("typed", { count: 30, on: true, names: [" Night Owl "], fixes: { Vardant: "Guardant" }, mode: "subjects" });
+check("the file's typed values win", defineSettings("typed", typed).get(), {
+  count: 30, badCount: 10, on: true, oddOn: true, names: ["night owl"], fixes: { Vardant: "Guardant" }, mode: "subjects",
+});
+const typedBroken = (body) => {
+  write("typed-broken", body);
+  return throws(() => defineSettings("typed-broken", typed).get());
+};
+check("a number given as a string throws", typedBroken({ count: "30" }), "SettingsError");
+check("a number out of range throws", typedBroken({ count: 61 }), "SettingsError");
+check("a switch given as a string throws", typedBroken({ on: "false" }), "SettingsError");
+check("a list that is a string throws", typedBroken({ names: "Robin" }), "SettingsError");
+check("a list with a number in it throws", typedBroken({ names: ["Robin", 2] }), "SettingsError");
+check("a map with a number in it throws", typedBroken({ fixes: { a: 1 } }), "SettingsError");
+check("a value outside its choices throws", typedBroken({ mode: "everything" }), "SettingsError");
+
+console.log("\nEACH COMMITTED EXAMPLE LOADS UNDER ITS FEATURE");
+const examples = path.join(import.meta.dirname, "..", "settings");
+for (const f of fs.readdirSync(examples).filter((n) => n.endsWith(".example.json"))) {
+  fs.copyFileSync(path.join(examples, f), path.join(dir, f.replace(".example", "")));
+}
+const features = {
+  checkin: (await import("../src/checkin/settings.ts")).checkinSettings,
+  headsup: (await import("../src/headsup/settings.ts")).headsupSettings,
+  meetings: (await import("../src/meetings/settings.ts")).meetingsSettings,
+  social: (await import("../src/social/settings.ts")).socialSettings,
+  voice: (await import("../src/senses/voice-settings.ts")).voiceSettings,
+  weather: (await import("../src/tools/weather-settings.ts")).weatherSettings,
+};
+check("every example has a feature here", fs.readdirSync(examples).filter((n) => n.endsWith(".example.json")).map((n) => n.split(".")[0]).sort(), Object.keys(features).sort());
+for (const [id, s] of Object.entries(features)) {
+  const example = JSON.parse(fs.readFileSync(path.join(examples, `${id}.example.json`), "utf8"));
+  check(`${id}: loads, with no key it does not declare`, throws(() => s.get()) ?? s.unknownKeys(), []);
+  check(`${id}: and every key it declares is in the example`, Object.keys(s.get()).every((k) => k in example), true);
+}
+const { selfNames, corrections } = await import("../src/meetings/settings.ts");
+check('meetings: "me" is always you, then the listed names, lower-cased', selfNames(), ["me", "robin vale", "robin"]);
+check("meetings: corrections come as pairs, in order", corrections(), [["PLOD", "Claude"], ["Vardant", "Guardant"]]);
+check("headsup: calendar names are lower-cased for matching", features.headsup.get().includeCalendars, ["kids soccer"]);
 
 console.log("\nNO TOOL OR COMMAND CHANGES ONE");
 check("write_file treats a settings file as a control file", isControlFile(path.join(dir, "social.json")), true);

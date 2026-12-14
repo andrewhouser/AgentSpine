@@ -183,7 +183,7 @@ const toSegments = (parsed: WhisperJson): Segment[] =>
  *
  * `-nt` suppresses timestamps in the text output but JSON keeps its own offsets, which is
  * what we read. `prompt` biases the decoder toward names it would otherwise mangle — worth
- * passing, but see MEETING_CORRECTIONS in config.ts for why it is not sufficient on its own.
+ * passing, but see `corrections` in src/meetings/settings.ts for why it is not sufficient on its own.
  */
 export const transcribeFile = async (
   wav: string,

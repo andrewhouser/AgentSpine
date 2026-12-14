@@ -8,10 +8,10 @@
  *   log [n]   The last n checks (default 20): what each found and what it said or would have.
  *             In log mode this is the thing to read before switching to push.
  *
- * Subjects are shown here whatever CHECKIN_PUSH_DETAIL says: this is your own terminal, and
+ * Subjects are shown here whatever pushDetail (settings/checkin.json) says: this is your own terminal, and
  * that setting is about what leaves the machine in a push.
  */
-import { CHECKIN_PUSH_DETAIL } from "../config.ts";
+import { pushDetail } from "./settings.ts";
 import { checkinMode, inboxSortMode } from "../modes.ts";
 import { INTERVAL_HOURS } from "./rules.ts";
 import { previewCheckin, runCheckin } from "./run.ts";
@@ -31,7 +31,7 @@ const indent = (text: string): string =>
 
 if (cmd === "preview") {
   const p = await previewCheckin();
-  console.log(`Check-in preview. Mode: ${p.mode}. Every ${INTERVAL_HOURS} hours. Push shows: ${CHECKIN_PUSH_DETAIL}. Last check: ${when(lastRun())}.`);
+  console.log(`Check-in preview. Mode: ${p.mode}. Every ${INTERVAL_HOURS} hours. Push shows: ${pushDetail()}. Last check: ${when(lastRun())}.`);
   for (const e of p.errors) console.log(`  could not read ${e}`);
   if (!p.items.length) console.log("\nNothing found.");
   for (const kind of ["mail", "approval", "calendar", "task", "headsup"]) {

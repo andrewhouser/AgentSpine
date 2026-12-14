@@ -13,7 +13,8 @@
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { rawDb } from "../memory/store.ts";
-import { HEADSUP_HOME, HEADSUP_TOMTOM_KEY } from "../config.ts";
+import { HEADSUP_TOMTOM_KEY } from "../config.ts";
+import { headsupSettings } from "./settings.ts";
 import { yesAction, yesLabel } from "./actions.ts";
 import type { YesAction } from "./actions.ts";
 import { cardsFor, deleteCardsFor, toCardView } from "./research/cards.ts";
@@ -327,7 +328,7 @@ export const toView = (r: HeadsupRow): HeadsupView => {
     kind: r.kind,
     location: payload.location,
     timed: r.due_at.includes("T"),
-    travelReady: !!HEADSUP_TOMTOM_KEY && !!HEADSUP_HOME,
+    travelReady: !!HEADSUP_TOMTOM_KEY && !!headsupSettings.get().home,
   });
   return {
     amount: payload.amount ?? null,

@@ -16,7 +16,7 @@
  * Do not call this a ledger: the Heads-up code already uses that word for something else.
  */
 import crypto from "node:crypto";
-import { MEETING_SELF_NAMES } from "../config.ts";
+import { selfNames } from "../meetings/settings.ts";
 import { rawDb } from "../memory/store.ts";
 
 export type ClaimKind = "claim" | "commitment" | "decision" | "goal" | "measure" | "question" | "risk" | "status";
@@ -167,10 +167,10 @@ for (const sql of [
   }
 }
 
-/** Whether a name is you: none, "me", or one listed in MEETING_SELF_NAMES. The same rule as closeout.ts's isSelf. */
+/** Whether a name is you: none, "me", or one listed in selfNames (settings/meetings.json). The same rule as closeout.ts's isSelf. */
 export const isSelfName = (name: null | string | undefined): boolean => {
   const n = String(name ?? "").trim().toLowerCase();
-  return !n || MEETING_SELF_NAMES.includes(n);
+  return !n || selfNames().includes(n);
 };
 
 /**

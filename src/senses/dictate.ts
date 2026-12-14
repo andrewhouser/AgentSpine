@@ -35,8 +35,9 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { DICTATION_MAX_SECONDS, DICTATION_MODEL, DICTATION_PROMPT, MEETING_CORRECTIONS, WHISPER_MODEL_DIR } from "../config.ts";
+import { DICTATION_MAX_SECONDS, DICTATION_MODEL, DICTATION_PROMPT, WHISPER_MODEL_DIR } from "../config.ts";
 import { applyCorrections, liveStatus } from "../meetings/session.ts";
+import { corrections } from "../meetings/settings.ts";
 import type { Policy } from "../types.ts";
 import { checkAudioPolicy, Listener, transcribeFile, writeWav } from "./listen.ts";
 
@@ -72,7 +73,7 @@ export const modelReady = (): boolean => fs.existsSync(path.join(WHISPER_MODEL_D
  * mangled. Two different jobs in one string, because Whisper only takes the one.
  */
 const prompt = (): string =>
-  [DICTATION_PROMPT, MEETING_CORRECTIONS.map(([, right]) => right).join(", ")].filter(Boolean).join(" ");
+  [DICTATION_PROMPT, corrections().map(([, right]) => right).join(", ")].filter(Boolean).join(" ");
 
 export const transcribeWav = async (wav: string, model: string = DICTATION_MODEL): Promise<string> => {
   const segments = await transcribeFile(wav, model, { prompt: prompt() });

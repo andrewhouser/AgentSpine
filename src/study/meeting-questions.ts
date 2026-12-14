@@ -12,7 +12,7 @@
  * Four rules, each for a reason:
  *
  * - **Code decides who asked whom.** "You" is the speaker you named `me` (or a name in
- *   `MEETING_SELF_NAMES`). A question is a turn by someone else, containing a question, that
+ *   `selfNames` in settings/meetings.json). A question is a turn by someone else, containing a question, that
  *   YOUR turn answers next. The model never decides that a question was put to you. It only
  *   judges whether one already found is worth studying, and words it as a card.
  * - **The answer key comes from the project's documents, never from the room.** Meeting
@@ -24,7 +24,7 @@
  *   you accept, edit or dismiss it.
  * - **Local only.** Every model call is `sensitivity: "private"`, like all meeting work.
  */
-import { MEETING_SELF_NAMES } from "../config.ts";
+import { selfNames as configuredSelfNames } from "../meetings/settings.ts";
 import { extractJson } from "../llm.ts";
 import type { Msg } from "../llm.ts";
 import { rawDb } from "../memory/store.ts";
@@ -88,7 +88,7 @@ export const questionIn = (text: string): string => {
  * Every place someone else asked something and YOUR next turn answered. Pure: segments in,
  * pairs out, so the "who asked whom" rule is testable without a model or a recording.
  */
-export const askedPairs = (segments: meetings.SegmentRow[], selfNames: string[] = MEETING_SELF_NAMES): Pair[] => {
+export const askedPairs = (segments: meetings.SegmentRow[], selfNames: string[] = configuredSelfNames()): Pair[] => {
   const turns: Turn[] = [];
   for (const s of segments) {
     if (s.speaker == null) continue;
@@ -235,7 +235,7 @@ export const findMeetingQuestions = async (meetingId: number): Promise<FindResul
   const segs = meetings.segments(meetingId, "final");
   if (!segs.some((s) => s.speaker != null))
     return { pairs: 0, reason: "the transcript has no speakers, so it can't tell who asked you", saved: 0 };
-  if (!segs.some((s) => s.speaker_name && MEETING_SELF_NAMES.includes(s.speaker_name.trim().toLowerCase())))
+  if (!segs.some((s) => s.speaker_name && configuredSelfNames().includes(s.speaker_name.trim().toLowerCase())))
     return { pairs: 0, reason: 'name yourself "me" in the transcript\'s speakers, then look again', saved: 0 };
 
   const decided = new Set(

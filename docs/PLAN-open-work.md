@@ -101,8 +101,8 @@ exercised on a device. A2 `npm run check` on Node 24 (it also compiles the iOS H
 Foundation; it passed on Node 26.3 on the development Mac on 2026-11-21, so run it on the Mini's Node too). A3 a shakedown, one rung at a time, passing before moving on: 1 Calendar (Check now lists real
 items, none PAID, no holidays); 2 Morning push (one push, opens the tab); 3 Chat dates ("Garrett's birthday is
 March 4" gives a card within seconds); 4 Gift research (cards under two minutes; **record how many had a price
-and photo versus link-only**, H1 depends on it); 5 Restaurants (needs `DEFAULT_LOCATION`); 6 Flights (key plus
-policy switch); 7 Drives (`TOMTOM_API_KEY` and `HEADSUP_HOME`); 8 Lock screen (buttons appear and work). Done
+and photo versus link-only**, H1 depends on it); 5 Restaurants (needs `defaultLocation` in `settings/weather.json`); 6 Flights (key plus
+policy switch); 7 Drives (`TOMTOM_API_KEY`, and `home` in `settings/headsup.json`); 8 Lock screen (buttons appear and work). Done
 when rungs 1 to 5 pass and 6 to 8 pass or are consciously skipped. A4 confirm each provider's real free tier
 (AeroDataBox on RapidAPI, TomTom; TomTom's v1 Calculate Route may not be free) so
 `HEADSUP_FLIGHT_CALLS_PER_MONTH` and `HEADSUP_TRAVEL_CALLS_PER_DAY` defaults sit safely under it.
@@ -1533,8 +1533,17 @@ This comes first because it stands alone and gives you the cloud harness soonest
   (`defineSettings`, read once, a broken file throws), `settings/` a control folder for `write_file` and
   `keepingProtected`, `test/settings.test.mjs`; `social` moved first, to `settings/social.json`
   (`showHost`, `showName`). Its gate edits want a Fable read: `src/tools/write-file.ts`,
-  `src/protected-paths.ts`, `test/architecture.test.mjs`.* Left: the form on all three clients (and the
-  route that is the one writer), secrets per feature, and the other features' variables.
+  `src/protected-paths.ts`, `test/architecture.test.mjs`. Then the loader took numbers, switches, lists and
+  maps, and five more features moved what they know about the person: `weather` (`defaultLocation`, which
+  Heads-up's restaurants read too), `headsup` (calendars, home, leave buffer), `checkin` (`pushDetail`),
+  `meetings` (`selfNames`, `corrections`) and `voice` (wake word, aliases, sounds-alike, TTS voice and
+  speed). Each has an example file that the suite loads under its feature, and `npm test` points
+  `SETTINGS_DIR` at an empty folder so a suite never reads the machine's own files. Deliberately left in
+  `.env`: the `WEATHER_ALERT_*` thresholds (set to the weather service's levels), the provider keys and the
+  call budgets that ration them (they move with secrets), and every rollout switch.* Left: the form on all
+  three clients (and the route that is the one writer), secrets per feature, and the core's own per-person
+  values (`NOTIFY_ON_*`, `CONFIRM_*_AFTER_MIN`, `CHAT_AUTO_TITLE`, `MAC_BANNER`), which want a
+  `settings/core.json` that M3.9 as written does not cover.
 - **M3.10 [Fable, L]** The switch. A home has a list of features that are on; a feature that is off
   registers nothing, so its tools, routes, jobs and menu items do not exist in that spine. The list is a
   control file. Changing it restarts the spine. With everything on, the parity test matches.

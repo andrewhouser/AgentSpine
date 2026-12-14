@@ -29,6 +29,7 @@ import path from "node:path";
 const dbPath = path.join(os.tmpdir(), `agentspine-dictate-${process.pid}-${Date.now()}.db`);
 process.env.SPINE_DB_PATH = dbPath;
 process.env.MEETING_CORRECTIONS = "PLOD=Claude";
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-test-settings"; // so the variable above wins over this machine's settings file
 
 const { DICTATION_MAX_BYTES, DICTATION_MAX_SECONDS, DICTATION_MODEL, DICTATION_PROMPT, WHISPER_FINAL_MODEL, WHISPER_LIVE_MODEL } =
   await import("../src/config.ts");

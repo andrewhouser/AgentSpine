@@ -414,10 +414,8 @@ export const THREAD_SUMMARY_ENABLED = (env.THREAD_SUMMARY_ENABLED ?? "true") !==
 export const CHAT_AUTO_TITLE = (env.CHAT_AUTO_TITLE ?? "true") !== "false";
 
 // --- Senses ---
-// Where `weather` looks when the agent doesn't name a place. Keeping your home location
-// here rather than in profile.md means it isn't restated in every run's context, and
-// isn't sitting in a tool argument in the audit log on every single call.
-export const DEFAULT_LOCATION = env.DEFAULT_LOCATION ?? "";
+// Where `weather` looks when no place is named is the person's, so it is in settings/weather.json
+// (src/tools/weather-settings.ts), with DEFAULT_LOCATION still read as a fallback.
 
 /**
  * Writing styles (src/styles, docs/archive/PLAN-nod-learnings.md N4). Code owns these numbers: below the
@@ -428,16 +426,8 @@ export const DEFAULT_LOCATION = env.DEFAULT_LOCATION ?? "";
 export const STYLE_MIN_SAMPLES = 8;
 export const STYLE_MAX_SAMPLES = 40;
 
-/**
- * Heads-up calendar scope (docs/archive/PLAN-heads-up.md). The scanner reads every calendar the account
- * can read except holidays and sports, which are noise for "what's coming up in my life".
- * Both lists are comma-separated and match a calendar's id or its exact name, case-insensitively.
- * HEADSUP_INCLUDE_CALENDARS wins over every exclusion, including the built-in ones.
- */
-const csv = (v: string | undefined): string[] =>
-  (v ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
-export const HEADSUP_EXCLUDE_CALENDARS = csv(env.HEADSUP_EXCLUDE_CALENDARS);
-export const HEADSUP_INCLUDE_CALENDARS = csv(env.HEADSUP_INCLUDE_CALENDARS);
+// Heads-up's calendar scope, home and leave buffer are the person's: settings/headsup.json
+// (src/headsup/settings.ts), with the old HEADSUP_* variables still read as fallbacks.
 
 /**
  * The morning heads-up (src/headsup/morning.ts). On by default because it is inert until
@@ -456,12 +446,7 @@ export const HEADSUP_ENABLED = (env.HEADSUP_ENABLED ?? "true") !== "false";
  * Anything else is read as "off", so a typo cannot switch it on.
  */
 export const CHECKIN_MODE: "log" | "off" | "push" = env.CHECKIN_MODE === "log" || env.CHECKIN_MODE === "push" ? env.CHECKIN_MODE : "off";
-/**
- * What a check-in push says about mail. A push leaves the machine (APNs; formerly ntfy too, if it was
- * configured), so the default names senders and nothing else. "subjects" adds the subject
- * lines. The list in the app and the CLI shows subjects either way: that stays local.
- */
-export const CHECKIN_PUSH_DETAIL: "senders" | "subjects" = env.CHECKIN_PUSH_DETAIL === "subjects" ? "subjects" : "senders";
+// What a check-in push says about mail is the person's: settings/checkin.json (src/checkin/settings.ts).
 /**
  * Inbox buckets (src/checkin/buckets.ts, PLAN-open-work section 14, U7). A local model, pinned
  * private, gives each unread mail from a person one of three labels. It never decides whether
@@ -489,10 +474,6 @@ export const HEADSUP_FLIGHT_KEY = env.AERODATABOX_RAPIDAPI_KEY ?? "";
 export const HEADSUP_FLIGHT_CALLS_PER_MONTH = Number(env.HEADSUP_FLIGHT_CALLS_PER_MONTH ?? 400);
 export const HEADSUP_TOMTOM_KEY = env.TOMTOM_API_KEY ?? "";
 export const HEADSUP_TRAVEL_CALLS_PER_DAY = Number(env.HEADSUP_TRAVEL_CALLS_PER_DAY ?? 1000);
-/** Where drives start. Sent to the routing provider, which is why `headsup.travel` gates it. */
-export const HEADSUP_HOME = (env.HEADSUP_HOME ?? "").trim();
-/** Minutes of slack to leave between arriving and the event starting. */
-export const HEADSUP_LEAVE_BUFFER_MINUTES = Number(env.HEADSUP_LEAVE_BUFFER_MINUTES ?? 10);
 
 /**
  * Thresholds for `weather_alerts`. Defaults are aligned with NWS advisory levels rather
@@ -787,21 +768,8 @@ export const MEETING_MAX_MINUTES = Number(env.MEETING_MAX_MINUTES ?? "180");
  * a waste of two minutes.
  */
 export const MEETING_MIN_WORDS = Number(env.MEETING_MIN_WORDS ?? "50");
-/**
- * Names Whisper reliably mishears, as `wrong=right` pairs, applied to the final transcript.
- *
- * This exists because feeding Whisper a glossary does NOT reliably fix them. Measured on a
- * real recording: a glossary prompt fixed "chat GPT" to "ChatGPT" but left "Claude"
- * transcribed as "PLOD" in both passes. A prompt biases; it does not correct. Substitution
- * is the only thing that actually works on a name the model simply did not hear.
- *
- *   MEETING_CORRECTIONS="PLOD=Claude,Vardant=Guardant,by trading=by training"
- */
-export const MEETING_CORRECTIONS = (env.MEETING_CORRECTIONS ?? "")
-  .split(",")
-  .map((pair) => pair.split("="))
-  .filter((parts): parts is [string, string] => parts.length === 2 && parts[0].trim().length > 0)
-  .map(([wrong, right]) => [wrong.trim(), right.trim()] as const);
+// Names Whisper mishears, and the names that are you, are the person's: settings/meetings.json
+// (src/meetings/settings.ts), with MEETING_CORRECTIONS and MEETING_SELF_NAMES still read as fallbacks.
 
 // --- Meeting extraction (what the transcript is turned into) ---
 /**
@@ -841,14 +809,6 @@ export const MEETING_EXTRACT_WINDOW_WORDS = Number(env.MEETING_EXTRACT_WINDOW_WO
  * as long as it likes; hitting the cap is recorded in the extraction's note.
  */
 export const MEETING_EXTRACT_MAX_ITEMS = Number(env.MEETING_EXTRACT_MAX_ITEMS ?? "40");
-
-// Which speaker in a meeting is YOU, for the questions-you-were-asked study pass
-// (src/study/meeting-questions.ts). Matched case-insensitively against the names you give
-// speakers on the meeting page. "me" always counts, so naming yourself "me" is enough; add your
-// own name here if that's what you label yourself with.
-export const MEETING_SELF_NAMES = ["me", ...(env.MEETING_SELF_NAMES ?? "").split(",")]
-  .map((s) => s.trim().toLowerCase())
-  .filter(Boolean);
 
 // --- Live context cards (the meeting sidecar) ---
 /**
@@ -969,38 +929,15 @@ export const MEETING_IMPORT_MAX_BYTES = Number(env.MEETING_IMPORT_MAX_BYTES ?? S
  * controls report why instead of appearing to work.
  */
 export const TTS_BASE_URL = env.TTS_URL ?? "";
-/** Kokoro voice id. `af_heart` is the service's own default; this only overrides it. */
-export const TTS_VOICE = env.TTS_VOICE ?? "af_heart";
-/** Speaking rate, 1 = the voice's natural pace. Bounded in the service as well. */
-export const TTS_SPEED = Number(env.TTS_SPEED ?? "1");
+// The voice and its speed are the person's: settings/voice.json (src/senses/voice-settings.ts).
 /**
  * Most characters of one reply that are read aloud. Cut at a sentence boundary, and the full
  * text is on screen regardless. A long answer read out in full is a minute of monologue with
  * no way to skim it, which is the opposite of why anyone talks to an assistant.
  */
 export const VOICE_MAX_CHARS = Number(env.VOICE_MAX_CHARS ?? "900");
-/**
- * Defaults for the two knobs the Settings page lets you change per browser. The browser's own
- * saved choice wins; these are what a fresh browser starts from.
- *
- * The wake word is matched on *Whisper's transcript*, not on audio, which is what makes it
- * configurable to any word with no training. The cost is that Whisper has to spell it the way
- * you configured it, so `VOICE_WAKE_ALIASES` lists the spellings it actually produces — a
- * name like Gianna comes back as "Jaina", "Jayana" or "Jana", almost never as "Gianna". Words
- * that merely *sound* like it are also accepted unless "sounds alike" is switched off in
- * Settings; see `soundKey` in src/senses/speech.ts for what that does and costs.
- */
-export const VOICE_WAKE_WORD = env.VOICE_WAKE_WORD ?? "Gianna";
-export const VOICE_WAKE_ALIASES = (env.VOICE_WAKE_ALIASES ?? "Jaina,Jana,Giana")
-  .split(",")
-  .map((a) => a.trim())
-  .filter(Boolean);
-/**
- * Also accept words that SOUND like the wake word (the default). Measured over five synthetic
- * voices: spelling plus aliases caught 12 of 15 wakes, sounds-alike caught 15 of 15 — at the
- * price of near-homophones ("Jane", "Gina" for "Gianna") waking it too. See `soundKey`.
- */
-export const VOICE_WAKE_SOUNDS = (env.VOICE_WAKE_SOUNDS ?? "true") !== "false";
+// The wake word, its spellings and sounds-alike are where a fresh browser starts, and the person's:
+// settings/voice.json (src/senses/voice-settings.ts). A browser's own saved choice still wins.
 /**
  * Seconds a conversation stays open with nobody speaking before it drops back to waiting for
  * the wake word. The clock starts when the assistant finishes talking, not when you sent your

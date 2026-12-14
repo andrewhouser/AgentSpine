@@ -17,7 +17,8 @@ meeting-moves.md
 # not leak is itself personal. Start from personal-terms.example.txt.
 personal-terms.txt
 watch-list.md
-# Each feature's settings (src/settings.ts): the show's site and name, and later more like them.
+# Each feature's settings (src/settings.ts): what a feature knows about you, such as the show's site, your home
+# for drives, or the names you label yourself with in meetings.
 # The *.example.json beside them are committed; copy one to <id>.json to switch its settings on.
 settings/*.json
 !settings/*.example.json

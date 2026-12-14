@@ -25,8 +25,6 @@
 import {
   HEADSUP_FLIGHT_CALLS_PER_MONTH,
   HEADSUP_FLIGHT_KEY,
-  HEADSUP_HOME,
-  HEADSUP_LEAVE_BUFFER_MINUTES,
   HEADSUP_TOMTOM_KEY,
   HEADSUP_TRAVEL_CALLS_PER_DAY,
   loadPolicy,
@@ -44,6 +42,7 @@ import {
   LEAVE_NOTICE_MINUTES,
 } from "../rules.ts";
 import { isQuietNow } from "../prefs.ts";
+import { headsupSettings } from "../settings.ts";
 import { dayKey, hasRoom, markNoticeGiven, monthKey, noticeGiven, spend } from "./budget.ts";
 import { aeroDataBox, describeFlightChange, flightFingerprint, summarizeFlight } from "./flight.ts";
 import type { FlightSource, FlightStatus } from "./flight.ts";
@@ -89,15 +88,15 @@ export const blockedReason = (kind: "drive" | "flight"): null | string => {
     return null;
   }
   if (!HEADSUP_TOMTOM_KEY) return "Drive watching needs TOMTOM_API_KEY in .env.";
-  if (!HEADSUP_HOME) return "Drive watching needs HEADSUP_HOME (where you start from) in .env.";
+  if (!headsupSettings.get().home) return "Drive watching needs home (where you start from) in settings/headsup.json.";
   if (!p.travel) return 'Drive watching is off. Set "headsup": { "travel": true } in policy.json.';
   return null;
 };
 
 export const realWatchDeps: WatchDeps = {
-  buffer: () => HEADSUP_LEAVE_BUFFER_MINUTES,
+  buffer: () => headsupSettings.get().leaveBufferMinutes,
   flights: () => (blockedReason("flight") ? null : aeroDataBox(HEADSUP_FLIGHT_KEY)),
-  home: () => HEADSUP_HOME,
+  home: () => headsupSettings.get().home,
   limits: () => ({ flightsPerMonth: HEADSUP_FLIGHT_CALLS_PER_MONTH, travelPerDay: HEADSUP_TRAVEL_CALLS_PER_DAY }),
   send: (title, body, opts) => notify(title, body, { ...opts, source: "headsup" }),
   travel: () => (blockedReason("drive") ? null : tomTom(HEADSUP_TOMTOM_KEY)),

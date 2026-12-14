@@ -250,7 +250,7 @@ export const weatherAlerts: Tool = {
     const where = place(a);
     if (!where) {
       return (
-        "ERROR: no location given and DEFAULT_LOCATION is not set in .env. " +
+        "ERROR: no location given and no defaultLocation is set in settings/weather.json. " +
         'Pass one explicitly, e.g. { "location": "Concord, NH" }.'
       );
     }

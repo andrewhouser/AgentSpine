@@ -1,0 +1,7 @@
+{
+  "ttsSpeed": 1,
+  "ttsVoice": "af_heart",
+  "wakeAliases": ["Jaina", "Jana", "Giana"],
+  "wakeSoundsAlike": true,
+  "wakeWord": "Gianna"
+}

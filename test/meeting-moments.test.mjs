@@ -16,6 +16,7 @@ const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "spine-moment
 process.env.SPINE_DB_PATH = path.join(root, "t.db");
 process.env.EMBEDDINGS_URL = "";
 process.env.MEETING_SELF_NAMES = "Robin";
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-test-settings"; // so the variable above wins over this machine's settings file
 
 const store = await import("../src/memory/store.ts");
 const meetings = await import("../src/meetings/store.ts");

@@ -40,12 +40,12 @@ import {
   MEETING_CARDS_ENABLED,
   MEETING_CARDS_INTERVAL_SECONDS,
   MEETING_WHISPER_INTERVAL_SECONDS,
-  MEETING_CORRECTIONS,
   MEETING_EXTRACT_ENABLED,
   MEETING_MIN_WORDS,
   MEETING_REMOTE_IDLE_SECONDS,
 } from "../config.ts";
 import { getEmbedder, toBlob } from "../memory/rag.ts";
+import { corrections } from "./settings.ts";
 import { getConfirmation, logDataEvent, setConfirmation } from "../memory/store.ts";
 import { normalizeMeeting } from "../knowledge/extract.ts";
 import { deleteClaimsFromSource } from "../knowledge/store.ts";
@@ -138,7 +138,7 @@ const announce = (line: string): void => {
 
 export const applyCorrections = (text: string): string => {
   let out = text;
-  for (const [wrong, right] of MEETING_CORRECTIONS) {
+  for (const [wrong, right] of corrections()) {
     // Word-boundary where the term is word-like, plain replace where it isn't, so a
     // correction for "chat GPT" works as well as one for "PLOD".
     const escaped = wrong.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -155,7 +155,7 @@ export interface StartResult {
 const correctionsPrompt = (): string | undefined =>
   // Bias the live decoder toward names it would otherwise mangle. The right-hand sides of
   // the correction list are exactly the words we already know it gets wrong.
-  MEETING_CORRECTIONS.map(([, right]) => right).join(", ") || undefined;
+  corrections().map(([, right]) => right).join(", ") || undefined;
 
 /**
  * Begin capture. Rejects rather than half-starting: if policy denies the device or ffmpeg
@@ -422,7 +422,7 @@ const buildFinalTranscript = async (
   const wav = path.join(os.tmpdir(), `spine-meeting-${meetingId}.wav`);
   try {
     writeWav(wav, pcm);
-    const prompt = MEETING_CORRECTIONS.map(([, right]) => right).join(", ") || undefined;
+    const prompt = corrections().map(([, right]) => right).join(", ") || undefined;
     const { note, utterances, voices } = await finalTranscript(meetingId, pcm, wav, { ...opts, prompt });
     const segs = utterances.map((u) => ({ ...u, text: applyCorrections(u.text) }));
     if (opts.resetNames) store.clearSpeakerNames(meetingId);

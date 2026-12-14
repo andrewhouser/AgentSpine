@@ -25,6 +25,7 @@ import path from "node:path";
 const dbPath = path.join(os.tmpdir(), `agentspine-meetings-${process.pid}-${Date.now()}.db`);
 process.env.SPINE_DB_PATH = dbPath;
 process.env.MEETING_CORRECTIONS = "PLOD=Claude,Vardant=Guardant,chat GPT=ChatGPT";
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-test-settings"; // so the variable above wins over this machine's settings file
 
 const store = await import("../src/meetings/store.ts");
 const { checkAudioPolicy } = await import("../src/senses/listen.ts");

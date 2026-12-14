@@ -13,7 +13,7 @@
  * failed save leaves none behind. Nothing makes a task without that tick: extracted work items are mostly
  * false positives, and a to-do list that fills itself is one nobody reads.
  */
-import { MEETING_SELF_NAMES } from "../config.ts";
+import { selfNames } from "../meetings/settings.ts";
 import { logDataEvent, rawDb } from "../memory/store.ts";
 import * as meetings from "../meetings/store.ts";
 import { getProject } from "../projects/store.ts";
@@ -87,10 +87,10 @@ export const taskDue = (due: null | string): null | string => {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 };
 
-/** Whether the owner is you: nobody named, "me", or a name listed in MEETING_SELF_NAMES. */
+/** Whether the owner is you: nobody named, "me", or a name listed in selfNames (settings/meetings.json). */
 export const isSelf = (owner: null | string | undefined): boolean => {
   const name = String(owner ?? "").trim().toLowerCase();
-  return !name || MEETING_SELF_NAMES.includes(name);
+  return !name || selfNames().includes(name);
 };
 
 /** The client a project belongs to, when exactly one way to read it exists: the first client filed under it. */

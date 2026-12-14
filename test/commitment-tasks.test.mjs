@@ -18,6 +18,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-commitment-tasks-
 process.env.SPINE_DB_PATH = path.join(root, "t.db");
 process.env.EMBEDDINGS_URL = "";
 process.env.MEETING_SELF_NAMES = "Alex";
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-test-settings"; // so the variable above wins over this machine's settings file
 
 const { rawDb } = await import("../src/memory/store.ts");
 const k = await import("../src/knowledge/store.ts");

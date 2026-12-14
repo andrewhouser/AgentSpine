@@ -513,10 +513,16 @@ The folder is `settings/`, not `plugins/`: `plugins/<id>/` is kept for feature c
 and a tool must still be able to write code where a control folder would forbid it. Built 2026-12-13 for solo
 mode, where the home is the checkout (`src/settings.ts`, `SETTINGS_DIR` to point elsewhere): a feature
 declares its fields with `defineSettings`, the file is read once on first use and kept until a restart, a
-missing file is normal, and a broken one (not JSON, not one object, a field of the wrong type) throws, naming
-the file, so a typo cannot quietly drop a setting. The first feature moved is `social` (`settings/social.json`:
-`showHost`, `showName`, which had been `SOCIAL_SHOW_HOST` and `SOCIAL_SHOW_NAME` in `.env` for a day). Not
-built yet: the form, secrets per feature, and the other features' variables.
+missing file is normal, and a broken one (not JSON, not one object, a field of the wrong type or out of range)
+throws, naming the file, so a typo cannot quietly drop a setting. A field is a string (optionally one of a fixed
+set), a number with bounds, a switch, a list of strings or a string-to-string map; the old variable is parsed
+the way it always was, and one that does not parse gives the default, as before. The first feature moved is
+`social` (`settings/social.json`: `showHost`, `showName`, which had been `SOCIAL_SHOW_HOST` and
+`SOCIAL_SHOW_NAME` in `.env` for a day). The same day `weather`, `headsup`, `checkin`, `meetings` and `voice`
+followed, each with a committed example that a test loads under its feature. A value two features need
+lives with one of them: the default place is weather's, and Heads-up reads it from there. Not built yet: the
+form, secrets per feature, and the core's own per-person values (notification triggers, approval reminders),
+which need a `settings/core.json`.
 
 ### Out-of-process plugins
 

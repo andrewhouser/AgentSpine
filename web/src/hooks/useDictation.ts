@@ -17,7 +17,7 @@
  *
  * The transcript is handed back for the caller to put in the composer, and no further. It is
  * about to become an instruction to an agent that can call tools, and Whisper mishears names
- * — the whole reason `MEETING_CORRECTIONS` exists. Reading it before pressing send is the
+ * — the whole reason the meeting corrections list (settings/meetings.json) exists. Reading it before pressing send is the
  * point, not an inconvenience.
  */
 import { useCallback, useEffect, useRef, useState } from "react";

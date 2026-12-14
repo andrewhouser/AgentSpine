@@ -24,20 +24,66 @@ import path from "node:path";
 
 import { SETTINGS_DIR } from "./config.ts";
 
-export interface StringField {
-  /** Used when neither the file nor the variable sets it. */
-  default: string;
+interface FieldBase {
   /** What it is for, for the form and the example file. */
   describe: string;
   /** The environment variable it moved from, still read when the file does not set it. */
   env?: string;
+}
+
+export interface StringField extends FieldBase {
+  /**
+   * The only values allowed. One in the file outside the list throws; one in the variable falls back to the
+   * default, as those variables always did (`CHECKIN_PUSH_DETAIL=subject` meant "senders"), so a typo there
+   * cannot switch on more than the default.
+   */
+  choices?: readonly string[];
+  /** Used when neither the file nor the variable sets it. */
+  default: string;
   /** Applied to whatever value wins, such as lower-casing a host. */
   normalize?: (value: string) => string;
   type: "string";
 }
 
-export type Field = StringField;
-export type Values<S extends Record<string, Field>> = { [K in keyof S]: string };
+export interface NumberField extends FieldBase {
+  default: number;
+  /** Bounds a value from either place; outside them, the file throws and the variable falls back to the default. */
+  max?: number;
+  min?: number;
+  type: "number";
+}
+
+/** In the variable, "true" and "false" count; anything else is the default, as the old `!== "false"` reads were. */
+export interface BooleanField extends FieldBase {
+  default: boolean;
+  type: "boolean";
+}
+
+/** A JSON array of strings in the file; comma-separated in the variable. Blanks are dropped. */
+export interface ListField extends FieldBase {
+  default: readonly string[];
+  /** Applied to each item, such as lower-casing a name. */
+  normalize?: (value: string) => string;
+  type: "list";
+}
+
+/** A JSON object of string to string in the file; `a=b,c=d` in the variable. Blank keys are dropped. */
+export interface MapField extends FieldBase {
+  default: Readonly<Record<string, string>>;
+  type: "map";
+}
+
+export type Field = BooleanField | ListField | MapField | NumberField | StringField;
+type ValueOf<F extends Field> = F extends BooleanField
+  ? boolean
+  : F extends NumberField
+    ? number
+    : F extends ListField
+      ? string[]
+      : F extends MapField
+        ? Record<string, string>
+        : string;
+export type Values<S extends Record<string, Field>> = { [K in keyof S]: ValueOf<S[K]> };
 
 /** Feature ids are file names: lower-case letters, digits and dashes. */
 const ID = /^[a-z][a-z0-9-]*$/;
@@ -65,6 +111,79 @@ const readFile = (file: string): null | Record<string, unknown> => {
   return parsed as Record<string, unknown>;
 };
 
+const splitList = (v: string): string[] => v.split(",");
+
+const cleanList = (items: string[], field: ListField): string[] =>
+  items.map((x) => x.trim()).filter(Boolean).map((x) => (field.normalize ? field.normalize(x) : x));
+
+const cleanMap = (entries: [string, string][]): Record<string, string> =>
+  Object.fromEntries(entries.map(([k, v]) => [k.trim(), v.trim()] as [string, string]).filter(([k]) => k.length > 0));
+
+/**
+ * One field's value. The file's value is checked and a wrong one throws, naming the file; the variable's is
+ * parsed the way that variable always was, and one that does not parse gives the default, as it did before.
+ */
+const resolve = (file: string, key: string, field: Field, inFile: unknown, fromEnv: string | undefined): unknown => {
+  const bad = (what: string): SettingsError => new SettingsError(`${file}: "${key}" must be ${what} (${field.describe}).`);
+  switch (field.type) {
+    case "string": {
+      if (inFile !== undefined && typeof inFile !== "string") throw bad("a string");
+      const norm = (v: string): string => (field.normalize ? field.normalize(v.trim()) : v.trim());
+      if (inFile !== undefined) {
+        const v = norm(inFile as string);
+        if (field.choices && !field.choices.includes(v)) throw bad(`one of ${field.choices.map((c) => JSON.stringify(c)).join(", ")}`);
+        return v;
+      }
+      if (fromEnv !== undefined) {
+        const v = norm(fromEnv);
+        if (!field.choices || field.choices.includes(v)) return v;
+      }
+      return norm(field.default);
+    }
+    case "number": {
+      const inRange = (n: number): boolean => Number.isFinite(n) && (field.min === undefined || n >= field.min) && (field.max === undefined || n <= field.max);
+      const range = [field.min !== undefined ? `at least ${field.min}` : "", field.max !== undefined ? `at most ${field.max}` : ""].filter(Boolean).join(" and ");
+      if (inFile !== undefined) {
+        if (typeof inFile !== "number" || !inRange(inFile)) throw bad(`a number${range ? `, ${range}` : ""}`);
+        return inFile;
+      }
+      if (fromEnv !== undefined && fromEnv.trim() !== "" && inRange(Number(fromEnv))) return Number(fromEnv);
+      return field.default;
+    }
+    case "boolean": {
+      if (inFile !== undefined) {
+        if (typeof inFile !== "boolean") throw bad("true or false");
+        return inFile;
+      }
+      if (fromEnv === "true") return true;
+      if (fromEnv === "false") return false;
+      return field.default;
+    }
+    case "list": {
+      if (inFile !== undefined) {
+        if (!Array.isArray(inFile) || inFile.some((x) => typeof x !== "string")) throw bad("a list of strings");
+        return cleanList(inFile as string[], field);
+      }
+      if (fromEnv !== undefined) return cleanList(splitList(fromEnv), field);
+      return cleanList([...field.default], field);
+    }
+    case "map": {
+      if (inFile !== undefined) {
+        if (!inFile || typeof inFile !== "object" || Array.isArray(inFile) || Object.values(inFile).some((x) => typeof x !== "string"))
+          throw bad("an object whose values are strings");
+        return cleanMap(Object.entries(inFile as Record<string, string>));
+      }
+      if (fromEnv !== undefined)
+        return cleanMap(
+          splitList(fromEnv)
+            .map((pair) => pair.split("="))
+            .filter((parts): parts is [string, string] => parts.length === 2),
+        );
+      return cleanMap(Object.entries(field.default));
+    }
+  }
+};
+
 /**
  * Declare a feature's settings. Returns a function that gives their values, read from the file on the first
  * call and kept after that. Keys in the file that the feature does not declare are ignored (a newer file read
@@ -77,13 +196,10 @@ export const defineSettings = <S extends Record<string, Field>>(id: string, sche
     if (cached) return cached;
     const file = settingsFile(id);
     const fromFile = readFile(file) ?? {};
-    const values = {} as Record<string, string>;
+    const values = {} as Record<string, unknown>;
     for (const [key, field] of Object.entries(schema)) {
-      const inFile = fromFile[key];
-      if (inFile !== undefined && typeof inFile !== "string") throw new SettingsError(`${file}: "${key}" must be a string (${field.describe}).`);
       const fromEnv = field.env ? process.env[field.env] : undefined;
-      const value = (inFile ?? fromEnv ?? field.default).trim();
-      values[key] = field.normalize ? field.normalize(value) : value;
+      values[key] = resolve(file, key, field, fromFile[key], fromEnv);
     }
     cached = { unknown: Object.keys(fromFile).filter((k) => !(k in schema)), values: values as Values<S> };
     return cached;

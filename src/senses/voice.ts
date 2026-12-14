@@ -23,17 +23,13 @@ import {
   DICTATION_ENABLED,
   DICTATION_MODEL,
   TTS_BASE_URL,
-  TTS_SPEED,
-  TTS_VOICE,
   VOICE_MAX_CHARS,
   VOICE_TIMEOUT_SECONDS,
-  VOICE_WAKE_ALIASES,
   VOICE_WAKE_MODEL,
-  VOICE_WAKE_SOUNDS,
-  VOICE_WAKE_WORD,
   WHISPER_MODEL_DIR,
 } from "../config.ts";
 import { modelReady, transcribeWav, withDecodedUpload } from "./dictate.ts";
+import { voiceSettings } from "./voice-settings.ts";
 import { chunkForSpeech, isNoise, matchWake, planNext, speakable, type SpeechPlan, spokenReply } from "./speech.ts";
 
 export interface VoiceStatus {
@@ -73,16 +69,16 @@ export const voiceStatus = async (): Promise<VoiceStatus> => {
 
   return {
     defaults: {
-      aliases: VOICE_WAKE_ALIASES,
-      soundsAlike: VOICE_WAKE_SOUNDS,
+      aliases: voiceSettings.get().wakeAliases,
+      soundsAlike: voiceSettings.get().wakeSoundsAlike,
       timeoutSeconds: VOICE_TIMEOUT_SECONDS,
-      wakeWord: VOICE_WAKE_WORD,
+      wakeWord: voiceSettings.get().wakeWord,
     },
     listenReady: listenReason === "",
     listenReason,
     speakReady: speakReason === "",
     speakReason,
-    voice: TTS_VOICE,
+    voice: voiceSettings.get().ttsVoice,
   };
 };
 
@@ -171,7 +167,7 @@ export const speak = async (text: string, voice?: string): Promise<Buffer> => {
   let res: Response;
   try {
     res = await fetch(`${TTS_BASE_URL.replace(/\/$/, "")}/audio/speech`, {
-      body: JSON.stringify({ input, response_format: "wav", speed: TTS_SPEED, voice: voice || TTS_VOICE }),
+      body: JSON.stringify({ input, response_format: "wav", speed: voiceSettings.get().ttsSpeed, voice: voice || voiceSettings.get().ttsVoice }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
       signal: AbortSignal.timeout(60_000),
