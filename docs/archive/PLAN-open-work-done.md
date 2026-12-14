@@ -2316,3 +2316,8 @@ What is left is in `PLAN-open-work.md` section 20.
   tool-description mode stays per thread, not per profile, so a provider switch cannot rewrite the prefix.
   `test/model-profiles.test.mjs` reads each request off a fake server.
 
+- **M1.13 [Sonnet, S]** **Done 2026-12-13.** `docs/MODELS.md` and `.env.example` rewritten around providers, your Mini's setup
+  kept as the worked example. MODELS.md now runs roles, providers and the rail, the ordered list, limits and broken
+  providers, model profiles, embeddings, then the Mini as the worked example with every measurement kept; the
+  model section of `.env.example` is grouped by provider with its class and what a missing one means, and its
+  example addresses are invented. Acceptance is described as coming (M1.10).

@@ -1007,6 +1007,8 @@ export interface SearchHit {
 /** What answered a turn (runs.served); absent for turns recorded before the server kept it. */
 export interface ServedModel {
   cloud: boolean;
+  /** Set when the first provider in the role's list did not answer (src/router.ts, M1.5). */
+  firstChoice?: { provider: string; reason: "broken" | "cooling" | "failed" | "moved"; until?: string; why?: string };
   model: string;
   tier: string;
   via: "cloud" | "local";
@@ -1630,4 +1632,21 @@ export interface Today {
   sinceFrom: string;
   tasks: TodayTask[];
   threads: TodayThread[];
+}
+
+/** One model provider, as Settings → Models shows it (src/provider-view.ts, M1.11). No key, only the host. */
+export interface ProviderRow {
+  at?: string;
+  class: "cloud" | "local";
+  declaredBy: string;
+  host: string;
+  id: string;
+  model: string;
+  state: "broken" | "cooling" | "ready";
+  why?: string;
+}
+
+export interface ProvidersView {
+  order: Record<string, { normal: string[]; private: string[] }>;
+  providers: ProviderRow[];
 }

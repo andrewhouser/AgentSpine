@@ -1,0 +1,74 @@
+/**
+ * What the Settings list of model providers shows (M1.11, docs/PLAN-open-work.md section 22).
+ *
+ * Read-only, built from the same things the router uses: the providers `.env` declares (src/tiers.ts), each one's
+ * state (src/provider-state.ts: answering, cooling down until a time, or broken until a person clears it), and each
+ * role's ordered list (`orderFor` in src/router.ts) for ordinary and for private content, so the screen shows where a
+ * private request may go as well as where an ordinary one goes first. No key is ever in it: only the host.
+ *
+ * Clearing a broken provider is the one action, and it is a person's click (`POST /api/providers/:id/clear`),
+ * because a broken key, wrong model name or unpaid bill does not fix itself, and probing it again by itself would
+ * only spend another failure.
+ */
+import { providerStates } from "./provider-state.ts";
+import { orderFor } from "./router.ts";
+import type { Tier } from "./tiers.ts";
+import { PROVIDERS } from "./tiers.ts";
+
+export interface ProviderRow {
+  class: "cloud" | "local";
+  /** The setting that declared it ("LOCAL_LLM_URL", "OPENAI_API_KEY"), so the person knows where to change it. */
+  declaredBy: string;
+  /** Host only: the full address can carry a path or credentials the screen has no need of. */
+  host: string;
+  id: string;
+  model: string;
+  state: "broken" | "cooling" | "ready";
+  /** For cooling: when it is tried again. For broken: since when. */
+  at?: string;
+  why?: string;
+}
+
+export interface ProvidersView {
+  /** Each role's list, first choice first, for ordinary content and for private content. */
+  order: Record<string, { normal: string[]; private: string[] }>;
+  providers: ProviderRow[];
+}
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+};
+
+const ROLES: Tier[] = ["fast", "standard", "deep", "vision"];
+
+const listFor = (role: Tier, sensitivity: "normal" | "private"): string[] => {
+  try {
+    return [...new Set(orderFor(role, sensitivity).map((l) => l.config.provider))];
+  } catch {
+    // A role with nowhere it may go (a private request in a cloud-only home) is an empty list, which the screen says.
+    return [];
+  }
+};
+
+export const providersView = (): ProvidersView => {
+  const states = new Map(providerStates().map((s) => [s.provider, s]));
+  return {
+    order: Object.fromEntries(ROLES.map((r) => [r, { normal: listFor(r, "normal"), private: listFor(r, "private") }])),
+    providers: PROVIDERS.map((p) => {
+      const s = states.get(p.id);
+      return {
+        class: p.class,
+        declaredBy: p.declaredBy,
+        host: hostOf(p.baseUrl),
+        id: p.id,
+        model: p.model,
+        state: s ? s.state : "ready",
+        ...(s ? { at: s.at, why: s.why } : {}),
+      };
+    }),
+  };
+};

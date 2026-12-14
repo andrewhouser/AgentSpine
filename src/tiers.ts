@@ -1,7 +1,7 @@
 /**
  * Model tiers — send the smallest unit that can actually close the ticket.
  *
- * Three tiers, each a distinct OpenAI-spec endpoint:
+ * Four roles, each a distinct OpenAI-spec endpoint:
  *
  *   fast      a small always-resident local model. Trivial questions, lookups, sign-off.
  *   standard  the workhorse local model. Everything with tools in it. The default.
@@ -35,7 +35,7 @@
  *
  * So a tier is a *separate always-warm server*. Two `mlx_lm.server` processes on the model
  * host — the big MoE on :8080, a 3B on :8081 — never swap, and the routing is finally
- * worth doing. See README "Model tiers" for the launch commands.
+ * worth doing. See docs/MODELS.md for the launch commands.
  *
  * ## Why the big model is the standard tier and not the "big, slow" one
  *

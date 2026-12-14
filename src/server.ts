@@ -80,7 +80,9 @@ import {
   TRACE_RETENTION_DAYS,
   TRANSCRIPT_RETENTION_DAYS,
 } from "./config.ts";
-import { describeTiers, tierConfig, visionConfigured } from "./tiers.ts";
+import { describeTiers, PROVIDERS, tierConfig, visionConfigured } from "./tiers.ts";
+import { clearProvider } from "./provider-state.ts";
+import { providersView } from "./provider-view.ts";
 import type { Tier } from "./tiers.ts";
 import { hasEnded, replay, subscribe } from "./events.ts";
 import type { RunEvent } from "./events.ts";
@@ -2554,6 +2556,21 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
       if (m === "POST" && seg.length === 4 && seg[3] === "secrets") {
         const out = saveFeatureSecrets(seg[2], (await readBody(req))?.values);
         return out.ok ? sendJson(res, 200, out.secrets) : sendJson(res, 400, { error: out.error });
+      }
+    }
+
+    /*
+     * /api/providers: the model providers and their state (src/provider-view.ts, M1.11).
+     *   GET  /api/providers              each provider (class, model, host, never a key), whether it is answering,
+     *                                    cooling down until a time, or broken; and each role's order
+     *   POST /api/providers/:id/clear    a person says a broken provider is fixed; it is tried again on the next call
+     */
+    if (seg[1] === "providers") {
+      if (m === "GET" && seg.length === 2) return sendJson(res, 200, providersView());
+      if (m === "POST" && seg.length === 4 && seg[3] === "clear") {
+        if (!PROVIDERS.some((p) => p.id === seg[2])) return sendJson(res, 404, { error: "no such provider" });
+        clearProvider(seg[2]);
+        return sendJson(res, 200, providersView());
       }
     }
 

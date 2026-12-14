@@ -11,3 +11,16 @@ export const threadWhere = (t: { local_only?: null | number; project_id: null | 
 /** A turn: "Local" or "Cloud", or "" for a turn recorded before the server kept it. */
 export const turnWhere = (served: { cloud: boolean; via: "cloud" | "local" } | null | undefined): string =>
   !served ? "" : served.cloud || served.via === "cloud" ? "Cloud" : "Local";
+
+/**
+ * The quiet line on a reply whose first-choice model did not answer (PLATFORM section 7, M1.5): which way it went
+ * and why, in a few words. "" when the first choice answered, or the turn predates the record.
+ */
+export const turnDetour = (served: { firstChoice?: { reason: string } } | null | undefined): string => {
+  const r = served?.firstChoice?.reason;
+  if (!r) return "";
+  if (r === "cooling") return "first choice at its limit";
+  if (r === "broken") return "first choice not working";
+  if (r === "failed") return "first choice did not answer";
+  return "stayed where this run moved";
+};

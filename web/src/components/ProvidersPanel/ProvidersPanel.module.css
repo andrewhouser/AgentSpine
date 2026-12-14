@@ -1,0 +1,125 @@
+/* Matches the Settings section chrome (SettingsView.module.css and FeatureSettingsPanel). */
+.subhead {
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 26px 0 8px;
+  padding-top: 18px;
+  text-transform: uppercase;
+}
+
+.note {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin: 0 0 12px;
+  max-width: 70ch;
+}
+
+.note code,
+.about code {
+  background: var(--bg-inset);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 1px 5px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+
+.title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.about {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin: 2px 0 0;
+}
+
+.local,
+.cloud {
+  border-radius: var(--radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  margin-left: 6px;
+  padding: 1px 6px;
+  vertical-align: 2px;
+}
+
+.local {
+  background: var(--bg-inset);
+  color: var(--accent);
+}
+
+.cloud {
+  background: var(--bg-inset);
+  color: var(--text-dim);
+}
+
+.ok,
+.warn,
+.error {
+  font-size: 0.8125rem;
+  margin: 4px 0 0;
+}
+
+.ok {
+  color: var(--text-dim);
+}
+
+.warn,
+.error {
+  color: var(--danger);
+}
+
+.plain {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 6px 14px;
+  white-space: nowrap;
+}
+
+.plain:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.order {
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  width: 100%;
+}
+
+.order th,
+.order td {
+  border-bottom: 1px solid var(--border);
+  padding: 6px 8px 6px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.order thead th {
+  color: var(--text-dim);
+  font-weight: 500;
+}

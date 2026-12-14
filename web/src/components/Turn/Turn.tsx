@@ -4,7 +4,7 @@ import type { ServedModel } from "../../lib/types.ts";
 import type { Attachment, LiveToolCall, PlanStep, VisionPass } from "../../lib/types.ts";
 
 import { describeActivity } from "../../lib/activity.ts";
-import { turnWhere } from "../../lib/privacy.ts";
+import { turnDetour, turnWhere } from "../../lib/privacy.ts";
 import { describeRunNote } from "../../lib/runNotes.ts";
 import { weatherCardOf } from "../../lib/weatherCard.ts";
 import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
@@ -166,6 +166,11 @@ export const Turn = ({
             {tier && <TierBadge reason={tierReason} tier={tier} />}
             {/* Where it ran (section 15, R10), from what the server recorded. */}
             {turnWhere(served) && <span className={styles.where}>{turnWhere(served)}</span>}
+            {turnDetour(served) && (
+              <span className={styles.where} title={served?.firstChoice?.why}>
+                {turnDetour(served)}
+              </span>
+            )}
           </div>
         )}
       </>

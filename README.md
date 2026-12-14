@@ -737,9 +737,9 @@ reach long-term memory. Rejected candidates, and the ones you turned down, stay 
 with their reasons, because a UI that hides its own error rate is asking for trust it has not earned.
 
 Extraction is **local only** by construction: every call is `sensitivity: "private"`, which
-`resolveTier` refuses to resolve to the cloud tier whatever `CLOUD_ENABLED` says. Point
-`MEETING_EXTRACT_BASE_URL` at a second local server to run it on a different model — the
-default `LOCAL_MODEL` is a *Coder* fine-tune doing conversation analysis. Re-run any time from
+the rail refuses to send to any provider that is not local (src/providers.ts, docs/MODELS.md), whatever
+`CLOUD_ENABLED` says. Point `MEETING_EXTRACT_BASE_URL` at a second local server to run it on a
+different model. Re-run any time from
 the meeting's **Re-run** button; a transcript cannot be re-recorded, an extraction is free.
 
 **A commitment can become a task.** In "Close out this meeting" (web, iPhone and Mac), an accepted
@@ -1968,7 +1968,7 @@ subagent builder "add a --json flag to the exporter in ~/Developer/mycrate and m
 It is pinned to `deep` deliberately. Agentic coding is the hardest thing you can ask of a
 model — long context held precisely across dozens of steps, exact diffs, no drift — and the
 `standard` tier is a ~3B-active MoE on a host docs/MODELS.md already calls full. Local-first is
-untouched where it matters: `resolveTier` pins `sensitivity: "private"` away from `deep` **in
+untouched where it matters: the rail (`mayCarry`, by provider class) keeps `sensitivity: "private"` off a cloud provider **in
 code**, so mail, calendar and `profile.md` stay local regardless, and a project overlay can
 only narrow — a project holding client code can pin itself local and accept a smaller builder.
 

@@ -1,27 +1,232 @@
-# Model host setup (an M4 Mini on the LAN)
+# Models: roles, providers and what each may be sent
 
-> **Give the model host a static address.** The examples here use `192.168.1.50`; use yours.
-> On a DHCP lease the address can move, and each move turns every local call into a timeout
-> with nothing in any log to say why.
+Three words, in this order:
+
+- A **role** is a job the agent needs a model for: `fast`, `standard`, `deep` or `vision`
+  (`src/tiers.ts`; the code still calls them tiers).
+- A **provider** is one place that answers model calls: an address, a model, a key, and a
+  **class**. `src/providers.ts` holds the rule; `src/router.ts` holds the walk.
+- A **class** is `local` (this home's own hardware) or `cloud` (somebody else's). The privacy
+  rule is stated on the class, never on a role's name.
+
+The design record is [PLATFORM.md](PLATFORM.md) section 7. This page is what you set up and what
+you can expect; the second half is one real setup (an M4 Mac Mini on the LAN) with every
+measurement behind it, kept as the worked example.
+
+## Roles
+
+| role | what it is for | how it is reached |
+|---|---|---|
+| `standard` | everything with tools in it; the default | the default |
+| `fast` | trivial lookups and the `tracker`, `runner` and `inspector` units | an agent file declaring `tier: fast`, or an explicit override; never by a pattern |
+| `deep` | the rare call that needs judgment | the cloud provider, when there is one; also a task sized `deep` |
+| `vision` | reading an image | an attachment, never a sizing decision, and never a fallback (see below) |
+
+The first three trade an answer's quality against its latency. `vision` is not on that scale:
+it is reached because of what the input is, and nothing else can stand in for it.
+
+## Providers
+
+Today a provider is declared by a setting in `.env`, and the setting decides its class (not the
+address it points at):
+
+| setting | provider | class | when it is not set |
+|---|---|---|---|
+| `LOCAL_LLM_URL` + `LOCAL_MODEL` | serves `standard` | `local` | always exists: the address defaults to `http://127.0.0.1:8080/v1` and the model to `local` |
+| `FAST_LLM_URL` + `FAST_MODEL` | serves `fast` | `local` | `fast` resolves to `standard`; nothing is lost but speed |
+| `VISION_LLM_URL` + `VISION_MODEL` | serves `vision` | `local` | an attached image is refused with a plain message, not dropped |
+| `OPENAI_API_KEY` + `CLOUD_LLM_URL` + `CLOUD_MODEL` | serves `deep` | `cloud` | cloud is off entirely; nothing can leave and nothing can be spent |
+
+`CLOUD_LLM_URL` takes any OpenAI-spec endpoint, so the cloud provider can be OpenRouter or a
+company gateway as well as OpenAI. A local provider can be any OpenAI-spec server: `mlx_lm.server`,
+llama.cpp, Ollama, vLLM, LM Studio.
+
+### The rail
+
+The rule, in `mayCarry`:
+
+> Private content goes only to a `local` provider, or to a `cloud` provider this home has
+> accepted for that kind of content. If no provider for the role may carry it, the call is
+> refused. It is never sent somewhere else instead.
+
+- A `local` provider takes anything.
+- Content from a project marked "never leaves" is refused by every provider that is not local,
+  before acceptance is even asked, so no acceptance can unlock it.
+- Nothing said about the content counts as private. The rail fails closed.
+- A refusal (`RailRefusal`) is not retried and names every candidate and why it could not take the
+  call. With today's `.env` it cannot happen, because a local provider always exists; it is for
+  homes with only cloud providers.
+- `send` checks the rail again on every leg, so a fallback is never the way round it.
+
+**Acceptance is coming** (M1.10, PLATFORM section 7): a record of "this home accepts provider X for
+content of kind Y". Until it exists the answer is no for every cloud provider, so private content
+stays local exactly as before.
+
+**One known accident.** The class comes from the setting, so `LOCAL_LLM_URL` pointed at a
+cloud address is still treated as local, and private content goes there. The loader says so once at
+boot (`providerWarnings`) when a local provider's address does not look like this home's own
+machine: loopback, a private or link-local range, the CGNAT range Tailscale uses, a `.local`,
+`.lan`, `.home` or `.internal` name, or a bare hostname. It warns and does not refuse, because
+refusing would stop a setup that works on its next restart. If you see it, point the setting at the
+model host or move the address to `OPENAI_API_KEY` and `CLOUD_LLM_URL`.
+
+### Addresses that are not providers
+
+The embeddings, speech and image services, and the meeting-extraction setting
+(`MEETING_EXTRACT_BASE_URL`), are reached directly, not through the router. They get the same rail:
+`endpointClass` calls an address local when its host is a declared local provider's host or looks
+like this home's own, and anything else cloud. Private text is not sent to a cloud one.
+
+## The ordered list, and what happens at a limit
+
+A role's providers are an ordered list (`orderFor`), walked by `walkProviders`. From today's
+`.env` the order is what the router always tried: the role's own provider, then `standard`, then
+`deep`, minus any the rail forbids for this request. `vision` has no fallbacks at all: sending an
+image to a text-only server fails with an error about content parts that points everywhere but
+the real cause, so the honest answer is that nothing else can see.
+
+- **Private never falls to cloud.** A fallback only ever narrows what may leave. With no cloud key
+  there is no cloud leg.
+- **A run that moves stays moved.** The next provider has no cached prefix, so a run that switched
+  keeps going on the provider it moved to until it ends (`stayOn`). A thread's next run starts from the
+  top again.
+- **Each answer records who gave it** (`llm_calls.provider`), and the thread can say when the first
+  choice did not answer ("Answered by B. A is at its limit until 3:10 pm").
+- **Retried in place first.** An overloaded or briefly-down provider is retried on the same
+  endpoint (`LLM_RETRIES`, default 2, with jittered backoff from `LLM_RETRY_BASE_MS`, default 400)
+  before the walk moves down. A timeout is not retried: the same prompt gets the same window.
+  A 4xx, or a reasoning model that returned no content, fails at once.
+
+### At its limit, or broken
+
+`src/limit-table.ts` says what a failed answer means, one table per kind of API (`openai`,
+`anthropic`, `openai-compatible`, `local`), because the same status means different things. OpenAI's
+429 is a rate limit when its code is `rate_limit_exceeded` and an unpaid bill when it is
+`insufficient_quota`.
+
+| outcome | what it covers | what happens |
+|---|---|---|
+| `rate_limit` | a 429 that is a rate limit | the provider **cools down** until the reset time its headers gave (believed for at most a day), or with none, for a wait that starts at 30 seconds and doubles to a ceiling of 10 minutes. Not retried in place: the next request would be refused the same way |
+| `broken` | a rejected key, a model name the provider does not know, a quota or bill with no reset | skipped until a person clears it; the person is told once a day. It does not come back by itself, because nothing that happens alone fixes a key or a bill |
+| `retry_here` | overloaded, briefly down, the network | retried on the same provider (above), no state left behind |
+| no row matches | a plain 400, a context-length error | as before the table: `retryable` decides a retry, then the walk moves down. Unknown never defaults to broken |
+
+When a cool-down ends, one request probes the provider; the first caller gets the probe and everyone
+else stays off until it ends. A probe that is limited again restarts the cool-down; one that answers
+clears it.
+
+- **A local provider is never cooled or broken.** No local server documents a rate limit or a quota,
+  and a local provider is the only place private work may go, so a false "broken" would refuse every
+  private request until someone noticed. Its failures are retried, then fail the call, loudly.
+- **The state is in memory, per process** (`src/provider-state.ts`). A restart forgets every
+  cool-down and broken mark and re-learns on the first refusal.
+- **Every row is from the providers' documentation** (`source: "docs"`), written 2026-12-13, not from
+  an answer recorded on this install, because recording needs your keys. To replace a row with a
+  fact: add the recorded answer to `test/fixtures/limit-answers.json` with `"source": "recorded"`, run
+  `test/limit-table.test.mjs`, and change the row only if the recording disagrees.
+- **The token caps are not a limit.** `CLOUD_TOKENS_PER_DAY`, `CLOUD_TOKENS_PER_MONTH` and
+  `CLOUD_TOKENS_PER_RUN` count tokens, per provider, and stop the run when they are reached on the
+  first provider actually tried. Local calls are free and never count. See `.env.example`.
+
+## Model profiles
+
+What a model may be sent, and how long it is given, is a table in code (`src/model-profiles.ts`),
+matched by where the model is served and by its name. Before it, these were facts about one machine
+spread through the code: the thinking switch went to every address that was not the cloud URL, a
+temperature went to everything, and one set of timeouts served every model. A newer cloud model
+can refuse sampling parameters outright.
+
+| profile | matches | thinking switch (`chat_template_kwargs`) | temperature |
+|---|---|---|---|
+| `local` | any model on a local provider | sent (MLX reads it, other servers ignore it) | sent |
+| `openai-chat` | a cloud model named `gpt-4o`, `gpt-4.1`, `gpt-4-*`, `gpt-4` or `gpt-3.5*` | not sent (OpenAI answers 400 to unknown body fields) | sent |
+| `unmeasured-cloud` | any other cloud model | not sent | not sent: nothing optional in the request, so a model that refuses sampling still answers |
+
+All three profiles carry the same numbers, from `.env` (these are the defaults):
+
+| number | setting | default | meaning |
+|---|---|---|---|
+| generation speed budgeted | `LLM_BUDGET_TOK_PER_S` | 15 | deliberately pessimistic; a cap on waiting costs nothing when the reply is early |
+| overhead | `LLM_TIMEOUT_OVERHEAD_MS` | 30000 | added for prefill, queueing and network |
+| timeout floor | `LLM_TIMEOUT_MIN_MS` | 120000 | short structured calls keep this |
+| timeout ceiling | `LLM_TIMEOUT_MAX_MS` | 600000 | a hung host falls through in bounded time |
+| compaction point | `COMPACT_AT_TOKENS` | 30000 | older tool results become stubs once a run's messages reach about this |
+
+A completion's timeout is `max_tokens / budget + overhead`, held between the floor and the ceiling:
+an agent step of 4096 tokens gets about 303 seconds. The flat 120s it replaced was shorter than
+the generation it capped, and a step writing a whole page died with a bare "Request timed out."
+
+Add a row when you measure a model; until then it runs unmeasured and conservative. The tool-description
+mode (`TOOL_DOCS_MODE`) is not per model on purpose: it shapes the system block, which is fixed for
+a thread so a run that moves provider does not rewrite its cached prefix.
+
+## Embeddings
+
+Embeddings are not a role. They are reached directly, and they have their own rule.
+
+- `EMBEDDINGS_URL` (empty by default) names any OpenAI-spec `/v1` server with `/embeddings`, with
+  `EMBEDDINGS_MODEL` (default `nomic-embed-text`) and, if it needs one, `EMBEDDINGS_API_KEY`. Empty
+  uses Transformers.js if it is installed, else keyword search.
+- **Private text is embedded only by a local embedder** (M1.2). A memory not marked `cloud_safe`,
+  meeting text, project and inbox chunks and every recall query get no embedder from an address that
+  is not this home's. The caller then does what it does with no embedder: keyword search, or a row
+  stored without a vector. Never sent.
+- **Every vector carries its model's mark** (M1.12): a short hash of the model's name, stored with
+  the vector. Changing `EMBEDDINGS_MODEL` used to leave every stored vector in place and compare
+  them with the new model's queries, so ranking went quietly wrong. Now a vector made by another
+  model scores 0 until it is embedded again, so a stale vector never outranks a fresh one.
+  A vector stored before the mark has none and is still compared unless its length differs, so after a
+  model change that keeps the length, re-embed those rows (projects: re-index with force).
+
+## After changing a model, re-run the answer key
+
+A new model, quantisation or server setting on any role changes how every run behaves, and the
+tests in `test/` use stand-in models, so they cannot see it. Re-run the private answer key
+(`npm run eval:answer-key -- /path/to/key.json`, `PLAN-open-work.md` SL6) on the model host and
+compare it with the last baseline before trusting the change, at the same `--runs`. The report
+names the configured model (`LOCAL_MODEL`), not what the server actually loaded, so a swap made
+only on the model host without changing `.env` needs a note from you.
+
+## Two rules for anything that talks to a model server
+
+1. **Never hardcode a model id in a client.** Read it from config, so there is one place it can be
+   wrong (see "A pinned server is only pinned if every client agrees" below).
+2. **Send the thinking switch to a reasoning model.** A script, a curl or another machine talking to
+   the standard server must carry `chat_template_kwargs.enable_thinking: false` too (see "`standard` is
+   a reasoning model now" below). AgentSpine does it for you, per the model's profile.
+
+---
+
+# The worked example: an M4 Mac Mini on the LAN
+
+Everything from here down is one real setup, and the measurements behind it. Yours will differ;
+the arithmetic (what fits, what swaps, what a pinned server costs) is the part to reuse. Its
+providers are: `standard` on :8080, `fast` on :8081 and `vision` on :8082, all `local`, and an
+optional cloud provider for `deep`. The addresses below are invented (`10.0.0.9`); use yours.
+
+> **Give the model host a static address.** On a DHCP lease the address can move, and each move
+> turns every local call into a timeout with nothing in any log to say why.
 >
 > A hostname is not always the answer either: some routers give two Macs the same `Mac.lan`
 > name, so an IP is the safer thing for the config to carry. If local calls ever start timing
-> out, `arp -n 192.168.1.50` returning `(incomplete)` means the host is off or off the
+> out, `arp -n 10.0.0.9` returning `(incomplete)` means the host is off or off the
 > network, not that it moved.
 
-Everything here runs on the **model host**, not on the machine running AgentSpine.
+Everything here runs on the **model host**, not on the machine running AgentSpine. The model host
+is the machine behind the three `local` providers; AgentSpine never runs on it (see "A pinned server is
+only pinned if every client agrees").
 
 ## What to run
 
 Three pinned servers, each holding one model. Pinned, not shared, because a single server
-holds one model resident and swapping costs more than a smaller model saves — see "Why two
+holds one model resident and swapping costs more than a smaller model saves — see "Why separate
 servers" below.
 
 | port | model | size | role |
 |---|---|---|---|
-| 8080 | `mlx-community/Qwen3.6-35B-A3B-4bit-DWQ` | ~21GB | `standard` — the default |
-| 8081 | `mlx-community/Qwen3-4B-Instruct-2507-4bit` | ~2.3GB | `fast` — lookups, `tracker`/`runner`/`inspector` (Llama-3.2-3B until 2026-12-10; see "The fast tier" below) |
-| 8082 | `mlx-community/Qwen3-VL-4B-Instruct-4bit` | ~2.9GB | `vision` — reads images attached to a message |
+| 8080 | `mlx-community/Qwen3.6-35B-A3B-4bit-DWQ` | ~21GB | `standard` — the default. Provider `LOCAL_LLM_URL`, class `local` |
+| 8081 | `mlx-community/Qwen3-4B-Instruct-2507-4bit` | ~2.3GB | `fast` (`FAST_LLM_URL`, `local`) — lookups, `tracker`/`runner`/`inspector` (Llama-3.2-3B until 2026-12-10; see "The fast tier" below) |
+| 8082 | `mlx-community/Qwen3-VL-4B-Instruct-4bit` | ~2.9GB | `vision` (`VISION_LLM_URL`, `local`) — reads images attached to a message |
 
 The first two run `mlx_lm.server`; the third runs **`mlx_vlm.server`**, which is a different
 package in a different venv. See "Seeing" below for why it is a separate server rather than
@@ -128,9 +333,9 @@ Then on the AgentSpine machine:
 
 ```bash
 # .env
-LOCAL_LLM_URL=http://192.168.1.50:8080/v1
+LOCAL_LLM_URL=http://10.0.0.9:8080/v1
 LOCAL_MODEL=mlx-community/Qwen3.6-35B-A3B-4bit-DWQ
-FAST_LLM_URL=http://192.168.1.50:8081/v1
+FAST_LLM_URL=http://10.0.0.9:8081/v1
 FAST_MODEL=mlx-community/Qwen3-4B-Instruct-2507-4bit
 ```
 
@@ -211,7 +416,7 @@ the `model` field back; a resident model answers in under a second, a swap takes
 Confirm both are answering:
 
 ```bash
-curl -s http://192.168.1.50:8080/v1/models && curl -s http://192.168.1.50:8081/v1/models
+curl -s http://10.0.0.9:8080/v1/models && curl -s http://10.0.0.9:8081/v1/models
 ```
 
 ## Seeing — the `vision` server on 8082
@@ -261,7 +466,7 @@ Then, on the app host:
 
 ```bash
 # .env
-VISION_LLM_URL=http://192.168.1.50:8082/v1
+VISION_LLM_URL=http://10.0.0.9:8082/v1
 VISION_MODEL=mlx-community/Qwen3-VL-4B-Instruct-4bit
 ```
 
@@ -318,16 +523,6 @@ Phone photographs are HEIC, and Pillow — which `mlx_vlm` decodes with — cann
 without `pillow-heif`. AgentSpine converts on upload with `sips` (~180ms), which macOS
 already ships, so nothing downstream ever sees a HEIC. A host without `sips` refuses the
 upload by name instead of failing inside the model server.
-
-
-## After changing a model, re-run the answer key
-
-A new model, quantisation or server setting on any tier changes how every run behaves, and
-the tests in `test/` use stand-in models, so they cannot see it. Re-run the private answer key
-(`npm run eval:answer-key -- /path/to/key.json`, `PLAN-open-work.md` SL6) on the Mini and
-compare it with the last baseline before trusting the change, at the same `--runs`. The report
-names the configured model (`LOCAL_MODEL`), not what the server actually loaded, so a swap made
-only on the model host without changing `.env` needs a note from you.
 
 
 ## Models to remove
@@ -393,7 +588,7 @@ Two rules follow:
 To check what a tier is *actually* serving rather than what it was launched with:
 
 ```bash
-curl -s http://192.168.1.50:8080/v1/chat/completions -H 'Content-Type: application/json' \
+curl -s http://10.0.0.9:8080/v1/chat/completions -H 'Content-Type: application/json' \
   -d '{"model":"mlx-community/Qwen3.6-35B-A3B-4bit-DWQ","messages":[{"role":"user","content":"hi"}],"max_tokens":1,"chat_template_kwargs":{"enable_thinking":false}}' \
   | python3 -c "import json,sys; print(json.load(sys.stdin).get('model'))"
 ```
@@ -403,7 +598,7 @@ cache, not the resident model, so every port reports every model it could load.
 
 ## Two Python stacks
 
-The two language servers (8080 and 8081) were deliberately run on **different Python installs**, and this is load-bearing:
+The two language servers (8080 and 8081) were once deliberately run on **different Python installs**, and the reason is still load-bearing; the table is the history:
 
 | port | interpreter | mlx-lm |
 |---|---|---|
@@ -424,7 +619,7 @@ staring at `Model type qwen3_5_moe not supported` with an "up to date" install.
 Do not upgrade the 3.9 site-packages to fix this — add models to the 3.12 venv instead, and
 migrate 8081 to the same venv if it ever needs a post-3.9 architecture.
 
-## Why separate servers (two language tiers; vision is a third)
+## Why separate servers (two language roles; vision is a third)
 
 ```
 alternating between two models on one server .... 1.7s to reach the 3B, 7.9s to reach the 30B
@@ -449,5 +644,7 @@ its latency — not economising on speed.
 
 ## If you skip all of this
 
-Leave `FAST_LLM_URL` empty. The fast tier resolves to standard, sizing becomes a no-op, and
-everything works exactly as it does today. Nothing here has to be switched on.
+Leave `FAST_LLM_URL` empty. The fast role resolves to standard, sizing becomes a no-op, and
+everything works exactly as it does today. Nothing here has to be switched on. Leave
+`VISION_LLM_URL` empty and attached images are refused; leave `OPENAI_API_KEY` empty and there is no
+cloud provider, so the only list is `standard` and nothing can leave the machine.

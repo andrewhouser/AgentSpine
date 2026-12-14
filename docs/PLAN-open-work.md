@@ -1522,9 +1522,12 @@ This comes first because it stands alone and gives you the cloud harness soonest
   explain themselves when no provider is eligible.
 - **M1.11 [Opus, M; You build]** The list on screen, all three clients: order the providers, see each one's
   state and when it comes back, accept or withdraw a provider per kind of content, and the one quiet line
-  in a thread when the first choice did not answer.
-- **M1.13 [Sonnet, S]** `docs/MODELS.md` and `.env.example` rewritten around providers, your Mini's setup
-  kept as the worked example.
+  in a thread when the first choice did not answer. *Started 2026-12-13: `GET /api/providers` and
+  `POST /api/providers/:id/clear` (`src/provider-view.ts`: each provider's class, model and host, never a key, its
+  state, and each role's order for ordinary and private work), and Settings → Models on the web, which shows them
+  and clears a broken one. Left: the Mac and iPhone screen, acceptance per kind once M1.10 lands, ordering
+  providers from the screen (needs the provider registry beyond `.env`), and the quiet line on the Mac and
+  iPhone (the web reply's footer shows it, from `runs.served.firstChoice`: "first choice at its limit").*
 - **M1.14 [Opus, M; You run]** The answer-key and injection evals take a provider. You run them on the Mini
   and against one cloud model; the results go in `docs/MODELS.md`.
 - **M1.15 [Fable, M]** Security and privacy read of M1: every way text leaves, by class and acceptance.
