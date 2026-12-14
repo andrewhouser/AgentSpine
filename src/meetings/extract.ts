@@ -330,8 +330,8 @@ Reply with one JSON object: { "verdict": "commitment" | "done" | "neither", "why
   return parseVerdict(await think(messages, 250, neverLeaves));
 };
 
-/** One window's proposal. */
-const propose = async (window: Window, neverLeaves: boolean): Promise<Proposal> => {
+/** One window's proposal. Exported for the prompt evals (src/eval/prompts.ts), which must run this prompt, not a copy. */
+export const propose = async (window: Window, neverLeaves: boolean): Promise<Proposal> => {
   const messages: Msg[] = [
     { content: PROPOSE_SYSTEM, role: "system" },
     { content: `TRANSCRIPT:\n${render(window.segments)}`, role: "user" },

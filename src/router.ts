@@ -28,12 +28,13 @@ import { apiKindOf, classify } from "./limit-table.ts";
 import { availability, claim, noteAnswered, noteBroken, noteLimited, settle } from "./provider-state.ts";
 import { mayCarry, RailRefusal } from "./providers.ts";
 import type { Carrying } from "./providers.ts";
-import { LLM_RETRIES, LLM_RETRY_BASE_MS } from "./config.ts";
+import { compactPoint } from "./compact.ts";
+import { CONTEXT_RESERVE_TOKENS, LLM_RETRIES, LLM_RETRY_BASE_MS } from "./config.ts";
 import { chatReply, clientFor, LLMError } from "./llm.ts";
 import type { ChatOpts, Msg } from "./llm.ts";
 import * as store from "./memory/store.ts";
 import { StoppedError } from "./stop.ts";
-import { resolveTier, tierConfig } from "./tiers.ts";
+import { PROVIDERS, resolveTier, tierConfig } from "./tiers.ts";
 import type { Tier, TierConfig } from "./tiers.ts";
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -299,6 +300,17 @@ const learn = (config: TierConfig, err: unknown): void => {
  * so a run where the local model timed out and the cloud key was then rejected reported only "Request timed
  * out.": what reaches the person now names each tier and what it said.
  */
+/**
+ * Where the walk starts in a role's carriable legs: at the provider the run moved to (`stayOn`) when it is in the
+ * list, past the first, and available; else at the top. Shared with `compactAtFor`, which must size a step for the
+ * provider this picks.
+ */
+const startAt = (legs: Leg[], stayOn: string | undefined): number => {
+  if (!stayOn || stayOn === legs[0]?.config.provider) return 0;
+  const i = legs.findIndex((l) => !l.note && l.config.configured && l.config.provider === stayOn);
+  return i > 0 && availability(stayOn).ok ? i : 0;
+};
+
 export const walkProviders = async (
   role: Tier,
   list: Leg[],
@@ -325,11 +337,7 @@ export const walkProviders = async (
       : { provider, reason: "cooling", until: new Date(a.until).toISOString(), why: a.why };
   };
   const whyNotFirst = (): FirstChoice => (head.configured ? stateOf(head.provider, null) : { provider: head.provider, reason: "moved" });
-  let start = 0;
-  if (stayOn && stayOn !== head.provider) {
-    const i = legs.findIndex((l) => !l.note && l.config.configured && l.config.provider === stayOn);
-    if (i > 0 && availability(stayOn).ok) start = i;
-  }
+  const start = startAt(legs, stayOn);
   let firstChoice: FirstChoice | undefined = start > 0 ? whyNotFirst() : undefined;
   const failures: string[] = [];
   let firstErr: unknown = null;
@@ -404,16 +412,46 @@ export const canCarry = (role: Tier, sensitivity: Carrying | Sensitivity): boole
   }
 };
 
+/**
+ * What the rail weighs at every leg. A never-leaves call is private as well, so code that only knows "private" (the
+ * fallback list, the cap) treats it at least that strictly. Kinds ride along only on a private call: they are what
+ * acceptance is asked about.
+ */
+const railInput = ({ kinds, neverLeaves, sensitivity: level = "normal" }: Pick<RouteOpts, "kinds" | "neverLeaves" | "sensitivity">): Carrying | Sensitivity =>
+  neverLeaves ? { neverLeaves: true, sensitivity: "private" } : level === "private" && kinds?.length ? { kinds, sensitivity: "private" } : level;
+
+/**
+ * Where an agent step compacts (M1.19, `compactPoint` in compact.ts): for the provider its request goes to first,
+ * picked as `walkProviders` picks it, without sending. That is where the run moved (`stayOn`) if that provider may
+ * still carry the request and is available, else the first leg of the role's list under the rail as it is now that
+ * is not cooling or broken. So a run that moved to the cloud and has just read mail compacts for the local provider
+ * its next request will go to, and an accepted cloud provider still counts as one that may carry it. A provider with
+ * no window declared, or a rail nothing may carry (the step itself will say so, and compaction must not change that
+ * error), gets `ceiling`.
+ *
+ * A fallback inside one request is not foreseen: when the provider picked here fails that request, the next leg gets
+ * messages sized for the first, and if they overflow its window that is an ordinary failed call (docs/MODELS.md, "no
+ * row matches"), never a broken mark. A step that lands elsewhere moves the run, so its next step compacts there.
+ */
+export const compactAtFor = (opts: Pick<RouteOpts, "kinds" | "neverLeaves" | "sensitivity" | "stayOn" | "tier">, ceiling: number): number => {
+  const sensitivity = railInput(opts);
+  let legs: Leg[];
+  try {
+    legs = orderFor(opts.tier ?? "standard", sensitivity).filter((l) => mayCarry(l.config, sensitivity));
+  } catch (err) {
+    if (err instanceof RailRefusal) return ceiling;
+    throw err;
+  }
+  if (!legs.length) return ceiling;
+  const start = startAt(legs, opts.stayOn);
+  const first = [...legs.slice(start), ...legs.slice(0, start)].find((l) => !l.note && (!l.config.configured || availability(l.config.provider).ok));
+  const id = (first ?? legs[0]).config.provider;
+  return compactPoint(PROVIDERS.find((p) => p.id === id)?.contextWindow, ceiling, CONTEXT_RESERVE_TOKENS);
+};
+
 export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<RouteResult> => {
   const { kinds, neverLeaves, prefer = "local", sensitivity: level = "normal", stayOn, tier = "standard", ...chatOpts } = opts;
-  // What the rail weighs at every leg below. A never-leaves call is private as well, so code that
-  // only knows "private" (the fallback list, the cap) treats it at least that strictly. Kinds ride
-  // along only on a private call: they are what acceptance is asked about.
-  const sensitivity: Carrying | Sensitivity = neverLeaves
-    ? { neverLeaves: true, sensitivity: "private" }
-    : level === "private" && kinds?.length
-      ? { kinds, sensitivity: "private" }
-      : level;
+  const sensitivity = railInput({ kinds, neverLeaves, sensitivity: level });
 
   // `prefer: "cloud"` is the older spelling of "use the deep tier" and still means it.
   const wanted = prefer === "cloud" ? "deep" : tier;

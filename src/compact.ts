@@ -78,3 +78,64 @@ export const compactMessages = (messages: Msg[], o: CompactOptions): CompactResu
   }
   return { after: stubs ? estimateTokens(messages) : before, before, stubs };
 };
+
+/**
+ * The compaction point on a provider whose context window is known (M1.19, docs/MODELS.md "Context windows").
+ *
+ * `COMPACT_AT_TOKENS` was one number for every provider, though windows differ by an order of magnitude: a 32k local
+ * model and a 1M cloud one. A run compacts before each request, so the request it sends is at most about the point
+ * (bar the newest results, kept whole); the window must also hold the reply. So the point is the window less the
+ * largest reply a step may ask for (`reserve`), times `WINDOW_SHARE`.
+ *
+ * 0.75 because the size is an estimate: characters over four (above) is right for English prose, but JSON, code and
+ * tool output tokenize nearer three characters a token, so a full estimate can be a third short (4/3 = 1.33, and
+ * 1/1.33 = 0.75). The `COMPACT_KEEP_RECENT` newest results stay whole whatever their size, and that same quarter is
+ * their room. A 32,768-token window with the 8,192-token reserve compacts at 18,432.
+ *
+ * `ceiling` (`COMPACT_AT_TOKENS`) still bounds it. A window says what fits, not what is worth sending: every step
+ * resends the whole history, so a bigger point is more prefill on the model host (its cost, docs/MODELS.md) and more
+ * of the run's token budget (`RUN_TOKENS_PER_STEP`, 22,000 a step) gone each step. A declared window only ever
+ * lowers the point; raising it for a big cloud window is a cost choice, made by raising `COMPACT_AT_TOKENS` with
+ * every local window declared. No window declared: exactly the ceiling, so an install that sets nothing compacts
+ * where it always did.
+ */
+export const WINDOW_SHARE = 0.75;
+
+export const compactPoint = (window: number | undefined, ceiling: number, reserve: number): number =>
+  window === undefined ? ceiling : Math.min(ceiling, Math.floor((window - reserve) * WINDOW_SHARE));
+
+/**
+ * The lowest point a declared window may give. The prefix the loop never compacts is about 12,200 estimated tokens for
+ * a chat turn (test/fixtures/context-budget.json, systemBlockTokensEst), and the estimate counts it: a point under the
+ * prefix would stub a result on every step, rewriting the history each time, which is the prefill this module exists
+ * to save. 16,384 leaves a chat turn about 4,000 tokens of its own. A smaller window is refused at load, not run badly.
+ */
+export const MIN_COMPACT_POINT = 16_384;
+
+/** Above any window a model offers today (the largest are about 10M); a number this big is a typo, not a model. */
+const MAX_CONTEXT_WINDOW = 10_000_000;
+
+/**
+ * A `*_CONTEXT_WINDOW` setting, checked when config loads: unset or empty is undefined (no window declared, so the
+ * provider compacts at the ceiling); otherwise a whole number of tokens that leaves at least `MIN_COMPACT_POINT` after
+ * `reserve`. Anything else throws, naming the setting, so a typo stops the boot instead of compacting every step.
+ */
+export const parseContextWindow = (setting: string, raw: string | undefined, reserve: number): number | undefined => {
+  const text = (raw ?? "").trim();
+  if (!text) return undefined;
+  if (!/^\d+$/.test(text)) {
+    throw new Error(`${setting} must be the model's context window as a whole number of tokens, like 32768 (got "${text}").`);
+  }
+  const window = Number(text);
+  if (window > MAX_CONTEXT_WINDOW) throw new Error(`${setting}=${text} is more tokens than any model's context window; check for an extra digit.`);
+  const point = compactPoint(window, Number.POSITIVE_INFINITY, reserve);
+  if (point < MIN_COMPACT_POINT) {
+    const least = Math.ceil(MIN_COMPACT_POINT / WINDOW_SHARE + reserve);
+    throw new Error(
+      `${setting}=${text} is too small for the agent loop: after the ${reserve}-token reply reserve it leaves ${Math.max(0, point)} ` +
+        `tokens to compact at, under the ${MIN_COMPACT_POINT} its system prompt and a little work need. Declare the model's real ` +
+        `window (at least ${least}), or leave ${setting} unset.`,
+    );
+  }
+  return window;
+};

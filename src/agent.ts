@@ -11,7 +11,7 @@ import { AGENT_STEP_MAX_TOKENS, COMPACT_KEEP_RECENT, COMPACT_TO, LOCAL_DEEP_MAX_
 import { compactMessages, estimateTokens } from "./compact.ts";
 import { addRunNote, markReadOutside, usageForRuns } from "./memory/store.ts";
 import { holdText } from "./stash.ts";
-import { canCarry, route } from "./router.ts";
+import { canCarry, compactAtFor, route } from "./router.ts";
 import type { RouteOpts, RouteResult } from "./router.ts";
 import type { Tier } from "./tiers.ts";
 import { resolveTier, tierConfig } from "./tiers.ts";
@@ -891,9 +891,18 @@ const runAgentLoop = async (
     // Compaction (LP3, src/compact.ts): only when a held result can be read back, so nothing is dropped for good.
     if (tools.read_more && runId != null) {
       const c = compactMessages(messages, {
-        // The standard role's model sets the point (src/model-profiles.ts): every run can land there, and a run that
-        // moves provider keeps its thread's shape. Today every profile carries COMPACT_AT_TOKENS.
-        atTokens: profileFor({ cloud: tierConfig("standard").class === "cloud", model: tierConfig("standard").model }).compactAtTokens,
+        // The ceiling is the standard role's profile (src/model-profiles.ts), the same for every run whichever provider
+        // it is on, as it always was: every run can land there. Below it, the window of the provider this step goes to
+        // first, picked as the router picks it (M1.19, `compactAtFor` in router.ts); with no window declared that is the
+        // ceiling, today's point exactly.
+        // Reading the provider here does not thrash the prefix: compaction only ever stubs, never restores, and only
+        // from `prefixEnd`, so the thread's history and system block keep their shape on any provider. Moving to a
+        // bigger window rewrites nothing; moving to a smaller one compacts once, an ordinary compaction, and then down to
+        // COMPACT_TO of the new point, so it does not recur step after step. A run moves rarely and stays moved (`stayOn`).
+        atTokens: compactAtFor(
+          { tier, ...sens(), stayOn },
+          profileFor({ cloud: tierConfig("standard").class === "cloud", model: tierConfig("standard").model }).compactAtTokens,
+        ),
         from: prefixEnd,
         hold: (text) => holdText(runId, "an earlier tool result in this run", text),
         keepRecent: COMPACT_KEEP_RECENT,

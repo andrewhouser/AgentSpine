@@ -1682,26 +1682,13 @@ This comes first because it stands alone and gives you the cloud harness soonest
   - **C10** heads-up travel and flight watchers send calendar addresses and flight numbers to TomTom and
     AeroDataBox outside the rail, by design. Recommend: record it in `docs/ROLLOUT-heads-up.md` as such.
 
-- **M1.16 [Opus, M]** Evals for the local model's own prompts: tool choice, dictation, meeting extraction,
-  the check-in and the judge. Each case is a real incident with its source, added before the fix and failing
-  on the old wording, beside a control. Each runs N samples and fails when half fail; a run is compared with
-  a same-model `--baseline`, never an absolute score; `--case` and `--samples`; a `regrade` re-grades saved
-  rows without calling the model. A partial-argument matcher for tool calls (substring, regex, `<=N`, a
-  missing key, dotted paths, any-of), and a "guard" case that passes only when the model does nothing and
-  says so, for "stay quiet" judgments. Each eval imports the real prompt builder, never a copy. Graders have
-  their own tests in `npm test`; model runs stay out of it and can run nightly at no cost, since the model is
-  on the LAN. Reuses `src/eval/injection.ts`'s throwaway install. M1.14's cases can move onto it. (t3code:
-  `evals/README.md`, `evals/mcp-tool-use`, `evals/test-signal/grade.ts`.)
-- **M1.17 [Opus, S; Fable reads the dry-run boundary]** After M1.16: an authoring eval. The local model writes a
-  recipe or a schedule from a plain-English task, and the grader loads its answer through the real validator
-  on the dry-run broker; nothing is judged by reading it. Each case keeps a reference answer the graders' test
-  requires to pass. (t3code: `evals/workflow-authoring`.)
-- **M1.18 [Opus, S; You run it on the Mini]** `scripts/ab.mjs`: alternate two prompt variants or settings over
-  a fixed workload (A, B, B, A), with an A/A run for each metric's noise floor, reporting median time to first
-  token. For the LP6 and `TOOL_DOCS_MODE` decisions. (t3code: `docs/internals/16_performance-regressions.md`.)
-- **M1.19 [Opus, S]** Compaction per provider: `COMPACT_AT_TOKENS` is one global number, though providers'
-  windows differ by an order of magnitude. A provider row gains a window, and compaction reads the one the
-  run is on.
+- **M1.16 to M1.19** done 2026-12-14 (archive, same labels). Left from them: move M1.14's cases onto the
+  `npm run eval:prompts` harness; record a baseline per model on the Mini and run it nightly; a case that shows
+  failing on old wording needs the old prompt from git, not a copy. You run `npm run ab` on the Mini for the
+  `TOOL_DOCS_MODE` and LP6 decisions (`docs/MODELS.md`, about 45 minutes with `--cache cold`). Context windows:
+  the Providers screens (web, Mac, iPhone) do not show `contextWindow` yet, and the 16,384-token floor rejects a
+  truthful 16k or 24k window; revisit it once `core` is the default. Also: eslint covers only `web/`, so `src/`,
+  `scripts/` and `test/` are typechecked but not linted.
 
 ### M2. Homes: everything one person owns, under one folder
 
@@ -2005,7 +1992,7 @@ M0, M1, M2, M3, M4, M5, M6, M7, in that order, and M8 after the first version. M
 alternate task by task once M0 is done, but never two tasks on `src/config.ts` at once. M5.1 (the audit) can
 be done any time. M6.1, M6.5 and M6.7 can start once M3 is steady.
 The t3code items: M0.10 to M0.15 were built 2026-12-14; what is left of them is the "M0.10, continuing"
-paragraph, your Xcode build for M0.11, and the M0.12-M0.15 leftovers above. M1.16 comes before the next prompt change it would cover, M1.17 and M1.18 after it. L6 to
+paragraph, your Xcode build for M0.11, and the M0.12-M0.15 leftovers above. M1.16 to M1.19 were built the same day; their leftovers are in M1. L6 to
 L10 wait with the rest of Later.
 
 Places it can stop and still be better than today:

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import type { Policy } from "./types.ts";
+import { parseContextWindow } from "./compact.ts";
 
 // Load .env if present. Safe to call when the file is missing.
 try {
@@ -226,6 +227,18 @@ export const LOCAL_DEEP_THINKING = (env.LOCAL_DEEP_THINKING ?? "false") === "tru
 // is spent from the same cap as the answer: at 4,096 a long thought leaves no room to reply. At
 // LLM_BUDGET_TOK_PER_S this allows 576s, inside LLM_TIMEOUT_MAX_MS. A guess until measured.
 export const LOCAL_DEEP_MAX_TOKENS = Number(env.LOCAL_DEEP_MAX_TOKENS ?? "8192");
+
+// --- Context windows (M1.19, src/compact.ts `compactPoint`) ---
+// The largest completion one agent step may ask for: an ordinary step's cap, or a thinking step's (they are
+// alternatives, never both in one request). A provider's window must hold the request and this.
+export const CONTEXT_RESERVE_TOKENS = Math.max(AGENT_STEP_MAX_TOKENS, LOCAL_DEEP_MAX_TOKENS);
+// Each provider's context window in tokens, when declared. Unset means unknown, and that provider compacts at
+// COMPACT_AT_TOKENS exactly as before; set, a run on it compacts at the lower of that and what the window holds.
+// Checked here, at load: a value that is not a whole number, or too small for the loop, stops the boot with a message.
+export const LOCAL_CONTEXT_WINDOW = parseContextWindow("LOCAL_CONTEXT_WINDOW", env.LOCAL_CONTEXT_WINDOW, CONTEXT_RESERVE_TOKENS);
+export const FAST_CONTEXT_WINDOW = parseContextWindow("FAST_CONTEXT_WINDOW", env.FAST_CONTEXT_WINDOW, CONTEXT_RESERVE_TOKENS);
+export const VISION_CONTEXT_WINDOW = parseContextWindow("VISION_CONTEXT_WINDOW", env.VISION_CONTEXT_WINDOW, CONTEXT_RESERVE_TOKENS);
+export const CLOUD_CONTEXT_WINDOW = parseContextWindow("CLOUD_CONTEXT_WINDOW", env.CLOUD_CONTEXT_WINDOW, CONTEXT_RESERVE_TOKENS);
 
 // --- Active memory ---
 // How many stored memories are auto-recalled and injected before every run. Keep small;

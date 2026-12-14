@@ -84,6 +84,18 @@ const taskOf = (a: any): string => text(a?.task ?? a?.goal, MAX_TASK);
 const specOf = (a: any): string => text(a?.schedule ?? a?.spec ?? a?.when, MAX_SPEC);
 const idOf = (a: any): number => Number(a?.id ?? a?.schedule_id ?? a?.scheduleId);
 
+/**
+ * A `schedule_create` call's arguments read exactly as `run` would store them. For the authoring eval
+ * (src/eval/authoring.ts), which compares what the model wrote with a reference answer and must read the
+ * fields the way this tool does, aliases included, rather than keep its own copy of that reading.
+ */
+export const scheduleFields = (a: unknown): { enabled: boolean; name: string; spec: string; task: string } => ({
+  enabled: bool((a as any)?.enabled, true),
+  name: nameOf(a),
+  spec: specOf(a),
+  task: taskOf(a),
+});
+
 const describe = (s: store.ScheduleRow): string =>
   `#${s.id} "${s.name}" — ${s.spec ?? `every ${s.interval_minutes} minutes`}`;
 

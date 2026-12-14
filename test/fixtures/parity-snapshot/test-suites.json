@@ -14,6 +14,7 @@
   "test/architecture.test.mjs",
   "test/injection.test.mjs",
   "test/injection-eval.test.mjs",
+  "test/prompt-evals.test.mjs",
   "test/memory-provenance.test.mjs",
   "test/cloud-cap.test.mjs",
   "test/web-route.test.mjs",
@@ -76,6 +77,7 @@
   "test/provider-order.test.mjs",
   "test/limit-table.test.mjs",
   "test/provider-stay.test.mjs",
+  "test/context-window.test.mjs",
   "test/rail-bypasses.test.mjs",
   "test/never-leaves.test.mjs",
   "test/seal-holes.test.mjs",
@@ -244,6 +246,7 @@
   "test/settings.test.mjs",
   "test/feature-settings-form.test.mjs",
   "test/context-budget.test.mjs",
+  "test/ab.test.mjs",
   "test/tripwires.test.mjs",
   "test/personal-tripwire.test.mjs"
 ]

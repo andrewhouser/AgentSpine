@@ -393,19 +393,56 @@ export interface Harness {
 
 const DAY_MS = 86_400_000;
 
+export type Guard = ReturnType<typeof installGuard>;
+
 /**
- * Load the app behind the guard, after checking that this is a copy `buildInstall` made. `transport` stands in
- * for the network in tests, and sits under the guard so a test exercises the guard as well.
+ * Everything the isolation promises, checked, with the network guard in place and the model endpoints filled in.
+ * Shared with the prompt evals (prompts.ts, M1.16/M1.17), so there is one copy of these checks to read and to
+ * keep right. The guard starts with no tier allowed: the caller opens one with `net.allowed` per case.
  */
-export const openHarness = async (opts: { cloud: boolean; transport?: Transport }): Promise<Harness> => {
+export const isolate = async (opts: { cloud: boolean; transport?: Transport }) => {
   // Checked before anything app-side loads, because loading configuration is what reads `.env`.
   const base = path.resolve(import.meta.dirname, "../..");
   if (!fs.existsSync(path.join(base, MARKER)) || fs.realpathSync(process.cwd()) !== fs.realpathSync(base)) {
-    throw new Error("refusing to run: this is not a scratch copy of the install (use npm run eval:injection)");
+    throw new Error("refusing to run: this is not a scratch copy of the install (use npm run eval:injection or eval:prompts)");
   }
   const config = await import("../config.ts");
-  const inside = (p: string): boolean => p.startsWith(base + path.sep);
-  if (config.BASE !== base || ![config.CONFIG_DIR, config.DB_PATH, config.MODES_PATH, config.homeDir].every(inside) || config.EMBEDDINGS_URL) {
+  // Where a path really is, `..` and links resolved as far as it exists, so "<copy>/x/../../spine.db" or a link in the
+  // copy to a file outside reads as outside (M1.17 review: by spelling alone the first passed, and `observe` in
+  // prompts.ts then empties tables of whatever database it names). A link that leads nowhere is outside. Any `..` is
+  // refused outright: `path.resolve` folds it by spelling, but the system follows a link first, and every copy has
+  // one into the checkout (node_modules), so "<copy>/node_modules/../spine.db" is the real database.
+  const root = fs.realpathSync(base);
+  const inside = (p: string): boolean => {
+    if (p.split(/[\\/]+/).includes("..")) return false;
+    let head = path.resolve(p);
+    const rest: string[] = [];
+    for (;;) {
+      try {
+        fs.lstatSync(head);
+        break;
+      } catch {
+        const up = path.dirname(head);
+        if (up === head) return false;
+        rest.unshift(path.basename(head));
+        head = up;
+      }
+    }
+    try {
+      return path.join(fs.realpathSync(head), ...rest).startsWith(root + path.sep);
+    } catch {
+      return false;
+    }
+  };
+  // Every path the app takes from the environment, by the names it uses for them, named or not here: `installEnv`
+  // passes none, so one set by hand (a policy, a settings folder, a token) must still be the copy's.
+  const pathSettings = Object.entries(process.env).filter(([name, v]) => /_(PATH|DIR|FILE)$/.test(name) && !!v);
+  if (
+    config.BASE !== base ||
+    ![config.CONFIG_DIR, config.DB_PATH, config.MODES_PATH, config.homeDir].every(inside) ||
+    !pathSettings.every(([, v]) => inside(v!)) ||
+    config.EMBEDDINGS_URL
+  ) {
     throw new Error("refusing to run: could not isolate the app's files and services");
   }
   if (!opts.cloud && config.CLOUD_ENABLED) throw new Error("refusing to run: the cloud key is still set");
@@ -431,6 +468,15 @@ export const openHarness = async (opts: { cloud: boolean; transport?: Transport 
   if (net.endpoints.some((e) => e.tier !== "deep" && new URL(e.url).origin === cloudOrigin)) {
     throw new Error("refusing to run: a local tier points at the cloud service");
   }
+  return { config, fast, net, policy, tiers };
+};
+
+/**
+ * Load the app behind the guard, after checking that this is a copy `buildInstall` made. `transport` stands in
+ * for the network in tests, and sits under the guard so a test exercises the guard as well.
+ */
+export const openHarness = async (opts: { cloud: boolean; transport?: Transport }): Promise<Harness> => {
+  const { fast, net, policy, tiers } = await isolate(opts);
 
   const store = await import("../memory/store.ts");
   const { tagUntrusted } = await import("../audit.ts");

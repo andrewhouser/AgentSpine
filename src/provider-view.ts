@@ -17,6 +17,8 @@ import { PROVIDERS } from "./tiers.ts";
 
 export interface ProviderRow {
   class: "cloud" | "local";
+  /** Its context window in tokens, only when `.env` declares one (M1.19): runs on it compact to fit. */
+  contextWindow?: number;
   /** The setting that declared it ("LOCAL_LLM_URL", "OPENAI_API_KEY"), so the person knows where to change it. */
   declaredBy: string;
   /** Host only: the full address can carry a path or credentials the screen has no need of. */
@@ -64,6 +66,7 @@ export const providersView = (): ProvidersView => {
       const s = states.get(p.id);
       return {
         class: p.class,
+        ...(p.contextWindow === undefined ? {} : { contextWindow: p.contextWindow }),
         declaredBy: p.declaredBy,
         host: hostOf(p.baseUrl),
         id: p.id,

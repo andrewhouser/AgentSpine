@@ -57,6 +57,18 @@ const clampPriority = (p: unknown): 1 | 2 | 3 | 4 | 5 => {
   return Math.min(5, Math.max(1, n)) as 1 | 2 | 3 | 4 | 5;
 };
 
+/**
+ * "Is this worth overriding Do Not Disturb?", asked of `judge()`. Its own function so the prompt evals
+ * (src/eval/prompts.ts) ask exactly this question with exactly this context, and never send anything.
+ */
+export const interruptVerdict = (title: string, body: string, opts: { sensitivity: "normal" | "private" }) =>
+  judge(
+    "Does this notification justify overriding Do Not Disturb and interrupting the user right now?",
+    `Title: ${title}\nBody: ${body}`,
+    // Unreachable model must not silently swallow an urgent alert.
+    { fallback: true, sensitivity: opts.sensitivity },
+  );
+
 export const notifyTool: Tool = {
   name: "notify",
   // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
@@ -111,14 +123,10 @@ export const notifyTool: Tool = {
     // consequential, and precisely where the small local model's answer is worth least.
     // So it's the one decision escalated to the more capable model. Opt-in; see config.
     if (JUDGE_INTERRUPTIONS && priority >= 4) {
-      const verdict = await judge(
-        "Does this notification justify overriding Do Not Disturb and interrupting the user right now?",
-        `Title: ${title}\nBody: ${body}`,
-        // Unreachable model must not silently swallow an urgent alert. The body was written inside this run, so it is
-        // as private as the run (M1.15): a pinned run's judgment is private, and judge() seals a private one, so it
-        // stays on a local model. With no run to ask about, private: nothing showed otherwise.
-        { fallback: true, sensitivity: ctx?.runId == null || store.runPin(ctx.runId) != null ? "private" : "normal" },
-      );
+      // The body was written inside this run, so it is as private as the run (M1.15): a pinned run's judgment is
+      // private, and judge() seals a private one, so it stays on a local model. With no run to ask about, private:
+      // nothing showed otherwise.
+      const verdict = await interruptVerdict(title, body, { sensitivity: ctx?.runId == null || store.runPin(ctx.runId) != null ? "private" : "normal" });
       if (!verdict.yes) {
         priority = 3;
         note = ` (downgraded from urgent by ${verdict.via}: ${verdict.reason})`;

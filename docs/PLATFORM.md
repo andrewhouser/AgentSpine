@@ -386,7 +386,9 @@ What the model layer must stop assuming, as a table of numbers in code and never
 - "The model host takes one request at a time" is true of one MLX server. It is a provider's `slots`.
 - Timeouts, context budgets, the compaction point and the tool-description mode are tuned to a small local
   model. Each becomes a per-model profile, with a conservative default for a model nobody has measured, and
-  the answer-key and injection evals run per profile.
+  the answer-key and injection evals run per profile. (Built for the compaction point as M1.19, 2026-12-14: the
+  profile's number is a ceiling, and a provider that declares its context window compacts lower to fit it;
+  docs/MODELS.md "Context windows".)
 - Newer cloud models reject sampling parameters and prefilled replies and can end a turn with a refusal. The
   profile says what a request may carry; the loop treats a refusal as an answer, not an error to retry.
 

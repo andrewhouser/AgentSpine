@@ -1,0 +1,11 @@
+{
+  "about": "The fixed workload for scripts/ab.mjs (M1.18). Invented, ordinary first messages of a chat: each is sent as the goal of one turn with no history, so the request is the system block plus this. Change it only between measurements, never in the middle of a comparison.",
+  "messages": [
+    "What's on my calendar tomorrow afternoon?",
+    "Find the email from the plumber about the boiler quote and tell me what it says.",
+    "Remind me to renew the car registration next Friday morning.",
+    "Draft a short reply to Jordan saying Thursday at 3 works for me.",
+    "What did we decide about the garden fence in last week's notes?",
+    "Look up the opening hours of the Riverside farmers market this Saturday."
+  ]
+}

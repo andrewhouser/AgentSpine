@@ -10,7 +10,8 @@
  * nobody has measured gets a conservative one: nothing optional in the request.
  *
  * The profiles for today's models carry today's numbers exactly (the timeouts and compaction point
- * still come from `.env`), so an existing install behaves as before; `test/routing-table.test.mjs`
+ * still come from `.env`; since M1.19 the compaction point is a ceiling that a provider's declared context
+ * window can lower, docs/MODELS.md "Context windows"), so an existing install behaves as before; `test/routing-table.test.mjs`
  * records the thinking switch on every request and holds that.
  *
  * Not here on purpose: the tool-description mode (`TOOL_DOCS_MODE`). It shapes the system block, so it
@@ -39,7 +40,10 @@ export interface ModelProfile {
   timeoutOverheadMs: number;
   timeoutMinMs: number;
   timeoutMaxMs: number;
-  /** The loop compacts older tool results once its messages reach about this many tokens. */
+  /**
+   * The loop compacts older tool results once its messages reach about this many tokens: the ceiling. A provider that
+   * declares its context window compacts lower when its window needs it (M1.19, `compactAtFor` in router.ts).
+   */
   compactAtTokens: number;
 }
 

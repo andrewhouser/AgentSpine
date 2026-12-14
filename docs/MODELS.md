@@ -166,7 +166,7 @@ All three profiles carry the same numbers, from `.env` (these are the defaults):
 | overhead | `LLM_TIMEOUT_OVERHEAD_MS` | 30000 | added for prefill, queueing and network |
 | timeout floor | `LLM_TIMEOUT_MIN_MS` | 120000 | short structured calls keep this |
 | timeout ceiling | `LLM_TIMEOUT_MAX_MS` | 600000 | a hung host falls through in bounded time |
-| compaction point | `COMPACT_AT_TOKENS` | 30000 | older tool results become stubs once a run's messages reach about this |
+| compaction point | `COMPACT_AT_TOKENS` | 30000 | older tool results become stubs once a run's messages reach about this; the ceiling when a provider declares its window (below) |
 
 A completion's timeout is `max_tokens / budget + overhead`, held between the floor and the ceiling:
 an agent step of 4096 tokens gets about 303 seconds. The flat 120s it replaced was shorter than
@@ -193,6 +193,81 @@ no MCP tools; tokens are bytes / 4, the estimate `src/compact.ts` uses, not a to
 `profile.md`, MCP tools, the refused-calls block, and settings that lengthen a description
 (`COMFY_URL` adds about 550 bytes to `generate_image`). The fixture is the source of truth; this
 table is a dated copy.
+
+### Timing the two modes on the host (M1.18)
+
+Bytes are not seconds. `scripts/ab.mjs` times the real request for each mode on the model host. It
+sends the same invented messages (`scripts/ab-workload.json`) in the order A, B, B, A, round after
+round, then runs A against itself with the same schedule. The A/A gap is the noise floor, and a
+difference only counts when it is larger. It reports the median time to first token and the
+median total time per mode, with prompt tokens when the server reports them, and writes every row
+to a JSON file. Run it on a quiet host: the dashboard's own calls to the same server add noise and
+evict its cache.
+
+```
+# Check first: builds both variants, prints their sizes and the request count, sends nothing
+node scripts/ab.mjs --a TOOL_DOCS_MODE=all --b TOOL_DOCS_MODE=core --dry-run
+
+# The measurement. --url defaults to LOCAL_LLM_URL and --model to LOCAL_MODEL, both from .env
+node scripts/ab.mjs --a TOOL_DOCS_MODE=all --b TOOL_DOCS_MODE=core --out ~/ab-tool-docs.json
+
+# A shorter first look: one round, cold only (about 25 minutes)
+node scripts/ab.mjs --a TOOL_DOCS_MODE=all --b TOOL_DOCS_MODE=core --rounds 1 --cache cold
+```
+
+The prompt cache is a choice, recorded on every row. The host reuses a kept prompt only when the new
+request extends it exactly (`bench/h1-prefix.mjs`: 0.6 s to the first token against about 29 s). A
+**cold** row puts a unique first line on the system block, so nothing kept can be reused. That is a
+full prefill, what the first turn of every thread pays, and what `TOOL_DOCS_MODE` changes. A
+**warm** row is the second turn of a thread: an unmeasured first request (the system block and a
+short message), then the measured one, which is that request plus its reply plus the workload
+message. The default, `--cache both`, measures both. Decide on cold. Warm should show little
+difference between the modes; the report warns when warm is not clearly faster than cold, because
+then the host did not reuse the prefix. The script cannot see what the host actually reused. It
+records `cached_tokens` only when the server reports it.
+
+The default run is 96 slots: 72 of them send `all`, because the A/A block is all A. With
+`--cache cold` that is 97 requests and about 45 to 50 minutes on the Mini, most of it the 72
+prefills of `all` at about 30 s each. `--cache both` adds a cold first turn and a cheap second turn
+per slot, about an hour and a half. `--rounds 1` halves either. Any failed request stops the run
+with no results file, and the results go to the temp folder unless `--out` says otherwise. A variant
+can also be any other setting src/ reads (`--a KEY=VALUE`, repeatable; not the database, profile,
+policy, settings or secrets paths) or a system block from a file (`--b-system file`). TTFT alone
+does not settle LP6: `core` makes the model call `tool_help` before an unfamiliar tool, and
+`node bench/tool-protocol.mjs lp6` measures that round trip.
+
+### Context windows
+
+A provider may declare its context window (M1.19, 2026-12-14): `LOCAL_CONTEXT_WINDOW`, `FAST_CONTEXT_WINDOW`,
+`VISION_CONTEXT_WINDOW`, `CLOUD_CONTEXT_WINDOW`, in tokens. Undeclared, the window is unknown and nothing changes:
+every run compacts at `COMPACT_AT_TOKENS`, as before. Declared, a run on that provider compacts at
+
+    min(COMPACT_AT_TOKENS, floor((window - reserve) * 0.75))
+
+- **`reserve`** is the largest reply one step may ask for, `max(AGENT_STEP_MAX_TOKENS, LOCAL_DEEP_MAX_TOKENS)`,
+  8,192 by default: the window holds the request and its reply.
+- **0.75** is room for the estimate's error (characters / 4 is right for prose; JSON and code run nearer 3, a third
+  more tokens than estimated) and for the two newest results, which are never stubbed whatever their size. A
+  32,768-token window compacts at 18,432.
+- **`COMPACT_AT_TOKENS` stays the ceiling.** A window says what fits, not what is worth resending on every step:
+  more is more prefill on the model host and more of the run's budget (`RUN_TOKENS_PER_STEP`) each step. So a
+  window only lowers the point. To let a big cloud window carry more, raise `COMPACT_AT_TOKENS` as well, and declare
+  every local provider's window so the local ones still fit.
+- **Which provider.** The one the step's request goes to first, picked as the walk picks it (`compactAtFor` in
+  `src/router.ts`, sharing the walk's start): where the run moved (`stayOn`) if that provider may still carry the
+  request and is available, else the first leg of its role's list, under the run's rail now, that is not cooling or
+  broken. So a run that moved to the cloud and then read mail compacts for the local provider its next request goes
+  to. Compaction only ever stubs, and only the run's own messages, so a move never reshapes the thread's prefix: a
+  bigger window rewrites nothing, a smaller one compacts once.
+- **Not foreseen:** a fallback inside one request, when the provider picked fails it. The next leg gets messages
+  sized for the first; if they overflow its window, that is an ordinary failed call (the "no row matches" row
+  above), and the walk goes on. A step that lands elsewhere moves the run, so its next step compacts for the new
+  window.
+- **Checked at load** (`parseContextWindow` in `src/compact.ts`): a value that is not a whole number, is over
+  10,000,000, or leaves under 16,384 to compact at (the system block alone is about 12,200 tokens, in the table
+  above) stops the boot with a message naming the setting. With the default reserve, the smallest window accepted
+  is 30,038.
+- `GET /api/providers` carries `contextWindow` on a provider that declares one. No screen shows it yet.
 
 ## Embeddings
 

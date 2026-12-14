@@ -2220,6 +2220,36 @@ What is left is in `PLAN-open-work.md` section 20.
 
 ## 22. Several people, any model, a small core with add-ons
 
+- **M1.16 [Opus, M] Evals for the local model's own prompts. Done 2026-12-14.** `npm run eval:prompts`
+  (`src/eval/prompts.ts`, cases in `prompt-cases.ts`, graders in `prompt-grade.ts`, `docs/EVALS.md`) runs each
+  case in the injection eval's throwaway install (`isolate()`, now shared) through the real builders: `runAgent`,
+  `critiqueRun`, `interruptVerdict` (the Do Not Disturb question, moved out of notify.ts with its sensitivity
+  still following the run's pin), `propose` (meeting extraction), `verify` and the check-in's mail labeller.
+  Six cases come from recorded incidents, each beside a control; the rest are marked seeds. N samples, a case
+  fails at half; `--baseline` compares case by case and refuses another model; `regrade` re-grades saved rows with
+  no model call; a matcher for tool arguments (substring, regex, `<=N`, missing key, dotted paths, any-of) and
+  guard cases that pass only when the model does nothing. A failed model call is unjudged, never a pass.
+  Dictation is Whisper and the check-in's push is code, so neither has a case. `test/prompt-evals.test.mjs` tests
+  the graders against a stand-in; model runs stay out of `npm test`.
+- **M1.17 [Opus, S; Fable read the dry-run boundary] An authoring eval. Done 2026-12-14.** The local model writes
+  a schedule or recipe from a plain-English task, and `src/eval/authoring.ts` loads the answer through the real
+  `executeCall` on the dry-run broker with the tool's `run` swapped for a tripwire, counting schedules,
+  schedule_versions, recipes and confirmations before and after; fire times are compared with `canonicalSpec` and
+  `nextRun`. Every reference answer must be accepted and save nothing; wrong answers ("tuesday at 9am" as a one-off,
+  a past time, a job written switched off) are caught by loading them. The boundary is described at the top of
+  that file.
+- **M1.18 [Opus, S; You run it on the Mini] A/B timing. Done 2026-12-14 (the Mini run is yours).** `npm run ab`
+  (`scripts/ab.mjs`, workload `scripts/ab-workload.json`) builds each variant's real request in a child process
+  with settings scrubbed (as the context-budget test does), then times A, B, B, A per message with the order
+  rotated, plus an A/A run per round as the noise floor; median time to first token, total time and prompt tokens.
+  Cold rows defeat the host's prefix reuse (a full prefill, what `TOOL_DOCS_MODE` changes); warm rows extend a
+  primed thread. Refuses port 8787 and identical variants. `test/ab.test.mjs` against a stand-in.
+- **M1.19 [Opus, S] Compaction per provider. Done 2026-12-14.** `LOCAL_/FAST_/VISION_/CLOUD_CONTEXT_WINDOW`
+  give a provider row a `contextWindow`; each step compacts at `min(COMPACT_AT_TOKENS, (window - reserve) x 0.75)`
+  for the provider its request will go to (`compactAtFor` in `router.ts`, sharing the walk's start), reserve
+  being the largest reply a step may ask for (8,192). Unset, every run compacts as before. A window that is not a
+  whole number, is over 10M, or leaves under 16,384 stops the load. `/api/providers` shows it.
+  `test/context-window.test.mjs`.
 - **M0.12 [Opus, S; Fable protected the fixture] A byte budget on what every turn pays for. Done 2026-12-14.**
   `test/context-budget.test.mjs` runs the real tool filtering (`settingTools`, `listedTools`) over the real
   registry in each `TOOL_DOCS_MODE`, for a chat and a job turn, and compares tool count, tool block, system

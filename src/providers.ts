@@ -75,6 +75,11 @@ export interface Provider {
   apiKey: string;
   baseUrl: string;
   class: ProviderClass;
+  /**
+   * Its context window in tokens, when `.env` declares one (`LOCAL_CONTEXT_WINDOW` and the like, M1.19). Absent when
+   * not: the window is then unknown and a run on it compacts at `COMPACT_AT_TOKENS`, as every run did before.
+   */
+  contextWindow?: number;
   /** The setting that declared it, for messages: "LOCAL_LLM_URL", "OPENAI_API_KEY". */
   declaredBy: string;
   id: ProviderId;
@@ -84,16 +89,20 @@ export interface Provider {
 
 const HOST_LEASE: Lease = { held: true, pool: MODEL_HOST_POOL, slots: 1 };
 
-/** The `.env` values the loader reads, already defaulted by config.ts. */
+/** The `.env` values the loader reads, already defaulted (and the windows checked) by config.ts. */
 export interface ProviderEnv {
   CLOUD_API_KEY: string;
+  CLOUD_CONTEXT_WINDOW?: number;
   CLOUD_BASE_URL: string;
   CLOUD_MODEL: string;
   FAST_BASE_URL: string;
+  FAST_CONTEXT_WINDOW?: number;
   FAST_MODEL: string;
   LOCAL_BASE_URL: string;
+  LOCAL_CONTEXT_WINDOW?: number;
   LOCAL_MODEL: string;
   VISION_BASE_URL: string;
+  VISION_CONTEXT_WINDOW?: number;
   VISION_MODEL: string;
 }
 
@@ -112,20 +121,32 @@ const NO_VERDICTS: HostVerdicts = new Map();
  * is used (one run at a time), and only the class is about where text may go.
  */
 export const providersFromEnv = (values: ProviderEnv, verdicts: HostVerdicts = NO_VERDICTS): Provider[] => {
-  const hostSlot = (id: ProviderId, declaredBy: string, baseUrl: string, model: string): Provider => ({
+  // The window is set only when declared, so a provider from an `.env` that declares none is the object it always was.
+  const windowOf = (w: number | undefined): { contextWindow?: number } => (w === undefined ? {} : { contextWindow: w });
+  const hostSlot = (id: ProviderId, declaredBy: string, baseUrl: string, model: string, window: number | undefined): Provider => ({
     apiKey: "not-needed",
     baseUrl,
     class: addressClass(baseUrl, verdicts),
+    ...windowOf(window),
     declaredBy,
     id,
     lease: HOST_LEASE,
     model,
   });
-  const out: Provider[] = [hostSlot("local", "LOCAL_LLM_URL", values.LOCAL_BASE_URL, values.LOCAL_MODEL)];
-  if (values.FAST_BASE_URL) out.push(hostSlot("fast", "FAST_LLM_URL", values.FAST_BASE_URL, values.FAST_MODEL));
-  if (values.VISION_BASE_URL) out.push(hostSlot("vision", "VISION_LLM_URL", values.VISION_BASE_URL, values.VISION_MODEL));
+  const out: Provider[] = [hostSlot("local", "LOCAL_LLM_URL", values.LOCAL_BASE_URL, values.LOCAL_MODEL, values.LOCAL_CONTEXT_WINDOW)];
+  if (values.FAST_BASE_URL) out.push(hostSlot("fast", "FAST_LLM_URL", values.FAST_BASE_URL, values.FAST_MODEL, values.FAST_CONTEXT_WINDOW));
+  if (values.VISION_BASE_URL) out.push(hostSlot("vision", "VISION_LLM_URL", values.VISION_BASE_URL, values.VISION_MODEL, values.VISION_CONTEXT_WINDOW));
   if (values.CLOUD_API_KEY) {
-    out.push({ apiKey: values.CLOUD_API_KEY, baseUrl: values.CLOUD_BASE_URL, class: "cloud", declaredBy: "OPENAI_API_KEY", id: "cloud", lease: null, model: values.CLOUD_MODEL });
+    out.push({
+      apiKey: values.CLOUD_API_KEY,
+      baseUrl: values.CLOUD_BASE_URL,
+      class: "cloud",
+      ...windowOf(values.CLOUD_CONTEXT_WINDOW),
+      declaredBy: "OPENAI_API_KEY",
+      id: "cloud",
+      lease: null,
+      model: values.CLOUD_MODEL,
+    });
   }
   return out;
 };
