@@ -45,6 +45,8 @@ The author's setup, as an example of the split this project expects; yours will 
 npm run check        # typecheck + eslint + stylelint + all tests: run before calling work done
 npm run check:clean  # the same on a copy without ignored files, every step even after a failure, TZ=UTC
 npm run check:linux  # check:clean in a node:24 Linux container (Docker Desktop must be running)
+npm run check:changed -- [--base <ref>]   # typecheck + only the suites the changed files name; not a substitute for check
+npm run prove -- <test> --base <ref>     # the test fails on <ref> and passes now, or it proves nothing
 npm test             # every suite in test/ (plain node scripts, no framework, no network)
 node test/<name>.test.mjs   # one suite
 npm run web:build    # after web/ changes; output goes to public/ (gitignored)
@@ -108,6 +110,22 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   `test/personal-tripwire.test.mjs` fails on a term from the gitignored `personal-terms.txt` beyond
   its allowlist of the hits that already existed; lower that list with `--update` after removing one, never raise it to pass.
 - Keep the project out of `~/Desktop`, `~/Documents` and `~/Downloads` (macOS TCC).
+
+## What to protect
+
+Running the checks is not the whole job. These are the ways a change hurts the install it runs beside:
+
+- **Never kill a process by name or pattern** (`pkill node`, `killall`, `kill $(pgrep …)`). The dashboard's
+  LaunchAgent, the author's dev sessions and other Claude sessions share this Mini; stop only a process you
+  started, by its pid. The dashboard restarts with `launchctl kickstart -k`, and only when the author says so.
+- **Never open the live `spine.db`** from code, a test or a script: tests make a temp database. A read-only
+  look (`sqlite3 -readonly`) to confirm a restart landed is the one exception.
+- **Hit every surface.** A change to something a person sees lands on web, Mac and iPhone together, and a
+  change to the Voice switch starts in `test/fixtures/voice-switch.json`. A surface left behind is a bug that
+  ships.
+- **Every way in needs a way out.** A switch has an off, a queue has a cancel, a pairing has a revoke, a
+  schedule has a delete, a column has a migration that an older database survives. Build the exit in the
+  same change.
 
 ## Style
 

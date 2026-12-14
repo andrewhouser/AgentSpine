@@ -2438,6 +2438,24 @@ npm test               # every suite in test/ (plain node scripts, no framework,
 
 The scheduler inside `npm run dashboard` supersedes the heartbeat commands; they still work.
 
+Two helpers for the edit-test loop (plain node, no dependencies). Neither replaces `npm run check` before a commit.
+
+```
+npm run check:changed -- [--base <ref>] [--dry-run]  # typecheck + only the suites the changed files touch
+npm run prove -- <test-file> --base <ref>                # prove a test catches a fix
+```
+
+`check-changed` compares against the merge base with `origin/main` (or `--base`) and includes uncommitted and new
+files. A changed `test/X.test.mjs` runs itself; a changed `src/` file runs the suites that mention its path. If a
+changed file cannot be placed (`package.json`, config, `web/`, a `src/` file no suite mentions) it says why and runs
+the full `npm run check`. `--dry-run` only prints the choice.
+
+`prove` checks that a new test fails on the code before the fix and passes on your working tree: it makes a temporary
+git worktree of `<ref>`, puts the test file there (only that file, so a new fixture the test needs is missing on the
+base and shows up as a crash), runs it, then runs it here, and removes the worktree. Exit codes: 0 proved; 1 did not
+prove (it passed on the base, or failed on the working tree); 2 could not start (bad arguments or ref); 3 the test
+crashed on the base before any check failed (an import error is not a proof).
+
 ## Drafts — it writes, you send
 
 The obvious next step for an assistant that reads your mail is letting it reply. Doing that

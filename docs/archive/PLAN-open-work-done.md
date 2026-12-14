@@ -2220,6 +2220,25 @@ What is left is in `PLAN-open-work.md` section 20.
 
 ## 22. Several people, any model, a small core with add-ons
 
+- **M0.12 [Opus, S; Fable protected the fixture] A byte budget on what every turn pays for. Done 2026-12-14.**
+  `test/context-budget.test.mjs` runs the real tool filtering (`settingTools`, `listedTools`) over the real
+  registry in each `TOOL_DOCS_MODE`, for a chat and a job turn, and compares tool count, tool block, system
+  prompt, envelope, profile and system block (UTF-8 bytes; tokens as chars/4, the `src/compact.ts` rule) with
+  `test/fixtures/context-budget.json`, failing on any change either way; re-record with `UPDATE_BUDGET=1`, and a
+  raised number needs a sentence in the commit. Deterministic: every `env.X` src/ reads is scrubbed, `src/` is
+  imported from an empty folder so `.env` is not loaded, and the example policy and profile stand in for yours.
+  Today: all/chat 48,755 B (~12.2k tokens), core/chat 19,809 B (~4.9k); numbers in `docs/MODELS.md` for LP6.
+- **M0.13 [Sonnet, S] Tripwires for habits that bite. Done 2026-12-14.** `test/tripwires.test.mjs`: every
+  `fetch(` in src/ carries `AbortSignal.timeout`/`any`; no sleep-by-`setTimeout` in tests; no `.only`/`.skip`;
+  every lint or ts suppression gives a reason. Today's hits sit in `test/fixtures/tripwires-allowlist.json`
+  (fetch 8, sleeps 21, only/skip 0, suppressions 5), keyed by file and line text; `--update` only lowers it.
+- **M0.14 [Sonnet, S] Prove a fix; check only what changed. Done 2026-12-14.** `npm run prove -- <test> --base
+  <ref>` (`scripts/prove.mjs`): the test must fail on a temporary worktree of the base and pass on the head; exit
+  0 proved, 1 did not prove, 2 could not start, 3 crashed before an assertion. `npm run check:changed`
+  (`scripts/check-changed.mjs`): typecheck plus the suites that name a changed file, else the full check, saying
+  why. Neither replaces `npm run check` before a commit.
+- **M0.15 [Sonnet, S] CLAUDE.md says what to protect. Done 2026-12-14.** A "What to protect" section: never kill
+  by name or pattern, never open the live `spine.db`, hit every surface, every way in needs a way out.
 - **M0.11 [Opus, M; You build] Sending a message is safe to retry. Done 2026-12-14 (the Xcode build is left,
   in `PLAN-open-work.md`).** `POST /api/conversations/:id/messages` took no key, so a resend after a lost reply
   (cellular, Tailscale) started a second run: model time, cloud spend, a second card. Now a message may carry a

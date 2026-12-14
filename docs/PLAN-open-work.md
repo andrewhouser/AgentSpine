@@ -1420,27 +1420,11 @@ The counts include the t3code items added 2026-12-14 (M0.10 to M0.15, M1.16 to M
   Not covered: the flows that create the conversation and send its first message in one go (the ask bar and
   compose on iPhone, web and Mac) make a new conversation on every try, so a retry there after a lost reply
   still starts a second thread. Keeping the created conversation across tries would close it.
-- **M0.12 [Opus, S; Fable adds the fixture to `PROTECTED_PATHS`]** A byte budget on what every turn pays for:
-  `test/context-budget.test.mjs` registers the real tools and measures the tool list and the system block in
-  each `TOOL_DOCS_MODE`, against `test/fixtures/context-budget.json`; it fails when the file and the measurement
-  differ either way, and raising a number needs a sentence in the commit. The prompt snapshot uses stand-in
-  tools on purpose, so today real descriptions grow unseen, and prefill is the Mini's cost. Gives LP6 the
-  numbers it waits on. (t3code: `apps/server/src/provider/agentContextBudget.json` and its test.)
-- **M0.13 [Sonnet, S]** Tripwires for habits that bite, in a new `test/tripwires.test.mjs` (not the
-  architecture test, whose pins are Fable's): every `fetch(` in `src/` carries a timeout signal; no bare
-  `setTimeout`/`setInterval` waits in tests; no `.only`/`.skip`; every lint suppression gives a reason. Each
-  starts with an allowlist of today's hits that may only shrink, as the personal tripwire does. (t3code:
-  `oxlint-plugin-t3code/rules`.)
-- **M0.14 [Sonnet, S]** Two scripts, plain node. `scripts/prove.mjs <test> --base <ref>`: the test must fail
-  on a temporary worktree of the base and pass on the head, with t3code's separate exit codes for "did not
-  prove", "could not start" and "failed before the assertion"; the builder's check can require it for a commit
-  that claims a fix. `scripts/check-changed.mjs`: the suites for files changed since the merge base, falling
-  back to `npm run check`. Neither replaces the full check before a commit. (t3code:
-  `docs/internals/15_testing.md`, `scripts/check-changed.ts`.)
-- **M0.15 [Sonnet, S]** CLAUDE.md gains what to protect, not only what to run: never kill a process by name
-  or pattern (the dashboard's LaunchAgent and dev sessions share the Mini), never open the live `spine.db`,
-  "hit every surface" (web, Mac, iPhone, the voice table) and "every way in needs a way out". (t3code:
-  `AGENTS.md`, "The three ways to hurt yourself".)
+- **M0.12 to M0.15** done 2026-12-14 (archive, same labels). Left from them: the fetch timeouts, test sleeps
+  and reasonless suppressions now on `test/fixtures/tripwires-allowlist.json` (8, 21, 5), to fix and lower
+  with `--update`; and the builder's check does not yet require `scripts/prove.mjs` for a commit that claims a fix. The
+  budget test reads `policy.example.json` and `profile.example.md`, which are not protected: decide whether to
+  protect them or have the test hash them (Fable).
 
 ### M1. Models: several providers in order, privacy by class (solo; needs nothing else)
 
@@ -2020,9 +2004,8 @@ Nothing above depends on these.
 M0, M1, M2, M3, M4, M5, M6, M7, in that order, and M8 after the first version. M1 touches the model layer and M2 the paths, so the two can
 alternate task by task once M0 is done, but never two tasks on `src/config.ts` at once. M5.1 (the audit) can
 be done any time. M6.1, M6.5 and M6.7 can start once M3 is steady.
-The t3code items: M0.10 and M0.11 were built first (2026-12-14); what is left of them is the "continuing"
-paragraph and your Xcode build. M0.12 to M0.15 are independent of each other and can
-run side by side. M1.16 comes before the next prompt change it would cover, M1.17 and M1.18 after it. L6 to
+The t3code items: M0.10 to M0.15 were built 2026-12-14; what is left of them is the "M0.10, continuing"
+paragraph, your Xcode build for M0.11, and the M0.12-M0.15 leftovers above. M1.16 comes before the next prompt change it would cover, M1.17 and M1.18 after it. L6 to
 L10 wait with the rest of Later.
 
 Places it can stop and still be better than today:

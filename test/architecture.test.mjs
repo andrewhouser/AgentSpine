@@ -328,6 +328,8 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/tools/write-file.ts",
     "src/vision.ts",
     "test/architecture.test.mjs",
+    "test/context-budget.test.mjs",
+    "test/fixtures/context-budget.json",
     "test/fixtures/parity-snapshot/env.json",
     "test/fixtures/parity-snapshot/menus.json",
     "test/fixtures/parity-snapshot/prompt-chat.txt",

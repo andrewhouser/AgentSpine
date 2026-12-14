@@ -18,7 +18,7 @@
  *     (`router.ts`, `tiers.ts`, `providers.ts`, `llm.ts`, `cloud-cap.ts`, the embedder in `memory/rag.ts`), the API's own guard
  *     (`http-guard.ts`), `web_read`, and the settings and secrets readers and writers. The paths module, the route
  *     dispatcher, the plugin loader and `src/hub/` join as each appears. And the parity snapshot (M0.4), so the
- *     record of what the work must not change cannot be rewritten to match a change without a card.
+ *     record of what the work must not change cannot be rewritten to match a change without a card. And the context byte budget (M0.12), fixture and test, so the agent cannot re-record it to hide its own prompt growth.
  * It is still not a sandbox. The builder works in a second clone and merging stays with the person, which is the
  * real gate; this makes sure a change to one of these is seen as a card on the way.
  *
@@ -101,6 +101,8 @@ export const PROTECTED_PATHS = [
   "src/tools/write-file.ts",
   "src/vision.ts",
   "test/architecture.test.mjs",
+  "test/context-budget.test.mjs",
+  "test/fixtures/context-budget.json",
   "test/fixtures/parity-snapshot/env.json",
   "test/fixtures/parity-snapshot/menus.json",
   "test/fixtures/parity-snapshot/prompt-chat.txt",

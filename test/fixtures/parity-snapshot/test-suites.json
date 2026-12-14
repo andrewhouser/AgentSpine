@@ -243,5 +243,7 @@
   "test/voice-handoff.test.mjs",
   "test/settings.test.mjs",
   "test/feature-settings-form.test.mjs",
+  "test/context-budget.test.mjs",
+  "test/tripwires.test.mjs",
   "test/personal-tripwire.test.mjs"
 ]

@@ -176,6 +176,24 @@ Add a row when you measure a model; until then it runs unmeasured and conservati
 mode (`TOOL_DOCS_MODE`) is not per model on purpose: it shapes the system block, which is fixed for
 a thread so a run that moves provider does not rewrite its cached prefix.
 
+What that prefix costs is held by `test/fixtures/context-budget.json` (M0.12), which
+`test/context-budget.test.mjs` measures from the real tools in each mode and fails on any move, up or
+down. Measured 2026-12-14, with every setting at its default, `profile.example.md` as the profile and
+no MCP tools; tokens are bytes / 4, the estimate `src/compact.ts` uses, not a tokenizer:
+
+| `TOOL_DOCS_MODE` | turn | tools listed | tool block | system prompt | whole system block |
+|---|---|---|---|---|---|
+| `all` (default) | chat | 87 | 40,855 B (~10.2k tok) | 47,080 B | 48,755 B (~12.2k tok) |
+| `all` | job | 89 | 42,175 B (~10.5k tok) | 46,967 B | 48,926 B (~12.2k tok) |
+| `core` | chat | 88 | 11,907 B (~3.0k tok) | 18,132 B | 19,809 B (~4.9k tok) |
+| `core` | job | 90 | 12,124 B (~3.0k tok) | 16,916 B | 18,877 B (~4.7k tok) |
+
+`core` cuts the system block by about 60%, which is what LP6 trades against a model that must ask
+`tool_help` before using an unfamiliar tool. A live machine pays more than the table: its own
+`profile.md`, MCP tools, the refused-calls block, and settings that lengthen a description
+(`COMFY_URL` adds about 550 bytes to `generate_image`). The fixture is the source of truth; this
+table is a dated copy.
+
 ## Embeddings
 
 Embeddings are not a role. They are reached directly, and they have their own rule.
