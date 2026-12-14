@@ -497,7 +497,7 @@ const main = [
   '    check("kinds is a map of booleans", pf.kinds["bill"] == false && pf.kinds["birthday"] == true && pf.kinds["booking"] == true && pf.kinds.count == 7, "\\(pf.kinds)")',
   '    check("quiet hours are whole hours", pf.quietStartHour == 22 && pf.quietEndHour == 7, "\\(pf.quietStartHour)-\\(pf.quietEndHour)")',
   '    check("the floor is carried, read-only", pf.floorMinutes == 30, "\\(pf.floorMinutes)")',
-  '    check("unavailable carries reasons as strings", (pf.unavailable.flights ?? "").contains("AERODATABOX_RAPIDAPI_KEY") && (pf.unavailable.drive ?? "").contains("TOMTOM_API_KEY"), "\\(pf.unavailable)")',
+  '    check("unavailable carries reasons as strings", (pf.unavailable.flights ?? "").contains("flightKey") && (pf.unavailable.drive ?? "").contains("routingKey"), "\\(pf.unavailable)")',
   "} catch {",
   '    print("  FAIL  heads-up threw: \\(error)")',
   "    failed += 1",

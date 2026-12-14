@@ -123,6 +123,7 @@ import { pruneHeadsup } from "./headsup/prune.ts";
 import { asBundleId, defaultApnsEnv, sendPush } from "./push/apns.ts";
 import { APNS_ENABLED, DASHBOARD_PUBLIC_URL, MAC_BANNER } from "./config.ts";
 import { pushDetail as checkinPushDetail } from "./checkin/settings.ts";
+import { listFeatureForms, saveFeatureSecrets, saveFeatureSettings } from "./feature-settings.ts";
 import { checkinMode, inboxSortMode, listDials, setMode } from "./modes.ts";
 import { agreement, clampDays, isWatched, setThumbsDown, wouldHave } from "./modes-watch.ts";
 import { INBOX_MAX_BYTES, INBOX_WATCH_DIR } from "./config.ts";
@@ -2492,6 +2493,27 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
             ? sendJson(res, 200, agreement(feature, 7))
             : sendJson(res, 400, { error: "key must name a row in this feature's log" });
         }
+      }
+    }
+
+    /*
+     * /api/settings: what each feature knows about the person (src/settings.ts, src/secrets.ts, M3.9).
+     *   GET  /api/settings                     every feature's form: each value in force, what its file holds,
+     *                                          what a restart would use and where from; secrets only as set or not
+     *   POST /api/settings/:feature {values}   set keys in settings/<feature>.json; null removes one
+     *   POST /api/settings/:feature/secrets {values}   the same for the feature's secrets file
+     * These are the only writers of those files. Like /api/modes they sit behind the dashboard token, and no tool
+     * reaches them: a setting is changed by a person's click. A save applies at the next restart.
+     */
+    if (seg[1] === "settings") {
+      if (m === "GET" && seg.length === 2) return sendJson(res, 200, listFeatureForms());
+      if (m === "POST" && seg.length === 3) {
+        const out = saveFeatureSettings(seg[2], (await readBody(req))?.values);
+        return out.ok ? sendJson(res, 200, out.feature) : sendJson(res, 400, { error: out.error });
+      }
+      if (m === "POST" && seg.length === 4 && seg[3] === "secrets") {
+        const out = saveFeatureSecrets(seg[2], (await readBody(req))?.values);
+        return out.ok ? sendJson(res, 200, out.secrets) : sendJson(res, 400, { error: out.error });
       }
     }
 

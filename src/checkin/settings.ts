@@ -20,6 +20,9 @@ export const checkinSettings = defineSettings("checkin", {
     env: "CHECKIN_PUSH_DETAIL",
     type: "string",
   },
+}, {
+  about: "The check-in every few hours: new mail from a person, and what else is waiting. A push leaves the machine.",
+  label: "Check-in",
 });
 
 export const pushDetail = (): "senders" | "subjects" => (checkinSettings.get().pushDetail === "subjects" ? "subjects" : "senders");

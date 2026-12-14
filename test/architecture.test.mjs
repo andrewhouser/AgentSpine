@@ -289,9 +289,20 @@ check("area-map.ts makes no file-writing call", FS_WRITE.test(sources["src/area-
 check("the map is a control file", /real\(AREA_MAP_PATH\)/.test(sources["src/tools/write-file.ts"]), true);
 check("only the runner asks for it", filesMatching(/\bareaMapFor\s*\(/).filter((f) => f !== "src/area-map.ts"), ["src/runner.ts"]);
 check("the committed map exists", fs.existsSync(path.join(SRC, "area-map.md")), true);
-console.log("\nA FEATURE'S SETTINGS: READ BY ONE MODULE, WRITTEN BY NONE");
+console.log("\nA FEATURE'S SETTINGS AND SECRETS: READ BY ONE MODULE EACH, WRITTEN BY ONE ROUTE");
 check("SETTINGS_DIR is named only where it is defined, read and guarded", filesMatching(/\bSETTINGS_DIR\b/), ["src/config.ts", "src/settings.ts", "src/tools/write-file.ts"]);
-check("settings.ts makes no file-writing call", FS_WRITE.test(sources["src/settings.ts"]), false);
+check("SECRETS_DIR is named only where it is defined and read", filesMatching(/\bSECRETS_DIR\b/), ["src/config.ts", "src/secrets.ts"]);
+{
+  // The two modules write in one place, writeWhole (a fresh name opened "wx", renamed into place).
+  const outsideWriteWhole = (src) => src.replace(/export const writeWhole[\s\S]*?\n};\n/, "");
+  check("settings.ts writes only inside writeWhole", FS_WRITE.test(outsideWriteWhole(sources["src/settings.ts"])), false);
+  check("secrets.ts makes no file-writing call of its own", FS_WRITE.test(sources["src/secrets.ts"]), false);
+  check("writeWhole is used by those two alone", filesMatching(/\bwriteWhole\s*\(/), ["src/secrets.ts", "src/settings.ts"]);
+  check("saveSettings is called only through the feature list", filesMatching(/\bsaveSettings\s*\(/), ["src/feature-settings.ts"]);
+  check("saveSecrets is called only through the feature list", filesMatching(/\bsaveSecrets\s*\(/), ["src/feature-settings.ts"]);
+  check("and the feature list's writers only by the dashboard route", filesMatching(/\bsaveFeature(Settings|Secrets)\s*\(/), ["src/server.ts"]);
+  check("no tool imports the feature list", filesMatching(/feature-settings\.ts/).filter((f) => f.startsWith("src/tools/")), []);
+}
 check("the settings folder is a control folder", /realForWrite\(SETTINGS_DIR\)/.test(sources["src/tools/write-file.ts"]), true);
 check("a command's changes there are put back", /SETTINGS_FOLDER/.test(sources["src/protected-paths.ts"]), true);
 console.log("\nEVERY SUITE RUNS: npm test lists each test/*.test.mjs");

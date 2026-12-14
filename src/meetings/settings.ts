@@ -35,6 +35,9 @@ export const meetingsSettings = defineSettings("meetings", {
     normalize: (v) => v.toLowerCase(),
     type: "list",
   },
+}, {
+  about: "Transcripts and what is taken from them: who you are on a meeting page, and the words Whisper gets wrong.",
+  label: "Meetings",
 });
 
 /** The names that are you: "me", then the ones you listed, lower-cased. */

@@ -21,4 +21,7 @@ export const socialSettings = defineSettings("social", {
     env: "SOCIAL_SHOW_NAME",
     type: "string",
   },
+}, {
+  about: "The show the Bluesky, Threads and Instagram posts are for. A change applies after a restart, so a post approved before it still goes out as approved.",
+  label: "Social",
 });

@@ -15,6 +15,9 @@ process.env.SPINE_DB_PATH = path.join(root, "t.db");
 process.env.HEADSUP_ENABLED = "true";
 process.env.EMBEDDINGS_URL = "";
 process.env.AERODATABOX_RAPIDAPI_KEY = "k";
+// So the variables above win over this machine's own settings and secrets files.
+process.env.SETTINGS_DIR = "/nonexistent/agentspine-test-settings";
+process.env.SECRETS_DIR = "/nonexistent/agentspine-test-secrets";
 process.env.POLICY_PATH = path.join(root, "policy.json");
 fs.writeFileSync(process.env.POLICY_PATH, JSON.stringify({ autoExecute: { irreversibleAlwaysConfirm: true, reversible: true }, headsup: { flights: true }, version: 1 }));
 
@@ -44,7 +47,7 @@ check("every kind is on", Object.values(d.kinds).every((v) => v === true) && Obj
 check("the cap and quiet hours are the shipped defaults", [d.dailyCap, d.quietStartHour, d.quietEndHour], [DAILY_CAP, 21, 6]);
 check("the client view adds the floor, and says what cannot run", [prefsForClient().floorMinutes, typeof prefsForClient().unavailable.drive], [30, "string"]);
 check("flights are not blocked here (key and policy set)", prefsForClient().unavailable.flights, null);
-check("drives are (no routing key)", prefsForClient().unavailable.drive, "Drive watching needs TOMTOM_API_KEY in .env.");
+check("drives are (no routing key)", prefsForClient().unavailable.drive, "Drive watching needs its key: routingKey under Heads-up in Settings → Features.");
 
 console.log("\nchanging them\n");
 const ok = (patch) => prefs.updatePrefs(patch);

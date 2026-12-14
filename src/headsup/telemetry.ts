@@ -8,7 +8,7 @@
  * Offers and answers come from `headsup_outcomes` (outcomes.ts), one row per heads-up. An item
  * answered "later" and then left to expire stays "later", so the digest agrees with what the tiers count.
  */
-import { HEADSUP_FLIGHT_CALLS_PER_MONTH, HEADSUP_TRAVEL_CALLS_PER_DAY } from "../config.ts";
+import { headsupSettings } from "./settings.ts";
 import { kvGet, kvSet, rawDb } from "../memory/store.ts";
 import "./outcomes.ts"; // creates the headsup_outcomes table the digest reads
 import { dayKey, monthKey, used } from "./watch/budget.ts";
@@ -96,7 +96,7 @@ export const headsupSection = (days = 7, now: Date = new Date()): string[] => {
   const flights = used("flight", monthKey(now));
   const drives = used("travel", dayKey(now));
   if (flights || drives) {
-    out.push(`  Provider budget: flights ${flights}/${HEADSUP_FLIGHT_CALLS_PER_MONTH} this month, drives ${drives}/${HEADSUP_TRAVEL_CALLS_PER_DAY} today`);
+    out.push(`  Provider budget: flights ${flights}/${headsupSettings.get().flightCallsPerMonth} this month, drives ${drives}/${headsupSettings.get().travelCallsPerDay} today`);
   }
 
   const failures = num(kvGet(FAIL_KEY(now))?.value);

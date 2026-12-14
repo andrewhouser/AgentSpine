@@ -6,8 +6,8 @@
  * for anything that makes future unattended runs do something.
  *
  * A watch is created even when the provider is not set up yet. Saying Yes to "track this flight"
- * and being told only "it failed" teaches nothing; being told "needs AERODATABOX_RAPIDAPI_KEY, and
- * tracking will start once it is" does, and the watch then starts by itself when you add the key.
+ * and being told only "it failed" teaches nothing; being told "needs its key (flightKey, under Heads-up in
+ * Settings → Features), and tracking will start once it is" does, and the watch then starts by itself when you add the key.
  */
 import { parseFlightNumber } from "./flight.ts";
 import type { HeadsupRow } from "../ledger.ts";

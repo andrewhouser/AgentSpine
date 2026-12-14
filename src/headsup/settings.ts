@@ -1,10 +1,15 @@
 /**
- * Heads-up's settings, in `settings/headsup.json` (src/settings.ts, M3.9). Moved from `.env` on 2026-12-13;
- * each key's old variable is still read when the file does not set it.
+ * Heads-up's settings, in `settings/headsup.json`, and its secrets, in the config folder's
+ * `secrets/headsup.json` (src/settings.ts, src/secrets.ts, M3.9). Moved from `.env` on 2026-12-13; each key's
+ * old variable is still read when the file does not set it.
  *
- * The provider keys and their call budgets stay in `.env` until secrets per feature exist (`secrets/<id>.json`):
- * a budget belongs to the key it rations, so they move together.
+ * Each provider key needs a policy.json switch as well (`headsup.flights`, `headsup.travel`), because each sends
+ * something about you to a third party. Neither provider's free tier is something to rely on blindly, so every
+ * call is counted against a budget kept here: when it is used up, watching pauses and says so rather than being
+ * rate-limited mid-flight. The flight provider is AeroDataBox through RapidAPI (the key is the RapidAPI key);
+ * the routing provider is TomTom. Both sit behind small interfaces (src/headsup/watch).
  */
+import { defineSecrets } from "../secrets.ts";
 import { defineSettings } from "../settings.ts";
 
 const lower = (v: string): string => v.toLowerCase();
@@ -17,6 +22,14 @@ export const headsupSettings = defineSettings("headsup", {
     env: "HEADSUP_EXCLUDE_CALENDARS",
     normalize: lower,
     type: "list",
+  },
+  flightCallsPerMonth: {
+    default: 400,
+    describe: "the most flight lookups in one month, to stay inside the provider's plan",
+    env: "HEADSUP_FLIGHT_CALLS_PER_MONTH",
+    max: 1_000_000,
+    min: 0,
+    type: "number",
   },
   /** Where drives start. Sent to the routing provider, which is why policy's `headsup.travel` gates it. */
   home: {
@@ -40,4 +53,20 @@ export const headsupSettings = defineSettings("headsup", {
     min: 0,
     type: "number",
   },
+  travelCallsPerDay: {
+    default: 1000,
+    describe: "the most routing lookups in one day",
+    env: "HEADSUP_TRAVEL_CALLS_PER_DAY",
+    max: 1_000_000,
+    min: 0,
+    type: "number",
+  },
+}, {
+  about: "Birthdays, bills, trips and the drives and flights around them. Which calendars it reads, where you start from, and what each provider may cost.",
+  label: "Heads-up",
+});
+
+export const headsupSecrets = defineSecrets("headsup", {
+  flightKey: { describe: "the RapidAPI key for AeroDataBox flight status", env: "AERODATABOX_RAPIDAPI_KEY" },
+  routingKey: { describe: "the TomTom key for drive times with live traffic", env: "TOMTOM_API_KEY" },
 });

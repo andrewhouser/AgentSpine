@@ -1,6 +1,8 @@
 {
   "excludeCalendars": ["Work Shifts", "Family Chores"],
+  "flightCallsPerMonth": 400,
   "home": "123 Main St, Concord, NH",
   "includeCalendars": ["Kids Soccer"],
-  "leaveBufferMinutes": 10
+  "leaveBufferMinutes": 10,
+  "travelCallsPerDay": 1000
 }

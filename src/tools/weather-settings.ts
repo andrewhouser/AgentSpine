@@ -16,6 +16,9 @@ export const weatherSettings = defineSettings("weather", {
     env: "DEFAULT_LOCATION",
     type: "string",
   },
+}, {
+  about: "Where the weather tool looks when no place is named. Asking sends the place to Open-Meteo.",
+  label: "Weather",
 });
 
 /**

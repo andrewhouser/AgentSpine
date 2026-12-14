@@ -1539,9 +1539,13 @@ This comes first because it stands alone and gives you the cloud harness soonest
   `meetings` (`selfNames`, `corrections`) and `voice` (wake word, aliases, sounds-alike, TTS voice and
   speed). Each has an example file that the suite loads under its feature, and `npm test` points
   `SETTINGS_DIR` at an empty folder so a suite never reads the machine's own files. Deliberately left in
-  `.env`: the `WEATHER_ALERT_*` thresholds (set to the weather service's levels), the provider keys and the
-  call budgets that ration them (they move with secrets), and every rollout switch.* Left: the form on all
-  three clients (and the route that is the one writer), secrets per feature, and the core's own per-person
+  `.env`: the `WEATHER_ALERT_*` thresholds (set to the weather service's levels) and every rollout switch.
+  Then the one writer (`saveSettings`, owner-only, through a fresh name renamed into place, a broken or
+  symlinked file never written over), secrets per feature (`src/secrets.ts`: `secrets/<id>.json` in the
+  config folder beside the tokens, owner-only, refused if others can read it, never returned by the API; Heads-up's
+  two provider keys moved first, its call budgets to its settings), `src/feature-settings.ts` listing every
+  feature, and `GET /api/settings`, `POST /api/settings/:id`, `POST /api/settings/:id/secrets`. A save applies at
+  the next restart.* Left: the form on all three clients, and the core's own per-person
   values (`NOTIFY_ON_*`, `CONFIRM_*_AFTER_MIN`, `CHAT_AUTO_TITLE`, `MAC_BANNER`), which want a
   `settings/core.json` that M3.9 as written does not cover.
 - **M3.10 [Fable, L]** The switch. A home has a list of features that are on; a feature that is off

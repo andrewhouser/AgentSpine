@@ -53,4 +53,7 @@ export const voiceSettings = defineSettings("voice", {
     env: "VOICE_WAKE_WORD",
     type: "string",
   },
+}, {
+  about: "Spoken replies and the wake word. The wake word settings are where a browser starts; each browser can keep its own.",
+  label: "Voice",
 });

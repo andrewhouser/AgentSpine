@@ -22,13 +22,7 @@
  *
  * Every dependency is injected, so the whole loop runs in tests with no network and no clock.
  */
-import {
-  HEADSUP_FLIGHT_CALLS_PER_MONTH,
-  HEADSUP_FLIGHT_KEY,
-  HEADSUP_TOMTOM_KEY,
-  HEADSUP_TRAVEL_CALLS_PER_DAY,
-  loadPolicy,
-} from "../../config.ts";
+import { loadPolicy } from "../../config.ts";
 import { kvGet, kvSet } from "../../memory/store.ts";
 import { notify } from "../../notify.ts";
 import type { NotifyOpts } from "../../notify.ts";
@@ -42,7 +36,7 @@ import {
   LEAVE_NOTICE_MINUTES,
 } from "../rules.ts";
 import { isQuietNow } from "../prefs.ts";
-import { headsupSettings } from "../settings.ts";
+import { headsupSecrets, headsupSettings } from "../settings.ts";
 import { dayKey, hasRoom, markNoticeGiven, monthKey, noticeGiven, spend } from "./budget.ts";
 import { aeroDataBox, describeFlightChange, flightFingerprint, summarizeFlight } from "./flight.ts";
 import type { FlightSource, FlightStatus } from "./flight.ts";
@@ -83,23 +77,23 @@ export const blockedReason = (kind: "drive" | "flight"): null | string => {
     /* an unreadable policy denies */
   }
   if (kind === "flight") {
-    if (!HEADSUP_FLIGHT_KEY) return "Flight tracking needs AERODATABOX_RAPIDAPI_KEY in .env.";
+    if (!headsupSecrets.get().flightKey) return "Flight tracking needs its key: flightKey under Heads-up in Settings → Features.";
     if (!p.flights) return 'Flight tracking is off. Set "headsup": { "flights": true } in policy.json.';
     return null;
   }
-  if (!HEADSUP_TOMTOM_KEY) return "Drive watching needs TOMTOM_API_KEY in .env.";
-  if (!headsupSettings.get().home) return "Drive watching needs home (where you start from) in settings/headsup.json.";
+  if (!headsupSecrets.get().routingKey) return "Drive watching needs its key: routingKey under Heads-up in Settings → Features.";
+  if (!headsupSettings.get().home) return "Drive watching needs home (where you start from) under Heads-up in Settings → Features.";
   if (!p.travel) return 'Drive watching is off. Set "headsup": { "travel": true } in policy.json.';
   return null;
 };
 
 export const realWatchDeps: WatchDeps = {
   buffer: () => headsupSettings.get().leaveBufferMinutes,
-  flights: () => (blockedReason("flight") ? null : aeroDataBox(HEADSUP_FLIGHT_KEY)),
+  flights: () => (blockedReason("flight") ? null : aeroDataBox(headsupSecrets.get().flightKey)),
   home: () => headsupSettings.get().home,
-  limits: () => ({ flightsPerMonth: HEADSUP_FLIGHT_CALLS_PER_MONTH, travelPerDay: HEADSUP_TRAVEL_CALLS_PER_DAY }),
+  limits: () => ({ flightsPerMonth: headsupSettings.get().flightCallsPerMonth, travelPerDay: headsupSettings.get().travelCallsPerDay }),
   send: (title, body, opts) => notify(title, body, { ...opts, source: "headsup" }),
-  travel: () => (blockedReason("drive") ? null : tomTom(HEADSUP_TOMTOM_KEY)),
+  travel: () => (blockedReason("drive") ? null : tomTom(headsupSecrets.get().routingKey)),
 };
 
 const HOUR = 3_600_000;

@@ -459,21 +459,8 @@ export const CHECKIN_MODE: "log" | "off" | "push" = env.CHECKIN_MODE === "log" |
  */
 export const INBOX_SORT_MODE: "log" | "off" | "on" = env.INBOX_SORT_MODE === "log" || env.INBOX_SORT_MODE === "on" ? env.INBOX_SORT_MODE : "off";
 
-/**
- * Heads-up watches: a flight's status, and how long a drive will take. Each needs a key AND a
- * policy.json switch (`headsup.flights`, `headsup.travel`), because each sends something about you
- * to a third party. Neither provider's free tier is something to rely on blindly, so every call is
- * counted against a budget kept here, in code: when it is used up, watching pauses and says so
- * rather than being rate-limited mid-flight.
- *
- * The flight provider is AeroDataBox through RapidAPI (the key is the RapidAPI key). The routing
- * provider is TomTom. Both sit behind small interfaces (src/headsup/watch), so swapping one is a
- * one-file change.
- */
-export const HEADSUP_FLIGHT_KEY = env.AERODATABOX_RAPIDAPI_KEY ?? "";
-export const HEADSUP_FLIGHT_CALLS_PER_MONTH = Number(env.HEADSUP_FLIGHT_CALLS_PER_MONTH ?? 400);
-export const HEADSUP_TOMTOM_KEY = env.TOMTOM_API_KEY ?? "";
-export const HEADSUP_TRAVEL_CALLS_PER_DAY = Number(env.HEADSUP_TRAVEL_CALLS_PER_DAY ?? 1000);
+// Heads-up's provider keys are in the config folder's secrets/headsup.json, and their call budgets in
+// settings/headsup.json (src/headsup/settings.ts); the old variables are still read as fallbacks.
 
 /**
  * Thresholds for `weather_alerts`. Defaults are aligned with NWS advisory levels rather
@@ -1106,6 +1093,10 @@ export const homeDir = os.homedir();
 // --- Google (read-only Gmail + Calendar) ---
 // Credentials live OUTSIDE the repo. The token is minted read-only; see src/google/*.
 export const CONFIG_DIR = env.AGENTSPINE_CONFIG_DIR ?? path.join(homeDir, ".config", "agentspine");
+// Each feature's secrets, one owner-only JSON file per feature (src/secrets.ts), beside the tokens above rather
+// than in the checkout, so a tool that may read the checkout does not reach them. Not `settings/`: a settings
+// file can be shown and diffed; this folder never is.
+export const SECRETS_DIR = env.SECRETS_DIR ?? path.join(CONFIG_DIR, "secrets");
 export const GOOGLE_TOKEN_PATH = env.GOOGLE_TOKEN_PATH ?? path.join(CONFIG_DIR, "google-token.json");
 
 // READ-ONLY BY CONSTRUCTION. This token is never widened: everything that reads Google (search, the
