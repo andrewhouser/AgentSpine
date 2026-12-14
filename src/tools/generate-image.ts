@@ -34,6 +34,34 @@ import { freeComfy, renderWithComfy, STYLES } from "../comfy.ts";
 import { publish } from "../events.ts";
 import * as store from "../memory/store.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool, ToolContext } from "../types.ts";
+import type { Carrying } from "../providers.ts";
+import { projectNeverLeaves } from "../projects/store.ts";
+import { rootOf } from "../stop.ts";
+import { guardAddress } from "../tiers.ts";
+
+/**
+ * What the prompt is, for the rail (M1.2): the model wrote it inside a run, so it is as private as
+ * that run. A pin is written on the root run's row the moment it happens (src/sensitivity.ts), so the
+ * row answers for a live run and a finished one alike; in a project marked "never leaves" (M1.4) it is
+ * sealed; with no run to ask about, it is private, because nothing showed otherwise. Read from the
+ * store and not from sensitivity.ts, which imports the tool registry and so this file.
+ */
+const promptRail = (ctx?: ToolContext): Carrying => {
+  const root = ctx?.runId == null ? null : rootOf(ctx.runId);
+  const sealed = projectNeverLeaves(ctx?.run?.projectId);
+  if (root == null) return { neverLeaves: sealed, sensitivity: "private" };
+  return { neverLeaves: sealed, sensitivity: sealed || store.runIsPrivate(root) ? "private" : "normal" };
+};
+
+/** The rail for one image service, as the tool's error string, or null when the prompt may go there. */
+const refusedFor = (url: string, ctx?: ToolContext): null | string => {
+  try {
+    guardAddress("image generation", url, promptRail(ctx), "images");
+    return null;
+  } catch (err) {
+    return `ERROR: ${err instanceof Error ? err.message : String(err)}`;
+  }
+};
 
 interface Args {
   /** ComfyUI only: "photorealistic" (default), "painting" or "illustration". */
@@ -221,6 +249,10 @@ export const generateImage: Tool = {
     const size = clampSize(a?.size, backend);
     const source = editing ? resolveSource(sourceRef as number | string, ctx?.runId) : undefined;
     if (typeof source === "string") return source;
+
+    // The rail (M1.2), before anything is sent to either service: the unload and free calls below carry no prompt.
+    const refused = refusedFor(backend === "comfy" ? COMFY_URL : IMAGE_BASE_URL, ctx);
+    if (refused) return refused;
 
     // The two pipelines do not fit in 16 GB together, so each asks the other to let go first.
     if (backend === "comfy" && IMAGE_BASE_URL) {

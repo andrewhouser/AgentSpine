@@ -16,11 +16,18 @@
  * The pin is also recorded on the root run's row (`runs.private`), because what a pinned run asked,
  * answered and read stays private after it ends: the search over past runs withholds it from any
  * run that is not itself pinned (PLAN-open-work section 13, H4).
+ *
+ * A pin can also be SEALED (M1.4, PLAN-open-work section 22): the run is in a project marked "never
+ * leaves", so its calls carry `neverLeaves` as well, which no acceptance (M1.10) unlocks. Sealing is
+ * sticky for the root run like the pin, and implies it. Today the seal changes nothing a pin does not
+ * already do, because nothing is accepted yet; it exists so that M1.10 cannot open marked work by accident.
  */
 import { markRunPrivate } from "./memory/store.ts";
 import { registry } from "./tools/index.ts";
 
 const pinned = new Set<number>();
+/** Root runs whose pin is sealed: material from a project marked "never leaves" is in them. */
+const sealed = new Set<number>();
 /** Called once when a root run becomes pinned. The runner uses it to mark the conversation local-only. */
 const watchers = new Map<number, () => void>();
 
@@ -53,8 +60,11 @@ export const privateOutputTools = (): string[] =>
     .filter((t) => t.privateOutput)
     .map((t) => t.name);
 
-export const pinRun = (rootRunId: null | number): void => {
-  if (rootRunId == null || pinned.has(rootRunId)) return;
+export const pinRun = (rootRunId: null | number, opts: { neverLeaves?: boolean } = {}): void => {
+  if (rootRunId == null) return;
+  // Before the early return: a run already pinned for mail can still be sealed by a marked project later.
+  if (opts.neverLeaves) sealed.add(rootRunId);
+  if (pinned.has(rootRunId)) return;
   pinned.add(rootRunId);
   // Written down as well as held in memory: the set above is emptied when the run ends, and the
   // search over past runs (store.searchPastRuns) must still know, months later, that this run's
@@ -72,9 +82,15 @@ export const pinRun = (rootRunId: null | number): void => {
   }
 };
 export const isPinned = (rootRunId: null | number): boolean => rootRunId != null && pinned.has(rootRunId);
+/** Whether the run's pin is sealed by a project marked "never leaves" (M1.4). */
+export const isSealed = (rootRunId: null | number): boolean => rootRunId != null && sealed.has(rootRunId);
+/** The route options for a run's next model call: nothing, private, or private and never-leaves. */
+export const railFor = (rootRunId: null | number): { neverLeaves?: true; sensitivity?: "private" } =>
+  isSealed(rootRunId) ? { neverLeaves: true, sensitivity: "private" } : isPinned(rootRunId) ? { sensitivity: "private" } : {};
 /** Called when the root run ends, so the set does not grow for the life of the server. */
 export const releaseRun = (rootRunId: null | number): void => {
   if (rootRunId == null) return;
   pinned.delete(rootRunId);
+  sealed.delete(rootRunId);
   watchers.delete(rootRunId);
 };

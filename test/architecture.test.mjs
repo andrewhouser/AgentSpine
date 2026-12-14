@@ -266,10 +266,12 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/learn/promote.ts",
     "src/llm.ts",
     "src/memory/rag.ts",
+    "src/model-profiles.ts",
     // The trust dials (section 15, R3): it decides whether the outgoing check refuses, so it is a gate.
     "src/modes.ts",
     "src/outgoing.ts",
     "src/projects/narrow-policy.ts",
+    "src/projects/store.ts",
     "src/protected-paths.ts",
     "src/providers.ts",
     "src/router.ts",
@@ -324,6 +326,9 @@ check("SECRETS_DIR is named only where it is defined, read and guarded", filesMa
   check("and the feature list's writers only by the dashboard route", filesMatching(/\bsaveFeature(Settings|Secrets)\s*\(/), ["src/server.ts"]);
   check("no tool imports the feature list", filesMatching(/feature-settings\.ts/).filter((f) => f.startsWith("src/tools/")), []);
 }
+// The "never leaves" mark on a project (M1.4) is a person's click: one setter, called by the dashboard route alone.
+check("setProjectNeverLeaves is called only by the dashboard route", filesMatching(/\bsetProjectNeverLeaves\s*\(/), ["src/server.ts"]);
+check("only the store writes the never_leaves column", filesMatching(/never_leaves\s*=/), ["src/projects/store.ts"]);
 check("the settings folder is a control folder", /realForWrite\(SETTINGS_DIR\)/.test(sources["src/tools/write-file.ts"]), true);
 check("a command's changes there are put back", /SETTINGS_FOLDER/.test(sources["src/protected-paths.ts"]), true);
 {

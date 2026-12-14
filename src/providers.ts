@@ -153,13 +153,37 @@ export interface RailTarget {
   provider: string;
 }
 
-/** The rail itself: may content of this sensitivity go to this target? */
-export const mayCarry = (
-  target: RailTarget,
-  sensitivity: string,
-  kind?: string,
-  accepted: Acceptance = acceptedFor,
-): boolean => sensitivity !== "private" || target.class === "local" || accepted(target.provider, kind);
+/**
+ * What the rail weighs about the content: its sensitivity and, since M1.4, whether it is marked
+ * "never leaves". A bare string is the sensitivity alone, as every caller before M1.4 passed it.
+ *
+ * `neverLeaves` is a flag beside the sensitivity and not a third sensitivity value on purpose:
+ * dozens of places compare `sensitivity === "private"`, and a new word there would read as
+ * `normal` to every one of them. The flag only ever narrows, and it implies private.
+ */
+export interface Carrying {
+  /** Content from a project marked "never leaves" (M1.4): local providers only, whatever was accepted. */
+  neverLeaves?: boolean;
+  sensitivity: string;
+}
+export type SensitivityInput = Carrying | string;
+/** Nothing said (a JavaScript caller, a test) is private: the rail fails closed. */
+export const carrying = (input: SensitivityInput | undefined): Carrying =>
+  input == null ? { sensitivity: "private" } : typeof input === "string" ? { sensitivity: input } : input;
+
+/**
+ * The rail itself: may content of this sensitivity go to this target?
+ *
+ * The order is the rule. A local target takes anything. Never-leaves content is refused by every
+ * other target BEFORE acceptance is asked, so no record M1.10 writes can unlock it, by design or by
+ * a bug in that record (test/never-leaves.test.mjs stubs acceptance to yes and proves it).
+ */
+export const mayCarry = (target: RailTarget, input: SensitivityInput, kind?: string, accepted: Acceptance = acceptedFor): boolean => {
+  const { neverLeaves, sensitivity } = carrying(input);
+  if (target.class === "local") return true;
+  if (neverLeaves) return false;
+  return sensitivity !== "private" || accepted(target.provider, kind);
+};
 
 /**
  * A private call with nowhere it may go. Not retryable, and `route()` rethrows it untouched, the
@@ -169,10 +193,13 @@ export const mayCarry = (
  */
 export class RailRefusal extends LLMError {
   readonly role: string;
-  constructor(role: string, detail: string) {
+  constructor(role: string, detail: string, opts: { neverLeaves?: boolean } = {}) {
     super(
-      `No provider may receive this: the request is private, and nothing that serves the ${role} role is local or ` +
-        `accepted for private content (${detail}). Nothing was sent.`,
+      opts.neverLeaves
+        ? `No provider may receive this: it comes from a project marked "never leaves", and nothing that serves the ${role} ` +
+            `role is local (${detail}). Nothing was sent.`
+        : `No provider may receive this: the request is private, and nothing that serves the ${role} role is local or ` +
+            `accepted for private content (${detail}). Nothing was sent.`,
       { retryable: false },
     );
     this.name = "RailRefusal";
@@ -187,7 +214,7 @@ export class RailRefusal extends LLMError {
  */
 export const pickProvider = <T extends RailTarget & { configured: boolean }>(
   candidates: T[],
-  sensitivity: string,
+  sensitivity: SensitivityInput,
   kind?: string,
   accepted: Acceptance = acceptedFor,
 ): null | T => candidates.find((c) => c.configured && mayCarry(c, sensitivity, kind, accepted)) ?? null;
@@ -199,11 +226,62 @@ export const pickProvider = <T extends RailTarget & { configured: boolean }>(
 export const pickOrRefuse = <T extends RailTarget & { configured: boolean }>(
   role: string,
   candidates: T[],
-  sensitivity: string,
+  sensitivity: SensitivityInput,
   kind?: string,
   accepted: Acceptance = acceptedFor,
 ): T => {
   const pick = pickProvider(candidates, sensitivity, kind, accepted);
   if (pick) return pick;
-  throw new RailRefusal(role, candidates.map((c) => `${c.provider}: ${c.configured ? c.class : "not configured"}`).join(", "));
+  throw new RailRefusal(role, candidates.map((c) => `${c.provider}: ${c.configured ? c.class : "not configured"}`).join(", "), {
+    neverLeaves: carrying(sensitivity).neverLeaves,
+  });
+};
+
+/**
+ * The class of an address that is not a provider (M1.2): the embeddings, speech and image
+ * services, and the meeting-extraction knob, which are reached directly rather than through
+ * `route()`.
+ *
+ * Stricter than `addressLooksLocal`, which only warns: an address that does not parse is
+ * `cloud` here, not local. An address is `local` when its host is the host of a provider the
+ * person declared local (the model host, whatever its name), or when it looks like this home's
+ * own by the same rule as above (loopback, a private range, a home name). Anything else is
+ * somebody else's machine. Matched on the host and not the port, because a declared-local host
+ * is a machine the person vouched for, and the model host serves more than one port.
+ */
+export const endpointClass = (url: string, providers: Provider[]): ProviderClass => {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return "cloud";
+  }
+  if (!host) return "cloud";
+  const declaredLocal = providers.some((p) => {
+    if (p.class !== "local") return false;
+    try {
+      return new URL(p.baseUrl).hostname.toLowerCase() === host;
+    } catch {
+      return false;
+    }
+  });
+  return declaredLocal || addressLooksLocal(url) ? "local" : "cloud";
+};
+
+/**
+ * The rail for a direct endpoint: returns nothing when `input` may go to `url`, and throws
+ * `RailRefusal` naming the service and its address when it may not. The same `mayCarry` the
+ * router uses, so acceptance (M1.10) and the never-leaves mark (M1.4) mean the same here.
+ */
+export const guardEndpoint = (
+  service: string,
+  url: string,
+  input: SensitivityInput,
+  providers: Provider[],
+  kind?: string,
+  accepted: Acceptance = acceptedFor,
+): void => {
+  const cls = endpointClass(url, providers);
+  if (mayCarry({ class: cls, provider: service }, input, kind, accepted)) return;
+  throw new RailRefusal(service, `${service} at ${hostOf(url)} is not local`, { neverLeaves: carrying(input).neverLeaves });
 };

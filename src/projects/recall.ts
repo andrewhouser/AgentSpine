@@ -56,7 +56,8 @@ export const scoreChunks = async (
   const rows = projects.chunksForProject(projectId);
   if (!rows.length) return [];
 
-  const q = vector ?? (await (async () => (await getEmbedder())?.(query))());
+  // Private, and sealed for a project marked "never leaves" (M1.2, M1.4).
+  const q = vector ?? (await (async () => (await getEmbedder({ neverLeaves: projects.projectNeverLeaves(projectId), sensitivity: "private" }))?.(query))());
   if (!q) {
     const words = query.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
     return rows

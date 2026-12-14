@@ -125,7 +125,9 @@ const defaultAsk: Asker = async (system, user) => {
     { content: user, role: "user" },
   ];
   // Private: a meeting is other people's words, and this never leaves the local model.
-  const { text } = await route(messages, { maxTokens: 1500, purpose: "study", sensitivity: "private", temperature: 0.2 });
+  // Sealed (M1.4) always: this runs only on a meeting filed under a project, with that project's documents, and the
+  // seam has no project to look up. Stricter than the project's mark when it is cleared; never looser.
+  const { text } = await route(messages, { maxTokens: 1500, neverLeaves: true, purpose: "study", sensitivity: "private", temperature: 0.2 });
   return extractJson(text);
 };
 let asker: Asker = defaultAsk;

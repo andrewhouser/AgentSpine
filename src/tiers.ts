@@ -76,8 +76,8 @@ import {
   VISION_BASE_URL,
   VISION_MODEL,
 } from "./config.ts";
-import { pickOrRefuse, providersFromEnv, providerWarnings } from "./providers.ts";
-import type { Provider, ProviderClass, ProviderId } from "./providers.ts";
+import { endpointClass, guardEndpoint, pickOrRefuse, providersFromEnv, providerWarnings } from "./providers.ts";
+import type { Provider, ProviderClass, ProviderId, SensitivityInput } from "./providers.ts";
 
 export type Tier = "deep" | "fast" | "standard" | "vision";
 
@@ -202,7 +202,7 @@ export const tierIsDistinct = (tier: Tier): boolean => {
  * `RailRefusal` rather than send anywhere else. This is the guarantee `reflect.ts` relies on,
  * enforced in one place; the router checks it again at the send.
  */
-export const resolveTier = (tier: Tier, sensitivity: string): TierConfig => {
+export const resolveTier = (tier: Tier, sensitivity: SensitivityInput): TierConfig => {
   // `vision` is the one tier with no substitute. Quietly resolving it to `standard` would
   // send an image to a server that cannot read one, and the failure would arrive as an HTTP
   // 400 about content parts rather than as "no vision endpoint is configured". So it is
@@ -215,6 +215,17 @@ export const resolveTier = (tier: Tier, sensitivity: string): TierConfig => {
   }
   return pickOrRefuse(tier, CANDIDATES[tier] ?? [standard], sensitivity);
 };
+
+/**
+ * The class of a direct address (embeddings, speech, images, the extraction knob), judged against
+ * this install's providers: a host the person declared local counts as local. See
+ * `endpointClass` in providers.ts; M1.2 in PLAN-open-work section 22.
+ */
+export const classOfAddress = (url: string): ProviderClass => endpointClass(url, PROVIDERS);
+
+/** Throws `RailRefusal` unless `input` may go to the direct address `url`. `service` names it in the error. */
+export const guardAddress = (service: string, url: string, input: SensitivityInput, kind?: string): void =>
+  guardEndpoint(service, url, input, PROVIDERS, kind);
 
 /** Whether an image can actually be looked at right now. */
 export const visionConfigured = (): boolean => vision.configured;

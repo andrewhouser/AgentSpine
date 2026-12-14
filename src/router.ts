@@ -20,6 +20,7 @@
  */
 import { CloudCapError, guardCloudCall } from "./cloud-cap.ts";
 import { mayCarry, RailRefusal } from "./providers.ts";
+import type { Carrying } from "./providers.ts";
 import { LLM_RETRIES, LLM_RETRY_BASE_MS } from "./config.ts";
 import { chatReply, clientFor, LLMError } from "./llm.ts";
 import type { ChatOpts, Msg } from "./llm.ts";
@@ -47,6 +48,12 @@ export type Prefer = "cloud" | "local";
 export interface RouteOpts extends ChatOpts {
   /** "cloud" asks for the deep role, which the cloud provider serves when there is one. */
   prefer?: Prefer;
+  /**
+   * Content from a project marked "never leaves" (M1.4): local providers only, and no acceptance
+   * (M1.10) unlocks it. Implies private. Taken out of the options here, so it never reaches the
+   * chat request itself.
+   */
+  neverLeaves?: boolean;
   /** "private" goes only to a local provider, or a cloud one accepted for it (src/providers.ts). */
   sensitivity?: Sensitivity;
   /** Which tier should do this work. Defaults to "standard". */
@@ -68,11 +75,13 @@ export interface RouteResult {
   via: "cloud" | "local";
 }
 
-const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts, sensitivity: Sensitivity): Promise<RouteResult> => {
+const send = async (config: TierConfig, messages: Msg[], opts: ChatOpts, sensitivity: Carrying | Sensitivity): Promise<RouteResult> => {
   // The rail, again. `resolveTier` and `fallbacksFor` already kept private content off any
   // provider that may not carry it; this is the one place every leg passes, so a future caller
   // that builds its own list cannot get round it. Unreachable today, and a refusal if reached.
-  if (!mayCarry(config, sensitivity)) throw new RailRefusal(config.tier, `${config.provider} is ${config.class}`);
+  if (!mayCarry(config, sensitivity)) {
+    throw new RailRefusal(config.tier, `${config.provider} is ${config.class}`, typeof sensitivity === "string" ? {} : sensitivity);
+  }
   // The cloud token cap (src/cloud-cap.ts). Here rather than in route() because this is the one
   // place every cloud request passes through, fallback legs included, so a cap cannot be
   // skipped by a call that reached the cloud as somebody's second choice. Throws before
@@ -114,7 +123,7 @@ const sendWithRetry = async (
   config: TierConfig,
   messages: Msg[],
   opts: ChatOpts,
-  sensitivity: Sensitivity,
+  sensitivity: Carrying | Sensitivity,
 ): Promise<RouteResult> => {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= LLM_RETRIES; attempt++) {
@@ -163,13 +172,16 @@ const sendWithRetry = async (
  * its provider is `cloud` (configured or not), not because of its name. M1.5 replaces the fixed
  * pair with each role's ordered provider list and cool-downs.
  */
-export const fallbacksFor = (chosen: Tier, sensitivity: Sensitivity): Tier[] => {
+export const fallbacksFor = (chosen: Tier, sensitivity: Carrying | Sensitivity): Tier[] => {
   if (chosen === "vision") return [];
   return (["standard", "deep"] as Tier[]).filter((t) => mayCarry(tierConfig(t), sensitivity));
 };
 
 export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<RouteResult> => {
-  const { prefer = "local", sensitivity = "normal", tier = "standard", ...chatOpts } = opts;
+  const { neverLeaves, prefer = "local", sensitivity: level = "normal", tier = "standard", ...chatOpts } = opts;
+  // What the rail weighs at every leg below. A never-leaves call is private as well, so code that
+  // only knows "private" (the fallback list, the cap) treats it at least that strictly.
+  const sensitivity: Carrying | Sensitivity = neverLeaves ? { neverLeaves: true, sensitivity: "private" } : level;
 
   // `prefer: "cloud"` is the older spelling of "use the deep tier" and still means it.
   const wanted = prefer === "cloud" ? "deep" : tier;

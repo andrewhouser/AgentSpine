@@ -52,6 +52,7 @@ import { cardsFor, rollingWindow } from "./context.ts";
 import type { Card, ContextCards } from "./context.ts";
 import { circling, runningOut } from "./signals.ts";
 import type { TopicSample } from "./signals.ts";
+import { projectNeverLeaves } from "../projects/store.ts";
 import * as store from "./store.ts";
 
 // --- your moves ---
@@ -228,11 +229,12 @@ export const parseLine = (raw: string): null | string => {
 // --- one look at the meeting ---
 
 export interface Deps {
-  ask: (messages: Msg[]) => Promise<string>;
+  /** `neverLeaves`: the meeting is filed under a project marked "never leaves" (M1.4). */
+  ask: (messages: Msg[], neverLeaves: boolean) => Promise<string>;
   /** The coach or the chat has the model; a whisper waits its turn. */
   busy: () => boolean;
   cards: (meetingId: number) => Promise<ContextCards>;
-  embed: (text: string) => Promise<ArrayLike<number> | null>;
+  embed: (text: string, neverLeaves: boolean) => Promise<ArrayLike<number> | null>;
   /** Start times of timed events around now. */
   eventStarts: (now: Date) => Date[];
   moves: () => string[];
@@ -240,13 +242,13 @@ export interface Deps {
 }
 
 const realDeps = (busy: () => boolean): Deps => ({
-  ask: async (messages) =>
+  ask: async (messages, neverLeaves) =>
     // `private` keeps a meeting off the cloud tier (SPEC §15). `fast` keeps it off the coach's model.
-    (await route(messages, { maxTokens: 70, sensitivity: "private", temperature: 0.2, tier: "fast" })).text,
+    (await route(messages, { maxTokens: 70, neverLeaves, sensitivity: "private", temperature: 0.2, tier: "fast" })).text,
   busy,
   cards: (meetingId) => cardsFor(meetingId),
-  embed: async (text) => {
-    const embedder = await getEmbedder();
+  embed: async (text, neverLeaves) => {
+    const embedder = await getEmbedder({ neverLeaves, sensitivity: "private" });
     return embedder ? embedder(text) : null;
   },
   eventStarts: (now) =>
@@ -295,7 +297,7 @@ export const tick = async (meetingId: number, busy: () => boolean, deps: Deps = 
     // The sample is taken on every look, spoken to or not: circling is measured over minutes of them.
     const lastMinute = rollingWindow(meetingId);
     if (lastMinute.split(/\s+/).filter(Boolean).length >= 8) {
-      const vector = await deps.embed(lastMinute);
+      const vector = await deps.embed(lastMinute, projectNeverLeaves(meeting.project_id));
       if (vector) state.samples = [...state.samples, { atMs, vector }].slice(-SAMPLES_MAX);
     }
 
@@ -336,7 +338,7 @@ export const tick = async (meetingId: number, busy: () => boolean, deps: Deps = 
 
     // Noted before the call, so a model that fails or is slow is not asked the same thing a minute later.
     noteAsked(state, candidate, now.getTime());
-    const text = parseLine(await deps.ask(messages));
+    const text = parseLine(await deps.ask(messages, projectNeverLeaves(meeting.project_id)));
     if (!text) return null;
 
     const live = isLive(mode, store.whisperCounts());

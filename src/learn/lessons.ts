@@ -145,7 +145,7 @@ export const holdMemory = async (text: string, runId: null | number = null, from
   // Reflection runs after every job and rewords what it found last time, so a hash is not enough: without the closer
   // check one fact could fill the queue. It covers what is stored and what is waiting. A dismissed card keeps no vector
   // (a vector says too much about the words), so a rewording of one can come back.
-  const { known, vec } = await checkKnown(clean);
+  const { known, vec } = await checkKnown(clean, from.cloudSafe === true);
   if (known) return false;
   if (vec) {
     const waiting = rawDb

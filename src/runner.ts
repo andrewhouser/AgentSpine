@@ -54,7 +54,7 @@ import { watchPin } from "./sensitivity.ts";
 import { workspaceInstructions } from "./projects/workspace.ts";
 import { getAgent } from "./agents.ts";
 import { buildHarnessContext, isConversationalKind, isUnattendedKind } from "./harness.ts";
-import { getProject, projectOverlay } from "./projects/store.ts";
+import { getProject, projectNeverLeaves, projectOverlay } from "./projects/store.ts";
 import { route } from "./router.ts";
 import { look, NoVisionError, priorImagesContext } from "./vision.ts";
 import { setFrame } from "./tools/subagent.ts";
@@ -306,7 +306,7 @@ const buildHistory = (conversationId: number, task: string): ShapedHistory => {
  * cloud model. If the local model is unreachable the conversation keeps its fallback name.
  * Never throws — failing to name a thread must not fail the turn that created it.
  */
-const titleConversation = async (conversationId: number, task: string, summary: string): Promise<void> => {
+const titleConversation = async (conversationId: number, task: string, summary: string, neverLeaves = false): Promise<void> => {
   try {
     const { text } = await route(
       [
@@ -319,7 +319,8 @@ const titleConversation = async (conversationId: number, task: string, summary: 
         },
         { role: "user", content: `Request: ${task.slice(0, 500)}\n\nOutcome: ${summary.slice(0, 500)}` },
       ],
-      { sensitivity: "private" },
+      // A thread in a project marked "never leaves" (M1.4) is named by a local model whatever is accepted.
+      { neverLeaves, sensitivity: "private" },
     );
     const title = text.trim().replace(/^["']|["']$/g, "").split("\n")[0].slice(0, 80);
     if (title) store.updateConversation(conversationId, { title });
@@ -773,7 +774,7 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
 
       // First turn of a thread that has no name yet.
       if (CHAT_AUTO_TITLE && conversationId != null && !store.getConversation(conversationId)?.title) {
-        await titleConversation(conversationId, task, summary);
+        await titleConversation(conversationId, task, summary, projectNeverLeaves(project?.id));
       }
 
       // Off by default: a watcher polling every few minutes should be silent unless it

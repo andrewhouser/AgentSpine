@@ -729,7 +729,8 @@ export const indexIntoProject = async (
   if (!text) return 0;
 
   const pieces = chunkText(text);
-  const embedder = await getEmbedder();
+  // Meeting text is private; filed under a project marked "never leaves", it is sealed too (M1.2, M1.4).
+  const embedder = await getEmbedder({ neverLeaves: projects.projectNeverLeaves(projectId), sensitivity: "private" });
   const vectors: (Float32Array | null)[] = [];
   for (const piece of pieces) vectors.push(embedder ? await embedder(piece) : null);
 

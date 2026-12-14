@@ -2191,6 +2191,15 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         if (!Number.isInteger(pid) || !projects.getProject(pid)) return sendJson(res, 404, { error: "no such project" });
         return sendJson(res, 200, readProjectPage(pid));
       }
+      // POST /api/projects/:id/never-leaves {on: boolean}: the "never leaves" mark (M1.4). A person's click only,
+      // behind the dashboard token like /api/settings; no tool can change it. A body without a boolean `on` is refused.
+      if (m === "POST" && seg.length === 4 && seg[3] === "never-leaves") {
+        const pid = Number(seg[2]);
+        const on = (await readBody(req))?.on;
+        if (typeof on !== "boolean") return sendJson(res, 400, { error: "on must be true or false" });
+        if (!Number.isInteger(pid) || !projects.setProjectNeverLeaves(pid, on)) return sendJson(res, 404, { error: "no such project" });
+        return sendJson(res, 200, { id: pid, neverLeaves: on });
+      }
       if (m === "GET" && seg.length === 2)
         return sendJson(
           res,

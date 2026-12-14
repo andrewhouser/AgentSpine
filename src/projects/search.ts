@@ -13,6 +13,7 @@
  */
 import { cosine, fromBlob, getEmbedder } from "../memory/rag.ts";
 import { rawDb } from "../memory/store.ts";
+import { projectNeverLeaves } from "./store.ts";
 import { STOPWORDS } from "../stopwords.ts";
 
 export interface SearchFilters {
@@ -157,7 +158,8 @@ const ftsRank = (query: string, f: SearchFilters): Row[] => {
 };
 
 const vectorRank = async (query: string, f: SearchFilters, given?: Float32Array): Promise<Row[]> => {
-  const embed = given ? null : await getEmbedder();
+  // The query is private (it is what a run is asking about), and sealed when it searches one marked project (M1.2, M1.4).
+  const embed = given ? null : await getEmbedder({ neverLeaves: projectNeverLeaves(f.projectId), sensitivity: "private" });
   const q = given ?? (embed ? await embed(query) : null);
   if (!q) return [];
   const w = where(f);

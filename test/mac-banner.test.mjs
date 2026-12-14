@@ -17,6 +17,11 @@ for (const k of ["APNS_KEY_PATH", "APNS_KEY_ID", "APNS_TEAM_ID", "APNS_BUNDLE_ID
 // No push transports, so notify() falls through to the Mac banner.
 delete process.env.APNS_KEY_PATH;
 delete process.env.MAC_BANNER;
+// Log-only, whatever this machine says: with the notification limits on (in .env, or raised by the dial in
+// modes.json), a run after 9 pm fell in quiet hours and the banner was held, so this suite failed every night on
+// the Mini (found 2026-12-13). Quiet hours are outbox.test's.
+process.env.OUTBOX_ENFORCE = "false";
+process.env.MODES_PATH = path.join(os.tmpdir(), `agentspine-macbanner-no-modes-${process.pid}.json`);
 
 const { MAC_BANNER } = await import("../src/config.ts");
 const { notify } = await import("../src/notify.ts");

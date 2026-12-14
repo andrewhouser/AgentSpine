@@ -576,7 +576,8 @@
       "created TEXT NOT NULL",
       "archived INTEGER NOT NULL DEFAULT 0",
       "instructions_file TEXT",
-      "transcript_retention_days INTEGER"
+      "transcript_retention_days INTEGER",
+      "never_leaves INTEGER NOT NULL DEFAULT 1"
     ],
     "proposal_log": [
       "confirmation_id INTEGER PK1",

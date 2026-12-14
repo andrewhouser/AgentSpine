@@ -59,7 +59,8 @@ const index = async (itemId: number, projectId: number, text: string, stamp: str
   for (const s of projects.listSourcesAnyProject(ref)) projects.removeSource(s.id, false);
   const sourceId = projects.addSource(projectId, ref, "inbox");
   const pieces = chunkText(text);
-  const embedder = await getEmbedder();
+  // An inbox item is private, and its hidden project is marked "never leaves" like every project (M1.4).
+  const embedder = await getEmbedder({ neverLeaves: projects.projectNeverLeaves(projectId), sensitivity: "private" });
   for (let i = 0; i < pieces.length; i++) {
     const vector = embedder ? await embedder(pieces[i]) : null;
     projects.insertChunk(projectId, sourceId, ref, i, stamp, pieces[i], vector ? toBlob(vector) : null);

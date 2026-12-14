@@ -8,17 +8,12 @@ import type {
   ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
 import {
-  LOCAL_BASE_URL,
   LOCAL_MODEL,
   CLOUD_BASE_URL,
   CLOUD_MODEL,
-  CLOUD_API_KEY,
-  CLOUD_ENABLED,
-  LLM_BUDGET_TOK_PER_S,
-  LLM_TIMEOUT_MAX_MS,
-  LLM_TIMEOUT_MIN_MS,
-  LLM_TIMEOUT_OVERHEAD_MS,
 } from "./config.ts";
+import { profileFor, timeoutFor } from "./model-profiles.ts";
+import type { ModelProfile } from "./model-profiles.ts";
 import { modelCall } from "./stall.ts";
 import { isStopRequested, StoppedError, stopSignal } from "./stop.ts";
 import { loopingReply } from "./reply-loop.ts";
@@ -170,11 +165,8 @@ const isOurTimeout = (err: unknown): boolean => {
  * 120s cap shorter than the work it was capping. With no `maxTokens` the caller is making a
  * short structured call, and the old floor is exactly right for it.
  */
-export const timeoutForTokens = (maxTokens?: number): number => {
-  if (!maxTokens || maxTokens <= 0) return LLM_TIMEOUT_MIN_MS;
-  const generation = (maxTokens / Math.max(1, LLM_BUDGET_TOK_PER_S)) * 1000;
-  return Math.min(LLM_TIMEOUT_MAX_MS, Math.max(LLM_TIMEOUT_MIN_MS, Math.round(generation + LLM_TIMEOUT_OVERHEAD_MS)));
-};
+export const timeoutForTokens = (maxTokens?: number, profile: ModelProfile = profileFor({ cloud: false, model: "" })): number =>
+  timeoutFor(profile, maxTokens);
 
 export type Msg = ChatCompletionMessageParam;
 
@@ -184,15 +176,9 @@ export type Msg = ChatCompletionMessageParam;
 // retry layers would multiply (3 route attempts × 3 SDK tries = 9 hits) and make the real
 // behaviour impossible to reason about or measure. So the SDK retries zero times and route()
 // owns it.
-export const localClient = new OpenAI({
-  baseURL: LOCAL_BASE_URL,
-  apiKey: "not-needed", // MLX-LM ignores auth; the SDK requires a non-empty string.
-  maxRetries: 0,
-});
-
-export const cloudClient = CLOUD_ENABLED
-  ? new OpenAI({ baseURL: CLOUD_BASE_URL, apiKey: CLOUD_API_KEY, maxRetries: 0 })
-  : null;
+// There is no ready-made local or cloud client any more (removed 2026-12-13, M1.2): nothing used them, and a
+// client reachable by name is a way round the router's rail. Every caller builds one with `clientFor` from a
+// tier's resolved address, after the rail has passed it.
 
 /**
  * A client per base URL, made once and reused. Tiers are distinct endpoints (see
@@ -204,7 +190,7 @@ const clients = new Map<string, OpenAI>();
 export const clientFor = (baseURL: string, apiKey: string): OpenAI => {
   let client = clients.get(baseURL);
   if (!client) {
-    // maxRetries: 0 — route() is the only retry layer; see localClient above.
+    // maxRetries: 0 — route() is the only retry layer; see the note above.
     client = new OpenAI({ apiKey: apiKey || "not-needed", baseURL, maxRetries: 0 });
     clients.set(baseURL, client);
   }
@@ -503,8 +489,10 @@ export const chatReply = async (
   messages: Msg[],
   { maxTokens, onDelta, purpose, runId, step, temperature = 0.2, thinking = false, tier, timeoutMs }: ChatOpts = {},
 ): Promise<ChatReply> => {
-  const budgetMs = timeoutMs ?? timeoutForTokens(maxTokens);
   const isCloud = sameEndpoint(String(client.baseURL ?? ""), CLOUD_BASE_URL);
+  // What this model may be sent and how long it gets (src/model-profiles.ts, M1.7).
+  const profile = profileFor({ cloud: isCloud, model });
+  const budgetMs = timeoutMs ?? timeoutForTokens(maxTokens, profile);
   // Every completion in the system funnels through here, which is what makes this the only
   // honest place to time one: a measurement taken a layer up would miss the retries and
   // fallbacks that router.ts performs by calling this again.
@@ -528,9 +516,9 @@ export const chatReply = async (
     const params = {
       model,
       messages: foldSystemMessages(messages),
-      temperature,
+      ...(profile.sampling ? { temperature } : {}),
       ...(maxTokens ? { max_tokens: maxTokens } : {}),
-      ...(isCloud ? {} : thinking ? THINKING : NO_THINKING),
+      ...(profile.thinkingSwitch ? (thinking ? THINKING : NO_THINKING) : {}),
     };
     // A display callback must never be able to fail the model call it is watching.
     const report = (partial: string): void => {

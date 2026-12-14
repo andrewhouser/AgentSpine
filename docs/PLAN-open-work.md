@@ -1424,6 +1424,21 @@ This comes first because it stands alone and gives you the cloud harness soonest
 - **M1.2 [Fable, M]** Close the ways round the router: the direct client in `src/meetings/extract.ts`,
   spoken replies in `src/senses/voice.ts`, image generation, vision, and embeddings in `src/memory/rag.ts`,
   which today embeds private text at whatever address it is given.
+  *Built 2026-12-13 (Fable). Every direct call now asks the same `mayCarry` as the router, with the class of
+  its address: `endpointClass` in `src/providers.ts` (local when the host is a declared-local provider's, the
+  model host on any port, or looks like this home's; anything else, and an address that does not parse,
+  is cloud), applied by `guardAddress` in `src/tiers.ts`. Embeddings: `getEmbedder(rail)` takes a sensitivity;
+  memories without `cloud_safe`, meeting text, project and inbox chunks and every recall query are private, and
+  a cloud `EMBEDDINGS_URL` gives them no embedder, so the row is stored without a vector and recall uses
+  keyword search; nothing is sent. Speech: `speak()` cannot tell what a reply holds, so it is treated as
+  never-leaves and a cloud `TTS_URL` is refused. Images: the prompt is as private as its run (`runs.private`,
+  the project's mark; no run is private), checked against `IMAGE_URL` or `COMFY_URL` before anything is sent.
+  The extraction knob: a cloud `MEETING_EXTRACT_BASE_URL` is refused before its `try`, logged once, and the
+  standard tier is used. Vision already went through `route()`. Calls that carry no content are left as they
+  are: the TTS health check, the image `/unload` and ComfyUI `/free`, `model-probe.ts`'s `/models`. Today's
+  install is unchanged (every such address is loopback or the LAN). Proof: `test/rail-bypasses.test.mjs`.
+  Left: none of these carries a `kind` M1.10 could accept beyond the fixed ones used here (`embeddings`,
+  `speech`, `images`, `meetings`); M1.10 decides whether those are the kinds it records.*
 - **M1.3 [Fable, L]** What a pinned run may put in a tool's arguments. Today the pin governs model calls
   only, so a private run can send text out in a search query, a page address or a remote MCP call. Any tool
   that declares outgoing text to a destination that is not local is checked when the run is pinned.
@@ -1431,6 +1446,25 @@ This comes first because it stands alone and gives you the cloud harness soonest
 - **M1.4 [Fable, M]** A "never leaves" mark on a project, covering its meetings and sources, which no
   acceptance unlocks. Every project you have starts marked. Without this, D3 would send workplace meetings
   to a cloud provider, because there is no workplace flag in the code today.
+  *Built 2026-12-13 (Fable). `projects.never_leaves`, `INTEGER NOT NULL DEFAULT 1`: every existing project is
+  marked by the default, and so is every new one (a project is where work material lives; unmarking is one
+  click). Read through `projectNeverLeaves`, which fails closed (anything but 0, or a deleted project, is marked).
+  The rail: `neverLeaves` is a flag beside the sensitivity (`Carrying` in `src/providers.ts`), not a third word,
+  and `mayCarry` refuses it at any non-local target before acceptance is asked, so no M1.10 record unlocks it
+  (`test/never-leaves.test.mjs` stubs acceptance to yes). `route()` takes `neverLeaves`. A run in a marked project
+  is sealed (`pinRun(root, { neverLeaves })`, `railFor` in `src/sensitivity.ts`) and the agent loop's calls carry
+  the flag; so do meeting extraction, the coach, the whisper, the meeting-questions study pass, a project thread's
+  title and summary, and every embedding of a marked project's meetings, sources and chunks. Changing the mark is `POST /api/projects/:id/never-leaves {on}`, behind the dashboard
+  token; `updateProject` has no field for it and no tool calls the setter (test/architecture.test.mjs).
+  Left: (a) the UI: a switch on the project screen (web, Mac, iPhone), saying what it covers and that it is on
+  by default, with `never_leaves` already in `GET /api/projects`. (b) Holes that are closed today only because
+  nothing is accepted, and must be shut before M1.10: a run outside the project that reads a marked project's
+  sources or meetings through a tool is pinned private but not sealed (`privateOutput` is a boolean; it needs
+  to say which project); a thread's `local_only` and a run's `runs.private` remember "private" but not the seal;
+  memories written by a sealed run are only non-`cloud_safe`; these calls about a project's material are private
+  but not sealed: `reflect.ts`, `judge.ts`, `dispatch.ts`, `memory/summarize.ts`, `learn/retro.ts`,
+  `learn/rewrite.ts`, `learn/critique.ts`, `knowledge/extract.ts`, `knowledge/runbook.ts`. A meeting filed
+  under no project is private, not sealed.*
 - **M1.5 [Fable, L]** The ordered list (PLATFORM section 7, "Several providers, in order"): the router
   takes the first eligible, available provider and moves down when one is at its limit. Tests first: private
   content with a cloud-only tail is refused and never rerouted; a run that becomes private mid-way moves to
@@ -1445,9 +1479,6 @@ This comes first because it stands alone and gives you the cloud harness soonest
   code (`errorCode`) from the streaming, plain and SDK paths; nothing decides on them yet, and what is retried is
   unchanged (`test/llm-error-facts.test.mjs`). Left: recording real answers from each provider (needs keys, so
   yours), then the table and the cool-down state, which belong with M1.5's ordered list.*
-- **M1.7 [Opus, M]** Model profiles as a table in code: the thinking switch, what a request may carry,
-  timeouts, context budgets, the compaction point. The tool-description mode is fixed per thread, not per
-  provider. A conservative default for a model nobody has measured.
 - **M1.8 [Opus, L]** The Anthropic adapter (D10 decides SDK or `fetch`): streaming, the stable system block
   as a cached prefix, per-turn context after the history, cache reads and writes recorded in `llm_calls`, a
   refusal treated as an answer. Tools stay JSON in the text. Tested against a recorded stream.

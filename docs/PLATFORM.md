@@ -325,7 +325,12 @@ The rail is then stated on the class, not on a tier's name:
 - **Workplace material needs a flag it does not have.** Today it is protected only by the same pin as
   everything else, so "accept a cloud provider for meetings" would send workplace meetings there and break
   the standing rule. Before any acceptance exists, a project (and so its meetings and sources) can be marked
-  "never leaves", which no acceptance unlocks. On the first install every existing project starts marked.
+  "never leaves", which no acceptance unlocks. On the first install every existing project starts marked,
+  and a new project starts marked too (built 2026-12-13, M1.4: the mark is a flag beside the sensitivity,
+  checked before acceptance is asked; a person unmarks a project with one click).
+- **The non-chat roles go through the same rail** (M1.2): embeddings, speech, images and any direct address
+  are classed by their address (a declared-local provider's host, or an address that looks like this home's,
+  is `local`; anything else is `cloud`), and private text sent to a `cloud` one is refused, not sent.
 - **Acceptance** is per home, per provider and per kind of source (mail, calendar, files, meetings, project
   sources, memories), off by default, recorded with its date in the home's policy by a person's click and
   never by a tool. This is the per-source opt-in that PLAN-open-work A5 proposed. With nothing accepted, the

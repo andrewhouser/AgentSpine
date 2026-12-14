@@ -2305,3 +2305,14 @@ What is left is in `PLAN-open-work.md` section 20.
   length differs; a model change that keeps the length is the one case not caught for those rows, so re-embed
   after one.
 
+- **M1.7 [Opus, M] Model profiles as a table in code. Done 2026-12-13.** `src/model-profiles.ts`: a profile
+  says whether a model gets the thinking switch, whether it may carry a temperature, the speed its timeout is
+  budgeted at and the bounds, and where the loop compacts. Chosen by whether the address is a cloud provider's
+  and by the model's name: any local model is `local`, the OpenAI chat models this project has run are
+  `openai-chat`, and anything else in the cloud is `unmeasured-cloud`, which sends nothing optional (no
+  temperature, no switch), so a model that refuses sampling parameters still answers. The first two carry
+  today's numbers exactly (timeouts and compaction still from `.env`), and the routing table is unchanged. The one
+  behaviour change: a cloud model other than those OpenAI ones no longer gets `temperature: 0.2`. The
+  tool-description mode stays per thread, not per profile, so a provider switch cannot rewrite the prefix.
+  `test/model-profiles.test.mjs` reads each request off a fake server.
+

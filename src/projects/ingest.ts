@@ -170,7 +170,8 @@ export const indexSource = async (
   }
 
   const files = fs.statSync(root).isDirectory() ? walk(root, policy) : [root];
-  const embedder = await getEmbedder();
+  // A project's sources are private, and sealed while the project is marked "never leaves" (M1.2, M1.4).
+  const embedder = await getEmbedder({ neverLeaves: projects.projectNeverLeaves(source.project_id), sensitivity: "private" });
   const known = projects.fingerprintsForSource(sourceId);
   const seen = new Set<string>();
   const skipReasons = new Set<string>();

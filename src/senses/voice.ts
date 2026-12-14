@@ -28,6 +28,7 @@ import {
   VOICE_WAKE_MODEL,
   WHISPER_MODEL_DIR,
 } from "../config.ts";
+import { guardAddress } from "../tiers.ts";
 import { modelReady, transcribeWav, withDecodedUpload } from "./dictate.ts";
 import { voiceSettings } from "./voice-settings.ts";
 import { chunkForSpeech, isNoise, matchWake, planNext, speakable, type SpeechPlan, spokenReply } from "./speech.ts";
@@ -159,6 +160,11 @@ export const planSpeechNext = (text: string, spoken: string, done: boolean): Spe
  */
 export const speak = async (text: string, voice?: string): Promise<Buffer> => {
   if (!TTS_BASE_URL) throw new Error("TTS_URL is not set — see docs/VOICE.md");
+  // The rail (M1.2). A spoken reply can be any reply, a meeting's or a mail's included, and nothing
+  // here knows which, so it is treated at the strictest, as if from a project marked "never leaves":
+  // an address that is not this home's (nor the model host's) is refused before the text is sent,
+  // whatever is accepted later (M1.10). Throws `RailRefusal`, which the route reports as an error.
+  guardAddress("speech", TTS_BASE_URL, { neverLeaves: true, sensitivity: "private" }, "speech");
   const input = speakable(text, VOICE_MAX_CHARS);
   if (!input) throw new Error("nothing to read aloud");
 

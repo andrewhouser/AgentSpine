@@ -50,7 +50,9 @@ import { chat, clientFor, extractJson } from "../llm.ts";
 import type { Msg } from "../llm.ts";
 import * as memory from "../memory/store.ts";
 import { addTask } from "../tasks/store.ts";
+import { projectNeverLeaves } from "../projects/store.ts";
 import { route } from "../router.ts";
+import { classOfAddress, guardAddress } from "../tiers.ts";
 import * as store from "./store.ts";
 
 /** Seconds of transcript either side of a quote handed to the strict pass. */
@@ -199,8 +201,22 @@ export const passageAround = (segments: store.SegmentRow[], startMs: number, pad
  * If that server is unreachable we fall back to the standard tier rather than failing the
  * whole extraction, the same direction `router.ts` falls: downward, into local.
  */
-const think = async (messages: Msg[], maxTokens: number): Promise<string> => {
-  if (MEETING_EXTRACT_BASE_URL) {
+let warnedRefused = false;
+const think = async (messages: Msg[], maxTokens: number, neverLeaves = false): Promise<string> => {
+  // M1.2: the knob is a direct client that `route()` never sees, so the rail is applied here. An
+  // address that is not this home's (nor the model host's) is refused before anything is sent, and
+  // outside the try below, so a refusal is said as one and not mistaken for "unreachable".
+  let mayUse = Boolean(MEETING_EXTRACT_BASE_URL);
+  if (mayUse) {
+    try {
+      guardAddress("meeting extraction", MEETING_EXTRACT_BASE_URL, { neverLeaves, sensitivity: "private" }, "meetings");
+    } catch (err) {
+      mayUse = false;
+      if (!warnedRefused) console.warn(`[meetings] MEETING_EXTRACT_BASE_URL refused: ${(err as Error).message} Using the standard tier.`);
+      warnedRefused = true;
+    }
+  }
+  if (mayUse) {
     try {
       return await chat(clientFor(MEETING_EXTRACT_BASE_URL, "not-needed"), MEETING_EXTRACT_MODEL, messages, {
         maxTokens,
@@ -210,12 +226,14 @@ const think = async (messages: Msg[], maxTokens: number): Promise<string> => {
       console.warn(`[meetings] extraction server unreachable, falling back to the standard tier: ${(err as Error).message}`);
     }
   }
-  const res = await route(messages, { maxTokens, sensitivity: "private", temperature: 0 });
+  const res = await route(messages, { maxTokens, neverLeaves, sensitivity: "private", temperature: 0 });
   return res.text;
 };
 
 /** Which model to record as having done the extraction. */
-export const extractionModel = (): string => (MEETING_EXTRACT_BASE_URL ? MEETING_EXTRACT_MODEL : "standard tier");
+export const extractionModel = (): string =>
+  // A knob the rail refuses (M1.2) is never used, so the record names what did the work.
+  MEETING_EXTRACT_BASE_URL && classOfAddress(MEETING_EXTRACT_BASE_URL) === "local" ? MEETING_EXTRACT_MODEL : "standard tier";
 
 const PROPOSE_SYSTEM = `You are reading a transcript of a meeting produced by speech recognition. Lines may begin with a speaker label ("Priya:" or "Speaker 2:") from automatic speaker detection, which is usually right but not always; it also contains transcription errors.
 
@@ -286,7 +304,7 @@ export const parseVerdict = (text: string): { verdict: StrictVerdict; why: strin
  * The strict second pass over one candidate. Rejects roughly three in five of what the
  * proposal pass produces, on the one recording this has been measured against.
  */
-export const verify = async (item: Candidate, passage: string): Promise<{ verdict: StrictVerdict; why: string }> => {
+export const verify = async (item: Candidate, passage: string, neverLeaves = false): Promise<{ verdict: StrictVerdict; why: string }> => {
   const messages: Msg[] = [
     { content: VERIFY_SYSTEM, role: "system" },
     {
@@ -309,16 +327,16 @@ Reply with one JSON object: { "verdict": "commitment" | "done" | "neither", "why
       role: "user",
     },
   ];
-  return parseVerdict(await think(messages, 250));
+  return parseVerdict(await think(messages, 250, neverLeaves));
 };
 
 /** One window's proposal. */
-const propose = async (window: Window): Promise<Proposal> => {
+const propose = async (window: Window, neverLeaves: boolean): Promise<Proposal> => {
   const messages: Msg[] = [
     { content: PROPOSE_SYSTEM, role: "system" },
     { content: `TRANSCRIPT:\n${render(window.segments)}`, role: "user" },
   ];
-  return parseProposal(await think(messages, 1600));
+  return parseProposal(await think(messages, 1600, neverLeaves));
 };
 
 // --- merging what the windows each said ---
@@ -339,7 +357,7 @@ const dedupe = <T>(items: T[], key: (item: T) => string): T[] => {
  * Falls back to joining them on failure, which reads worse but loses nothing. A summary that
  * is clumsy is a much smaller problem than a meeting that has none.
  */
-const mergeSummaries = async (parts: string[]): Promise<string> => {
+const mergeSummaries = async (parts: string[], neverLeaves: boolean): Promise<string> => {
   const joined = parts.filter(Boolean).join("\n\n");
   if (parts.length < 2 || !joined) return joined;
   try {
@@ -349,6 +367,7 @@ const mergeSummaries = async (parts: string[]): Promise<string> => {
         { content: joined, role: "user" },
       ],
       400,
+      neverLeaves,
     );
   } catch {
     return joined;
@@ -374,6 +393,8 @@ export interface ExtractionResult {
 export const extractMeeting = async (meetingId: number): Promise<ExtractionResult | null> => {
   const meeting = store.getMeeting(meetingId);
   if (!meeting) return null;
+  // A meeting filed under a project marked "never leaves" (M1.4) is sealed: local providers only, whatever is accepted.
+  const sealed = projectNeverLeaves(meeting.project_id);
 
   const finalSegments = store.segments(meetingId, "final");
   if (!finalSegments.length) return null;
@@ -388,7 +409,7 @@ export const extractMeeting = async (meetingId: number): Promise<ExtractionResul
   try {
     const windows = windowSegments(finalSegments, MEETING_EXTRACT_WINDOW_WORDS);
     const proposals: Proposal[] = [];
-    for (const window of windows) proposals.push(await propose(window));
+    for (const window of windows) proposals.push(await propose(window, sealed));
 
     // A decision keeps its quote only if that quote is real. Unlike a work item it is not
     // discarded outright — the decision text measured good on its own, and dropping it
@@ -445,7 +466,7 @@ export const extractMeeting = async (meetingId: number): Promise<ExtractionResul
       checked++;
       let ruling: { verdict: StrictVerdict; why: string };
       try {
-        ruling = await verify(candidate, passageAround(finalSegments, startMs));
+        ruling = await verify(candidate, passageAround(finalSegments, startMs), sealed);
       } catch (err) {
         store.addWorkItem(meetingId, {
           owner: candidate.owner,
@@ -497,7 +518,7 @@ export const extractMeeting = async (meetingId: number): Promise<ExtractionResul
       decisions,
       elapsedMs: Date.now() - started,
       note: notes.join("; "),
-      summary: await mergeSummaries(proposals.map((p) => p.summary)),
+      summary: await mergeSummaries(proposals.map((p) => p.summary), sealed),
       topics: dedupe(
         proposals.flatMap((p) => p.topics),
         (t) => normalize(t),

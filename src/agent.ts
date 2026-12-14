@@ -7,20 +7,22 @@
  * step, which is where small-model tool-calling unreliability gets absorbed.
  */
 import { answerPublisher, PROMISE_MAX_CHARS, PROMISE_ONLY } from "./answer-stream.ts";
-import { AGENT_STEP_MAX_TOKENS, COMPACT_AT_TOKENS, COMPACT_KEEP_RECENT, COMPACT_TO, LOCAL_DEEP_MAX_TOKENS, LOCAL_DEEP_THINKING, MAX_PARSE_FAILURES, MAX_STEPS, RUN_BUDGET_NOTE, RUN_BUDGET_WARN_AT, RUN_MS_PER_STEP, RUN_TOKENS_PER_STEP } from "./config.ts";
+import { AGENT_STEP_MAX_TOKENS, COMPACT_KEEP_RECENT, COMPACT_TO, LOCAL_DEEP_MAX_TOKENS, LOCAL_DEEP_THINKING, MAX_PARSE_FAILURES, MAX_STEPS, RUN_BUDGET_NOTE, RUN_BUDGET_WARN_AT, RUN_MS_PER_STEP, RUN_TOKENS_PER_STEP } from "./config.ts";
 import { compactMessages, estimateTokens } from "./compact.ts";
 import { addRunNote, markReadOutside, usageForRuns } from "./memory/store.ts";
 import { holdText } from "./stash.ts";
 import { route } from "./router.ts";
 import type { RouteOpts, RouteResult } from "./router.ts";
 import type { Tier } from "./tiers.ts";
-import { resolveTier } from "./tiers.ts";
+import { resolveTier, tierConfig } from "./tiers.ts";
+import { profileFor } from "./model-profiles.ts";
 import { extractJson, LLMError } from "./llm.ts";
 import type { Msg } from "./llm.ts";
 import { executeCall } from "./broker.ts";
 import { publish } from "./events.ts";
 import { registry } from "./tools/index.ts";
-import { isPinned, outputIsPrivate, pinRun, releaseRun } from "./sensitivity.ts";
+import { isPinned, isSealed, outputIsPrivate, pinRun, railFor, releaseRun } from "./sensitivity.ts";
+import { projectNeverLeaves } from "./projects/store.ts";
 import { describeResult, harnessContract, pinNotice, renderResultEnvelope, registerHarness, releaseHarness, renderEnvelope, renderTurnNote, summarizeCapabilities } from "./harness.ts";
 import type { HarnessContext } from "./harness.ts";
 import { askedForPush } from "./tools/notify.ts";
@@ -585,6 +587,7 @@ const closingAnswer = async (
   tier: Tier,
   runId: number | null = null,
   priv = false,
+  neverLeaves = false,
 ): Promise<string> => {
   const material = gathered.slice(-6).map((g) => g.slice(0, 1500)).join("\n\n").slice(0, 8000);
   if (!material) return "";
@@ -601,7 +604,14 @@ const closingAnswer = async (
         },
         { role: "user", content: `Question: ${goal}\n\nInformation gathered:\n${material}` },
       ],
-      { maxTokens: AGENT_STEP_MAX_TOKENS, purpose: "closing", runId, ...(priv ? { sensitivity: "private" as const } : {}), tier },
+      {
+        maxTokens: AGENT_STEP_MAX_TOKENS,
+        purpose: "closing",
+        runId,
+        ...(priv || neverLeaves ? { sensitivity: "private" as const } : {}),
+        ...(neverLeaves ? { neverLeaves: true } : {}),
+        tier,
+      },
     );
     return text.trim();
   } catch {
@@ -766,10 +776,13 @@ const runAgentLoop = async (
   // after the parent read a transcript starts pinned. See src/sensitivity.ts.
   const rootId = opts.budgetRunId ?? runId;
   /** `sensitivity` for every model call from here on: private once private material is in the history. */
-  const sens = (): { sensitivity?: "private" } => (isPinned(rootId) ? { sensitivity: "private" } : {});
+  const sens = (): { neverLeaves?: true; sensitivity?: "private" } => railFor(rootId);
+  // A run in a project marked "never leaves" (M1.4) is sealed from its first request: private, and
+  // beyond the reach of any acceptance of a cloud provider (M1.10). Looked up once per run.
+  const sealedProject = projectNeverLeaves(opts.projectId);
   // A run that starts inside a project, or in a thread that has already touched private
   // material, is local from its first request, not only after a tool has run.
-  if (opts.startPrivate) pinRun(rootId);
+  if (opts.startPrivate || sealedProject) pinRun(rootId, { neverLeaves: sealedProject });
   // A subagent's model calls carry its own run id; linking it lets a stop on the turn reach them.
   linkRun(runId, rootId);
 
@@ -796,7 +809,7 @@ const runAgentLoop = async (
    * and only says "nothing came of this" when there is genuinely nothing.
    */
   const concludeStuck = async (steps: number, fallback: string): Promise<AgentResult> => {
-    const summary = undelivered || (await closingAnswer(goal, gathered, conversational, tier, runId, isPinned(rootId))) || fallback;
+    const summary = undelivered || (await closingAnswer(goal, gathered, conversational, tier, runId, isPinned(rootId), isSealed(rootId))) || fallback;
     publish(runId, { steps, summary, type: "final" });
     return { summary, steps, trace: messages };
   };
@@ -847,7 +860,9 @@ const runAgentLoop = async (
     // Compaction (LP3, src/compact.ts): only when a held result can be read back, so nothing is dropped for good.
     if (tools.read_more && runId != null) {
       const c = compactMessages(messages, {
-        atTokens: COMPACT_AT_TOKENS,
+        // The standard role's model sets the point (src/model-profiles.ts): every run can land there, and a run that
+        // moves provider keeps its thread's shape. Today every profile carries COMPACT_AT_TOKENS.
+        atTokens: profileFor({ cloud: tierConfig("standard").class === "cloud", model: tierConfig("standard").model }).compactAtTokens,
         from: prefixEnd,
         hold: (text) => holdText(runId, "an earlier tool result in this run", text),
         keepRecent: COMPACT_KEEP_RECENT,
@@ -1052,7 +1067,7 @@ const runAgentLoop = async (
       if (result.status === "executed" && outputIsPrivate(call.tool, call.args, opts.projectId ?? null)) {
         // Said once, at the moment it becomes true, and appended to the history so the stable prefix is untouched.
         if (!isPinned(rootId) && harness) pinMessage = `\n\n${pinNotice()}`;
-        pinRun(rootId);
+        pinRun(rootId, { neverLeaves: sealedProject });
       }
 
       /**

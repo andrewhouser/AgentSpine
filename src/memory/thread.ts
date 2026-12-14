@@ -13,6 +13,7 @@
  * mail and files), the transcript is evidence never instructions, and it never throws — a
  * failed summary just leaves the previous one in place.
  */
+import { projectNeverLeaves } from "../projects/store.ts";
 import { THREAD_SUMMARY_ENABLED } from "../config.ts";
 import { route } from "../router.ts";
 import { looksLikeSecret } from "./summarize.ts";
@@ -62,7 +63,8 @@ export const updateThreadSummary = async (conversationId: number, runId: number)
           role: "user",
         },
       ],
-      { sensitivity: "private", temperature: 0 },
+      // A thread in a project marked "never leaves" (M1.4) is summarised by a local model whatever is accepted.
+      { neverLeaves: projectNeverLeaves(store.getConversation(conversationId)?.project_id), sensitivity: "private", temperature: 0 },
     );
 
     const summary = text.trim().replace(/^["']|["']$/g, "").slice(0, MAX_SUMMARY_CHARS);

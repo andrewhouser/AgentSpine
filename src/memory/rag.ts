@@ -6,6 +6,12 @@
  * installed, we degrade to a keyword LIKE match so the whole system still runs — with
  * a one-time warning telling you how to upgrade. Nothing here calls the cloud.
  *
+ * `EMBEDDINGS_URL` can name any address, a cloud one included, so the embedder is behind the same rail
+ * as the chat models (M1.2, PLAN-open-work section 22): `getEmbedder` is asked for a sensitivity, and
+ * private text (a memory not marked `cloud_safe`, meeting text, project and inbox chunks, and every
+ * recall query) gets no embedder from an address that is not this home's. The caller then does what it
+ * already does with no embedder: keyword search, or a row stored without a vector. Never sent.
+ *
  * The embedder is an OPT-IN dependency (it pulls a heavy native tree), so the core
  * install stays lean and vulnerability-free. Enable it with:
  *     npm i @huggingface/transformers
@@ -14,6 +20,9 @@ import { createHash } from "node:crypto";
 
 import { logDataEvent, rawDb } from "./store.ts";
 import { EMBEDDINGS_URL, EMBEDDINGS_MODEL, EMBEDDINGS_API_KEY, MEMORY_DEDUPE_THRESHOLD } from "../config.ts";
+import { mayCarry } from "../providers.ts";
+import type { ProviderClass, SensitivityInput } from "../providers.ts";
+import { classOfAddress } from "../tiers.ts";
 
 rawDb.exec(`
   CREATE TABLE IF NOT EXISTS memories (
@@ -176,9 +185,17 @@ const httpEmbedder = (): Embedder => async (text: string) => {
   return normalize(Float32Array.from(j.data[0].embedding as number[]));
 };
 
+/**
+ * Where the loaded embedder sends text: the class of `EMBEDDINGS_URL` (a host this home owns, or the
+ * model host, is local; anything else is cloud), or local for Transformers.js, which runs in-process.
+ */
+let embedderClass: ProviderClass = "local";
+let warnedRefused = false;
+
 const loadEmbedder = async (): Promise<Embedder | null> => {
   // 1. An OpenAI-spec embeddings endpoint (preferred — no vulnerable native deps).
   if (EMBEDDINGS_URL) {
+    embedderClass = classOfAddress(EMBEDDINGS_URL);
     console.log(`[rag] embeddings via ${EMBEDDINGS_URL} (${EMBEDDINGS_MODEL})`);
     return marking(httpEmbedder(), EMBEDDINGS_MODEL);
   }
@@ -213,12 +230,35 @@ const loadEmbedder = async (): Promise<Embedder | null> => {
  * vector dimensions corrupts cosine ranking silently, which is the failure mode this
  * project already warns about in the README.
  */
-export const getEmbedder = (): Promise<Embedder | null> => (embedderPromise ??= loadEmbedder());
+export const getEmbedder = async (rail: SensitivityInput): Promise<Embedder | null> => {
+  const embed = await (embedderPromise ??= loadEmbedder());
+  if (!embed) return null;
+  // The rail (M1.2). Same `mayCarry` as the router: private text reaches a cloud embedder only once a
+  // home has accepted it (M1.10; none has), and never-leaves text never does. Refused, the caller gets
+  // no embedder and falls back exactly as it does when none is installed; nothing is sent.
+  if (mayCarry({ class: embedderClass, provider: "embeddings" }, rail, "embeddings")) return embed;
+  if (!warnedRefused) {
+    console.warn(
+      `[rag] EMBEDDINGS_URL is not this home's address, so private text is not embedded there; those rows use keyword ` +
+        `matching. Point it at a local embedder for semantic recall over private material.`,
+    );
+    warnedRefused = true;
+  }
+  return null;
+};
 export type { Embedder };
 
-/** Test hook: replace the embedder with a deterministic one, so retrieval can be tested without a model. */
-export const __setEmbedderForTests = (fn: Embedder | null, model = "test-embedder"): void => {
+/** The sensitivity of a memory's text, from how it was written: private unless code showed the writer saw nothing private. */
+const memoryRail = (cloudSafe?: boolean): SensitivityInput => (cloudSafe === true ? "normal" : "private");
+
+/**
+ * Test hook: replace the embedder with a deterministic one, so retrieval can be tested without a model.
+ * `cls` is where the stand-in pretends to send text, so the rail can be tested too.
+ */
+export const __setEmbedderForTests = (fn: Embedder | null, model = "test-embedder", cls: ProviderClass = "local"): void => {
   embedderPromise = Promise.resolve(fn ? marking(fn, model) : null);
+  embedderClass = cls;
+  warnedRefused = false;
 };
 
 export const toBlob = (v: Float32Array): Buffer => {
@@ -294,7 +334,7 @@ export const remember = async (text: string, kind = "note", source?: MemorySourc
 
   // A duplicate returns before anything is written, so it never overwrites or adds to the
   // original's provenance: the row that exists keeps the run and route that made it.
-  const { known, vec } = await checkKnown(trimmed);
+  const { known, vec } = await checkKnown(trimmed, source?.cloudSafe);
   if (known) return false;
 
   const { origin, runId } = sourceColumns(source);
@@ -308,14 +348,15 @@ export const remember = async (text: string, kind = "note", source?: MemorySourc
  * Both checks above, without the write, so the review queue (learn/lessons.ts) does not ask about a memory you already
  * have. Returns the vector too, so a caller that goes on to store the text does not embed it twice.
  */
-export const checkKnown = async (text: string): Promise<{ known: boolean; vec: Float32Array | null }> => {
+export const checkKnown = async (text: string, cloudSafe?: boolean): Promise<{ known: boolean; vec: Float32Array | null }> => {
   const trimmed = text.trim();
   const exact = rawDb
     .prepare("SELECT id FROM memories WHERE lower(trim(text)) = ? LIMIT 1")
     .get(trimmed.toLowerCase());
   if (exact) return { known: true, vec: null };
 
-  const embedder = await getEmbedder();
+  // A memory is private unless its writer showed otherwise, so it is embedded only where private text may go.
+  const embedder = await getEmbedder(memoryRail(cloudSafe));
   // An unreachable embeddings endpoint must not lose the fact. It is stored without a vector
   // (recall's keyword fallback still finds it) and the failure is logged rather than thrown.
   // Before this, every memory_save errored with "fetch failed" whenever Ollama was down.
@@ -416,7 +457,8 @@ export const fixMemory = async (id: number, text: string): Promise<boolean> => {
   if (!t || !rawDb.prepare("SELECT 1 FROM memories WHERE id = ?").get(id)) return false;
   let vec: Buffer | null = null;
   try {
-    const embed = await getEmbedder();
+    // Private: the fix clears `cloud_safe` below.
+    const embed = await getEmbedder("private");
     if (embed) vec = toBlob(await embed(t));
   } catch (err) {
     console.warn(`[rag] embedding failed on a fix, keeping the old vector: ${err instanceof Error ? err.message : String(err)}`);
@@ -521,7 +563,8 @@ export const recallScored = async (
   minScore = 0,
   seen?: RecallSeen,
 ): Promise<Recalled[]> => {
-  const embedder = vector ? null : await getEmbedder();
+  // A query is whatever the run is about, so it is private: a cloud embedder never sees it (keyword search instead).
+  const embedder = vector ? null : await getEmbedder("private");
 
   if (!embedder && !vector) {
     const rows = rawDb
@@ -562,7 +605,7 @@ export const recall = async (query: string, k = 5, minScore = 0, seen?: RecallSe
  * the only difference is the `WHERE kind = ?` filter, and the keyword fallback honours it too.
  */
 export const recallOfKind = async (kind: string, query: string, k = 3, minScore = 0, seen?: RecallSeen): Promise<string[]> => {
-  const embedder = await getEmbedder();
+  const embedder = await getEmbedder("private");
   if (!embedder) {
     const rows = rawDb
       .prepare(`SELECT id, text, cloud_safe FROM memories WHERE kind = ? AND text LIKE ? AND ${RECALLABLE} ORDER BY id DESC LIMIT ?`)

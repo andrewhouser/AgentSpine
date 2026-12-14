@@ -89,6 +89,18 @@ try {
   // already there
 }
 
+// "Never leaves" (M1.4, PLAN-open-work section 22): this project's runs, meetings, sources and chunks go
+// only to a local provider, and no acceptance of a cloud provider (M1.10) unlocks them. Every project
+// starts marked: the existing ones by the column's default when it is added, and a new one by the same
+// default, because a project is where workplace material lives and there is no workplace flag in the
+// code to tell one from another. Unmarking is a person's click (POST /api/projects/:id/never-leaves,
+// behind the dashboard token), never a tool: `updateProject` cannot change it.
+try {
+  rawDb.exec("ALTER TABLE projects ADD COLUMN never_leaves INTEGER NOT NULL DEFAULT 1");
+} catch {
+  // already there
+}
+
 const now = () => new Date().toISOString();
 
 export interface ProjectRow {
@@ -99,6 +111,8 @@ export interface ProjectRow {
   /** Path of the trusted workspace file, validated when set and again whenever it is read. */
   instructions_file: null | string;
   name: string;
+  /** 1 (the default) keeps everything from this project on local providers. Read it through `projectNeverLeaves`. */
+  never_leaves: number;
   policy_overlay: null | string;
   /** Overrides the global raw-transcript window for meetings in this project; null follows it. */
   transcript_retention_days: null | number;
@@ -163,6 +177,31 @@ export const updateProject = (id: number, fields: ProjectFields): void => {
     fields.transcriptRetentionDays !== undefined ? fields.transcriptRetentionDays : cur.transcript_retention_days,
     id,
   );
+};
+
+/**
+ * Whether a project's material must stay on local providers (M1.4). Fails closed: anything but an
+ * explicit 0, and a project id that no longer exists (deleted with its conversations left pointing at
+ * it), count as marked. `null` is "no project", which is not marked.
+ */
+export const projectNeverLeaves = (id: null | number | undefined): boolean => {
+  if (id == null) return false;
+  try {
+    const row = rawDb.prepare("SELECT never_leaves FROM projects WHERE id = ?").get(id) as undefined | { never_leaves: unknown };
+    return row?.never_leaves !== 0;
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * Set or clear the mark. Called only from the dashboard route a person clicks; no tool imports it
+ * (test/architecture.test.mjs), and `updateProject` has no field for it, so no model call can change it.
+ */
+export const setProjectNeverLeaves = (id: number, on: boolean): boolean => {
+  const changed = rawDb.prepare("UPDATE projects SET never_leaves = ? WHERE id = ?").run(on ? 1 : 0, id).changes > 0;
+  if (changed) logDataEvent("project_never_leaves", `project #${id}`, on ? "marked never leaves" : "never-leaves mark removed");
+  return changed;
 };
 
 /**

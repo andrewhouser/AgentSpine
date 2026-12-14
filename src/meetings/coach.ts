@@ -44,6 +44,7 @@ import type { Msg } from "../llm.ts";
 import { route } from "../router.ts";
 import { cardsFor } from "./context.ts";
 import type { ContextCards } from "./context.ts";
+import { projectNeverLeaves } from "../projects/store.ts";
 import * as store from "./store.ts";
 
 export interface CoachAnswer {
@@ -166,7 +167,8 @@ export const coach = async (meetingId: number): Promise<CoachAnswer> => {
     // `private` is what stops this reaching the cloud tier — see the standing constraint in
     // SPEC §15. A meeting is other people's words; the fact that a local server is briefly
     // slow is not a reason to send them somewhere else.
-    const { text } = await route(messages, { maxTokens: 220, sensitivity: "private", temperature: 0.3 });
+    const neverLeaves = projectNeverLeaves(store.getMeeting(meetingId)?.project_id);
+    const { text } = await route(messages, { maxTokens: 220, neverLeaves, sensitivity: "private", temperature: 0.3 });
     return { cards, elapsedMs: Date.now() - started, notes: text.trim(), question };
   } catch (err) {
     return {
@@ -239,7 +241,8 @@ export const chat = async (
       earlier.filter((m) => !m.failed),
       question,
     );
-    const { text } = await route(messages, { maxTokens: 300, sensitivity: "private", temperature: 0.3 });
+    const neverLeaves = projectNeverLeaves(store.getMeeting(meetingId)?.project_id);
+    const { text } = await route(messages, { maxTokens: 300, neverLeaves, sensitivity: "private", temperature: 0.3 });
     return { cards, elapsedMs: Date.now() - started, failed: false, text: text.trim() || "nothing on this." };
   } catch (err) {
     return {
