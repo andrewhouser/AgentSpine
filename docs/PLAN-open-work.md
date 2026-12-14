@@ -1549,11 +1549,12 @@ This comes first because it stands alone and gives you the cloud harness soonest
   run on a device). A Fable review the same night fixed a case bypass in `isControlFile` (on this
   case-insensitive disk `write_file` accepted `POLICY.JSON` and `Settings/social.json`), added a read deny for
   `.env`, SECRETS_DIR and the config folder to every file-reading tool, closed a `constructor`-key hole in both
-  writers, and made `keepingProtected` remove a symlink planted in place of `settings/` or `agents/`.* Open from
-  that review: **the browser tool can reach the dashboard itself** (empty `navigateAllowlist`, `?token=`
-  accepted, a "Save" click not in `DANGER`), so it should refuse the dashboard's own host and port; a form save
-  made while a declared command runs is put back like a `modes.json` change; `keepingProtected` guards only the
-  checkout a command ran in; and the Swift decode fixture is a static file, not built from the server code.
+  writers, and made `keepingProtected` remove a symlink planted in place of `settings/` or `agents/`.* The browser
+  tool and `web_read` could open the dashboard itself (empty `navigateAllowlist`, `?token=` accepted, a "Save"
+  click not a risky word); both now refuse its port on any of this machine's names and addresses, and the public
+  address, before opening and after a redirect (`src/dashboard-address.ts`). Open from that review: a form save
+  made while a declared command runs is put back like a `modes.json` change, and `keepingProtected` guards only
+  the checkout a command ran in.
   Left: the core's own per-person
   values (`NOTIFY_ON_*`, `CONFIRM_*_AFTER_MIN`, `CHAT_AUTO_TITLE`, `MAC_BANNER`), which want a
   `settings/core.json` that M3.9 as written does not cover.

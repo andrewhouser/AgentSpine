@@ -590,6 +590,9 @@ export const APNS_ENV: "production" | "sandbox" =
 // without it, pushes still arrive, just without buttons. Never point this at a
 // port-forwarded public address (SPEC §3).
 export const DASHBOARD_PUBLIC_URL = (env.DASHBOARD_PUBLIC_URL ?? "").replace(/\/$/, "");
+// The port the dashboard listens on (src/server.ts). Also what the browser tool and web_read refuse to open on this
+// machine (src/dashboard-address.ts).
+export const DASHBOARD_PORT = Number(env.DASHBOARD_PORT ?? "8787");
 
 // Automatic push triggers. Scheduled-success is OFF by default on purpose: a watcher
 // that fires every few minutes should be silent unless something changed, and a brief

@@ -310,6 +310,24 @@ const clientProject = createProject("Ridgeline");
 const inProject = clientStore.setClientProject(clientStore.upsertClient("Ridgeline Cabinets", {}).id, clientProject);
 fs.writeFileSync(path.join(root, "clients.json"), JSON.stringify([clientView(inProject.row), clientView(clientStore.upsertClient("No Project Co", {}))]));
 
+// The Features form, from the server's own code over the committed example files (invented values), in a process of
+// its own: settings and secrets are read once and cached, and this suite has already read them with no key set. One
+// key comes from the variable and the other is unset, so both of a secret's states are decoded.
+const featureDir = path.join(root, "features");
+fs.mkdirSync(path.join(featureDir, "settings"), { recursive: true });
+for (const f of fs.readdirSync(path.join(REPO, "settings")).filter((n) => n.endsWith(".example.json")))
+  fs.copyFileSync(path.join(REPO, "settings", f), path.join(featureDir, "settings", f.replace(".example", "")));
+// Empty rather than deleted: config.ts loads .env, which never overrides a variable already set, so a real key in
+// this machine's .env cannot turn "not set" into "set".
+const featureEnv = { ...process.env, AERODATABOX_RAPIDAPI_KEY: "invented-key", SECRETS_DIR: path.join(featureDir, "secrets"), SETTINGS_DIR: path.join(featureDir, "settings"), TOMTOM_API_KEY: "" };
+fs.writeFileSync(
+  path.join(root, "settings-features.json"),
+  execFileSync(process.execPath, ["--input-type=module", "-e", `const f = await import(${JSON.stringify(path.join(REPO, "src/feature-settings.ts"))}); process.stdout.write(JSON.stringify(f.listFeatureForms()));`], {
+    encoding: "utf8",
+    env: featureEnv,
+  }),
+);
+
 const igRow = {
   account: "example.studio", approved: 0, approved_at: null, approved_by: null, approved_hash: null, caption: "First line\n\nLast line", expires_at: "2026-11-27T20:00:00.000Z",
   hold_reason: null, id: "2026-11-27T12:00/S14/feed", image_path: "a.jpg", image_sha256: "ab", image_url: "https://img.example/a.jpg", kind: "post", note: null, permalink: null,
@@ -632,7 +650,7 @@ try {
     path.join(root, "clients.json"),
     path.join(root, "instagram.json"),
     path.join(root, "social.json"),
-    path.join(REPO, "test", "fixtures", "settings-features.json"),
+    path.join(root, "settings-features.json"),
   ], {
     encoding: "utf8",
   });

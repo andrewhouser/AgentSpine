@@ -121,7 +121,7 @@ import { previewCheckin, runCheckin, sweepCheckin } from "./checkin/run.ts";
 import * as checkinStore from "./checkin/store.ts";
 import { pruneHeadsup } from "./headsup/prune.ts";
 import { asBundleId, defaultApnsEnv, sendPush } from "./push/apns.ts";
-import { APNS_ENABLED, DASHBOARD_PUBLIC_URL, MAC_BANNER } from "./config.ts";
+import { APNS_ENABLED, DASHBOARD_PORT, DASHBOARD_PUBLIC_URL, MAC_BANNER } from "./config.ts";
 import { pushDetail as checkinPushDetail } from "./checkin/settings.ts";
 import { listFeatureForms, saveFeatureSecrets, saveFeatureSettings } from "./feature-settings.ts";
 import { checkinMode, inboxSortMode, listDials, setMode } from "./modes.ts";
@@ -164,7 +164,7 @@ import { overview } from "./overview.ts";
 import { acceptQuestion, dismissQuestion, findMeetingQuestions, listQuestions } from "./study/meeting-questions.ts";
 import { dueForScreen, reviewWithRecall, studyOverview } from "./study/review.ts";
 
-const PORT = Number(process.env.DASHBOARD_PORT ?? "8787");
+const PORT = DASHBOARD_PORT;
 // Default binds localhost only. Set DASHBOARD_HOST=0.0.0.0 to reach it from other machines
 // on the LAN — but only with a DASHBOARD_TOKEN set (enforced below), because the API can run
 // the agent, approve actions, and read your mail/calendar traces.

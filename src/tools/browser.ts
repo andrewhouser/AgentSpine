@@ -22,6 +22,7 @@
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import { CHROME_CDP_URL, BROWSER_MODE, CHROME_PATH } from "../config.ts";
+import { DASHBOARD_REFUSED, isDashboardUrl } from "../dashboard-address.ts";
 import { urlOutgoingParts } from "../outgoing.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool, ToolContext } from "../types.ts";
@@ -222,6 +223,7 @@ const checkPolicy = (policy: Policy, args: Args): PolicyDecision => {
   if (!policy.browser?.enabled) return { allowed: false, reason: "browser control is disabled in policy.json" };
   if (args?.action === "navigate") {
     if (!isWebUrl(args.url)) return { allowed: false, reason: NOT_WEB_URL };
+    if (isDashboardUrl(args.url)) return { allowed: false, reason: DASHBOARD_REFUSED };
     if (policy.browser.denyAll) return { allowed: false, reason: "no domain is allowed: the project's list shares none with browser.navigateAllowlist" };
     const allow = policy.browser.navigateAllowlist ?? [];
     if (allow.length) {
@@ -239,10 +241,20 @@ const run = async (args: Args, ctx: ToolContext): Promise<string> => {
   // from the arguments. Nothing is done on one, and a navigation that lands on one is backed out.
   if (args.action !== "navigate" && isNever(ctx?.policy, hostOf(p.url())))
     return `ERROR: this page is on ${hostOf(p.url())}, which is on browser.neverDomains. Nothing was done on it.`;
+  // The same for this dashboard: a link or a redirect may have brought the page there.
+  if (args.action !== "navigate" && isDashboardUrl(p.url())) {
+    await p.goto("about:blank");
+    return `ERROR: this page was this dashboard, which a tool may not use. Nothing was done on it, and the page was closed.`;
+  }
   switch (args.action) {
     case "navigate": {
       if (!isWebUrl(args.url)) return `ERROR: ${NOT_WEB_URL}.`;
+      if (isDashboardUrl(args.url)) return `ERROR: ${DASHBOARD_REFUSED}.`;
       await p.goto(String(args.url), { waitUntil: "domcontentloaded", timeout: 30_000 });
+      if (isDashboardUrl(p.url())) {
+        await p.goto("about:blank");
+        return `ERROR: that address went to this dashboard, which a tool may not open. Backed out.`;
+      }
       if (isNever(ctx?.policy, hostOf(p.url()))) {
         const landed = hostOf(p.url());
         await p.goto("about:blank");

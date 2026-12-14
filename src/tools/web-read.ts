@@ -9,6 +9,7 @@
  * than the cap keeps its tail where read_more can reach it.
  */
 import { urlOutgoingParts } from "../outgoing.ts";
+import { DASHBOARD_REFUSED, isDashboardUrl } from "../dashboard-address.ts";
 import { isWebUrl, NOT_WEB_URL, openScratchPage } from "./browser.ts";
 import { clip } from "../stash.ts";
 import { saveSource } from "../research/sources.ts";
@@ -42,6 +43,7 @@ const checkPolicy = (policy: Policy, args: Args): PolicyDecision => {
   const on = available(policy);
   if (!on.allowed) return on;
   if (!isWebUrl(args?.url)) return { allowed: false, reason: NOT_WEB_URL };
+  if (isDashboardUrl(args?.url)) return { allowed: false, reason: DASHBOARD_REFUSED };
   const allow = policy.browser.navigateAllowlist ?? [];
   if (allow.length) {
     const host = hostOf(args?.url ?? "");
@@ -58,9 +60,12 @@ const run = async (args: Args, ctx: ToolContext): Promise<string> => {
   const url = String(args?.url ?? "").trim();
   if (!url) return "ERROR: no url.";
   if (!isWebUrl(url)) return `ERROR: ${NOT_WEB_URL}.`;
+  if (isDashboardUrl(url)) return `ERROR: ${DASHBOARD_REFUSED}.`;
   const { page, close } = await openScratchPage();
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    // A public page can redirect to the dashboard; what it lands on is checked, not only what was asked for.
+    if (isDashboardUrl(page.url())) return `ERROR: ${url} went to this dashboard, which a tool may not open. Nothing was read.`;
     const text = await page.evaluate(() => document.body?.innerText ?? "");
     // Kept, so a report can cite it and it can be re-read later (src/research/sources.ts).
     let tag = "";
