@@ -3940,3 +3940,201 @@ enum WhisperWords {
 
     static let pruned = "Its words went with the transcript."
 }
+
+// MARK: - Feature settings (the Features screen)
+
+/// One JSON value, because a feature's setting is a string, a number, a switch, a list or a map and
+/// the same field names carry all five (`GET /api/settings`, src/settings.ts).
+nonisolated enum SettingValue: Codable, Hashable {
+    case array([SettingValue])
+    case bool(Bool)
+    case number(Double)
+    case object([String: SettingValue])
+    case string(String)
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let b = try? c.decode(Bool.self) { self = .bool(b); return }
+        if let n = try? c.decode(Double.self) { self = .number(n); return }
+        if let s = try? c.decode(String.self) { self = .string(s); return }
+        if let a = try? c.decode([SettingValue].self) { self = .array(a); return }
+        self = .object(try c.decode([String: SettingValue].self))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .array(let a): try c.encode(a)
+        case .bool(let b): try c.encode(b)
+        case .number(let n): try c.encode(n)
+        case .object(let o): try c.encode(o)
+        case .string(let s): try c.encode(s)
+        }
+    }
+
+    /// What `JSONSerialization` takes, for a request body.
+    var json: Any {
+        switch self {
+        case .array(let a): return a.map(\.json)
+        case .bool(let b): return b
+        case .number(let n): return n
+        case .object(let o): return o.mapValues(\.json)
+        case .string(let s): return s
+        }
+    }
+}
+
+/// One setting of a feature. `saved` is exactly what the file holds (nil when the key is absent),
+/// `next` is what a restart would use and `running` what is in force now.
+struct FeatureField: Codable, Hashable, Identifiable {
+    let key: String
+    let describe: String
+    let type: String
+    let source: String
+    let env: String?
+    let choices: [String]?
+    let min: Double?
+    let max: Double?
+    let defaultValue: SettingValue?
+    let running: SettingValue?
+    let next: SettingValue?
+    let saved: SettingValue?
+
+    var id: String { key }
+
+    enum CodingKeys: String, CodingKey {
+        case key, describe, type, source, env, choices, min, max, running, next, saved
+        case defaultValue = "default"
+    }
+}
+
+/// A typed value that does not suit its field, in a sentence for the person.
+struct FeatureInputError: Error, Hashable {
+    let message: String
+}
+
+extension FeatureField {
+    /// Where a form starts: what the file holds, else what a restart would use.
+    var baseline: SettingValue? { saved ?? next }
+
+    var baselineText: String { Self.editText(baseline) }
+
+    /// The words under a field for where its value comes from.
+    var sourceLine: String {
+        switch source {
+        case "file": return "Saved here"
+        case "env": return "From .env (\(env ?? "?"))"
+        default: return "Default"
+        }
+    }
+
+    /// A value as it is typed into a field: a list one item per line, a map one `heard = meant` per line.
+    static func editText(_ value: SettingValue?) -> String {
+        switch value {
+        case .none: return ""
+        case .some(.string(let s)): return s
+        case .some(.bool(let b)): return b ? "true" : "false"
+        case .some(.number(let n)): return numberText(n)
+        case .some(.array(let a)): return a.map { editText($0) }.joined(separator: "\n")
+        case .some(.object(let o)): return o.keys.sorted().map { "\($0) = \(editText(o[$0]))" }.joined(separator: "\n")
+        }
+    }
+
+    /// A value as one line of prose, for "In force until restart".
+    static func display(_ value: SettingValue?) -> String {
+        switch value {
+        case .none: return "nothing set"
+        case .some(.string(let s)): return s.isEmpty ? "empty" : s
+        case .some(.bool(let b)): return b ? "on" : "off"
+        case .some(.number(let n)): return numberText(n)
+        case .some(.array(let a)): return a.isEmpty ? "empty" : a.map { display($0) }.joined(separator: ", ")
+        case .some(.object(let o)): return o.isEmpty ? "empty" : o.keys.sorted().map { "\($0) = \(display(o[$0]))" }.joined(separator: ", ")
+        }
+    }
+
+    private static func numberText(_ n: Double) -> String {
+        n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n)
+    }
+
+    /// What was typed, as the value the server takes. A number outside min and max is refused here, so
+    /// nothing is sent that the server would refuse; the server still checks it.
+    func parse(_ text: String) throws -> SettingValue {
+        switch type {
+        case "boolean":
+            return .bool(text == "true")
+        case "number":
+            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let n = Double(t), n.isFinite else { throw FeatureInputError(message: "That is not a number.") }
+            if let lo = min, n < lo { throw FeatureInputError(message: "The lowest it can be is \(Self.numberText(lo)).") }
+            if let hi = max, n > hi { throw FeatureInputError(message: "The highest it can be is \(Self.numberText(hi)).") }
+            return .number(n)
+        case "list":
+            let items = text.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            return .array(items.map { .string($0) })
+        case "map":
+            var out: [String: SettingValue] = [:]
+            for (i, raw) in text.split(whereSeparator: \.isNewline).enumerated() {
+                let line = raw.trimmingCharacters(in: .whitespaces)
+                if line.isEmpty { continue }
+                guard let eq = line.firstIndex(of: "=") else {
+                    throw FeatureInputError(message: "Line \(i + 1) needs an equals sign: heard = meant.")
+                }
+                let heard = line[..<eq].trimmingCharacters(in: .whitespaces)
+                let meant = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+                if heard.isEmpty { throw FeatureInputError(message: "Line \(i + 1) has nothing before the equals sign.") }
+                out[heard] = .string(meant)
+            }
+            return .object(out)
+        default:
+            return .string(text)
+        }
+    }
+
+    /// Has the field been changed from where it started? Text that does not parse counts as changed.
+    func isChanged(_ text: String) -> Bool {
+        if text == baselineText { return false }
+        guard let now = try? parse(text), let before = try? parse(baselineText) else { return true }
+        return now != before
+    }
+}
+
+/// `GET /api/settings`: one feature's per-person settings. `error` is set when the file could not be
+/// read (it must be fixed by hand); `unknownKeys` are kept from a newer version.
+struct FeatureForm: Codable, Hashable, Identifiable {
+    let id: String
+    let label: String
+    let about: String
+    let restartPending: Bool
+    let error: String?
+    let unknownKeys: [String]
+    let fields: [FeatureField]
+    var secrets: FeatureSecrets?
+}
+
+/// A feature's keys and tokens: never a value, only whether one is set and where from.
+struct FeatureSecrets: Codable, Hashable {
+    let restartPending: Bool
+    let error: String?
+    let fields: [FeatureSecret]
+}
+
+struct FeatureSecret: Codable, Hashable, Identifiable {
+    let key: String
+    let describe: String
+    let env: String?
+    let running: Bool
+    let next: Bool
+    let source: String
+
+    var id: String { key }
+
+    var statusLine: String {
+        switch source {
+        case "file": return "Set, saved here"
+        case "env": return "Set, from .env (\(env ?? "?"))"
+        default: return "Not set"
+        }
+    }
+}

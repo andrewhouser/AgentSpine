@@ -110,11 +110,13 @@ Off-switch: `web.searchEnabled: false` in `policy.json`. A Yes then does nothing
 
 ## Rung 4: Flights (watches)
 
-The first watch. Needs `AERODATABOX_RAPIDAPI_KEY` in `.env` and `policy.json` `"headsup": { "flights": true }`.
+The first watch. Needs the flight key (`flightKey` under Heads-up in Settings → Features, kept in
+`secrets/headsup.json` in the config folder; `AERODATABOX_RAPIDAPI_KEY` in `.env` still works) and `policy.json`
+`"headsup": { "flights": true }`.
 Settings shows exactly what is missing until both are set.
 
-First, confirm the provider's real free tier and set `HEADSUP_FLIGHT_CALLS_PER_MONTH` (default 400)
-safely under it. The digest prints "Provider budget: flights N/400 this month".
+First, confirm the provider's real free tier and set `flightCallsPerMonth` (Settings → Features → Heads-up,
+default 400) safely under it. The digest prints "Provider budget: flights N/400 this month".
 
 - [ ] One real flight, answered Yes, started a watch. The watch polls no more often than every 30
       minutes (not adjustable).
@@ -132,11 +134,12 @@ watch from its card.
 
 ## Rung 5: Drives (leave-by)
 
-Needs `TOMTOM_API_KEY`, `HEADSUP_HOME`, and `"headsup": { "travel": true }`. **Check first whether
+Needs the routing key (`routingKey`) and `home` under Heads-up in Settings → Features, and
+`"headsup": { "travel": true }`. **Check first whether
 TomTom's route call is free for your use.** If it is not, the open decision in
 `PLAN-open-work.md` is HERE's free tier, a static-speed provider, or flights only. Set
-`HEADSUP_TRAVEL_CALLS_PER_DAY` (default 1000) under whatever the real limit is, and
-`HEADSUP_LEAVE_BUFFER_MINUTES` (default 10) to what you actually want.
+`travelCallsPerDay` (default 1000) under whatever the real limit is, and `leaveBufferMinutes` (default 10) to
+what you actually want, both in the same place.
 
 - [ ] A leave-by time for a real appointment, then compare it to when you actually needed to go.
 - [ ] Over several drives, how early or late was the leave-by? Write each one down.

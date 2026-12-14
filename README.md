@@ -45,12 +45,18 @@ knowing less.
 What a feature needs to know about you (where you live for the weather, where drives start, the
 names you label yourself with in meetings, the wake word, the show's site for social posts) goes
 in that feature's own file, `settings/<id>.json`, not in `.env`, which keeps what belongs to the
-machine. Each has a committed `settings/<id>.example.json` with invented values: copy it to
-`settings/<id>.json` and edit it. `npm run setup` does not copy these, since the example values
-would switch things on for a made-up place. The old `.env` variables still work while a file is
-absent, and a value in the file wins. A file is read once, so a change takes a restart, and a
-broken one stops that feature with an error naming the file rather than quietly dropping a value.
-No tool may write them.
+machine. Change them under **Settings → Features** on the web, the Mac or the iPhone, or by hand:
+each has a committed `settings/<id>.example.json` with invented values to copy to `settings/<id>.json`.
+`npm run setup` does not copy these, since the example values would switch things on for a made-up
+place. The old `.env` variables still work while a file does not set a key, and a value in the file
+wins. A file is read once, so a change takes a restart (the form says which values are waiting for
+one), and a broken one stops that feature with an error naming the file rather than quietly dropping
+a value. No tool may write them.
+
+A feature's keys (Heads-up's flight and routing keys so far) are kept apart, in `secrets/<id>.json`
+in the config folder (`~/.config/agentspine/secrets`, beside the Google and social tokens), owner-only.
+A file anyone else can read is refused rather than used. The same Settings page sets or removes a key
+and says whether each is set and where from, never what it is.
 
 Grant it powers by editing `policy.json` (everything starts empty/denied). To let it
 control Notes, find the bundle id and add it:

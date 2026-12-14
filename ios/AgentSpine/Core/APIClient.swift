@@ -1207,6 +1207,24 @@ final class APIClient {
         )
     }
 
+    // MARK: - Feature settings
+
+    /// Every feature's per-person settings, as the form shows them.
+    func featureSettings() async throws -> [FeatureForm] {
+        try await send(request("/api/settings"), as: [FeatureForm].self)
+    }
+
+    /// Save the keys that changed; a null removes the key from the file. Answers with the whole form.
+    /// A bad value is a 400 whose sentence is the thrown `APIError.server` detail.
+    func saveFeatureSettings(_ id: String, values: [String: Any]) async throws -> FeatureForm {
+        try await send(jsonRequest("/api/settings/\(id)", method: "POST", body: ["values": values]), as: FeatureForm.self)
+    }
+
+    /// Save or remove one secret (a string, or NSNull to remove). The value is sent and not kept.
+    func saveFeatureSecrets(_ id: String, values: [String: Any]) async throws -> FeatureSecrets {
+        try await send(jsonRequest("/api/settings/\(id)/secrets", method: "POST", body: ["values": values]), as: FeatureSecrets.self)
+    }
+
     // MARK: - Weekly review
 
     /// The last 7 days of messages you can vote on. Opening it marks what it lists as seen.

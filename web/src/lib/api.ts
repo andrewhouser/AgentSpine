@@ -1,5 +1,6 @@
 import type { DecisionCard } from "./decision.ts";
 import type { Dial, DialAgreement, DialLevel, WouldHave } from "./dials.ts";
+import type { FeatureForm, FieldValue, SecretsView } from "./featureSettings.ts";
 import type { AroundLine, HistoryLine, MeetingMark } from "./moments.ts";
 import type { DueGroups, Person, PersonRow, UnplacedItem } from "./people.ts";
 import type { ProjectPage } from "./project-page.ts";
@@ -325,6 +326,8 @@ export const api = {
     post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/edit`, fields),
   /** Re-run extraction. Returns as soon as it has started; the event stream reports the end. */
   extractMeeting: (id: number) => post<{ meetingId: number; started: boolean }>(`/api/meetings/${id}/extract`),
+  /** Every feature's per-person settings (Settings → Features). Secrets come as set or not, never their values. */
+  featureSettings: () => request<FeatureForm[]>("/api/settings"),
   fileContent: (path: string) =>
     request<{ path: string; text: string; truncated: boolean }>(`/api/files/content?path=${encodeURIComponent(path)}`),
 
@@ -595,6 +598,12 @@ export const api = {
   runHeadsups: () => post<HeadsupRun>("/api/headsups/run"),
 
   runSchedule: (id: number) => post<unknown>(`/api/schedules/${id}/run`),
+  /** Set a feature's secrets; null removes one. The response says only whether each is set. */
+  saveFeatureSecrets: (id: string, values: Record<string, null | string>) =>
+    post<SecretsView>(`/api/settings/${encodeURIComponent(id)}/secrets`, { values }),
+  /** Set keys in a feature's settings file; null removes one. Applies when the dashboard restarts. */
+  saveFeatureSettings: (id: string, values: Record<string, FieldValue | null>) =>
+    post<FeatureForm>(`/api/settings/${encodeURIComponent(id)}`, { values }),
   /** Save the close-out, all of it or none. */
   saveMeetingCloseout: (id: number, plan: CloseoutPlan & { keepTranscript: boolean }) =>
     request<CloseoutSaved>(`/api/meetings/${id}/closeout`, { body: JSON.stringify(plan), method: "POST" }),

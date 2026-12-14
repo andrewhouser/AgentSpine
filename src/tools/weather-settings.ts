@@ -12,7 +12,7 @@ export const weatherSettings = defineSettings("weather", {
     default: "",
     // Kept here rather than in profile.md so it isn't restated in every run's context, and isn't sitting in a
     // tool argument in the audit log on every single call.
-    describe: "where `weather` looks when no place is named, such as \"Concord, NH\". Also where Heads-up looks for restaurants",
+    describe: "where the weather tool looks when no place is named, such as \"Concord, NH\". Also where Heads-up looks for restaurants",
     env: "DEFAULT_LOCATION",
     type: "string",
   },

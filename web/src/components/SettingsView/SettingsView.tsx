@@ -21,6 +21,7 @@ import { loadSpokenAlerts, LONG_RUN_SECONDS, saveSpokenAlerts } from "../../lib/
 import { resolveVoiceSettings, saveVoiceSettings, TIMEOUT_MAX, TIMEOUT_MIN } from "../../lib/voiceSettings.ts";
 import { CloudUsagePanel } from "../CloudUsagePanel/CloudUsagePanel.tsx";
 import { DialsPanel } from "../DialsPanel/DialsPanel.tsx";
+import { FeatureSettingsPanel } from "../FeatureSettingsPanel/FeatureSettingsPanel.tsx";
 import { HeadsupPrefsPanel } from "../HeadsupPrefsPanel/HeadsupPrefsPanel.tsx";
 import { NavOrderPanel } from "../NavOrderPanel/NavOrderPanel.tsx";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
@@ -59,6 +60,8 @@ const originLabel = (m: Memory): string => (m.origin === null ? "before provenan
 const TABS = [
   // The dials come first (section 15, R0 and R3): what it may do is the setting that matters most.
   { id: "dials", label: "What it may do" },
+  // What each feature knows about you (M3.9): beside the dials, since both replace lines once kept in .env.
+  { id: "features", label: "Features" },
   { id: "general", label: "General" },
   { id: "projects", label: "Projects" },
   { id: "memory", label: "Memory" },
@@ -563,6 +566,7 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
       )}
 
       {tab === "dials" && <DialsPanel />}
+      {tab === "features" && <FeatureSettingsPanel />}
       {tab === "menu" && <NavOrderPanel />}
 
       {tab === "system" && (

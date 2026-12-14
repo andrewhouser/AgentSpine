@@ -43,6 +43,7 @@ struct MacAssistantSettings: View {
     private enum Screen: String, CaseIterable, Identifiable {
         // Section 15, R3: what it may do comes first.
         case dials = "What it may do"
+        case features = "Features"
         case recipes = "Recipes"
         case styles = "Styles"
         case proposals = "Auto-approval proposals"
@@ -61,6 +62,7 @@ struct MacAssistantSettings: View {
         var symbol: String {
             switch self {
             case .dials: "dial.medium"
+            case .features: "slider.horizontal.3"
             case .recipes: "list.bullet.rectangle"
             case .styles: "textformat"
             case .proposals: "checkmark.shield"
@@ -97,6 +99,7 @@ struct MacAssistantSettings: View {
     @ViewBuilder private func detail(_ screen: Screen) -> some View {
         switch screen {
         case .dials: DialsView()
+        case .features: FeatureSettingsView()
         case .recipes: RecipesView()
         case .styles: StylesView()
         case .proposals: ProposalsView()

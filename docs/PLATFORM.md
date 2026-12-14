@@ -504,8 +504,8 @@ it:
 ceilings and guard floors (`src/modes.ts`), which move to `instance.json` in hub mode. Everything a feature
 needs to know about the person goes in that person's `settings/<id>.json`, checked against the schema the
 plugin declares with `settings.define`, and edited through the form every client draws from that schema.
-Secrets a plugin needs go in the home's `secrets/<id>.json` (0600), never in the settings file, so a settings
-file can be shown, diffed and backed up. Both are control files: a person's click changes them, no tool does.
+Secrets a plugin needs go in `secrets/<id>.json` (0600; in solo mode the config folder, beside the tokens), never
+in the settings file, so a settings file can be shown, diffed and backed up. Both are control files: a person's click changes them, no tool does.
 In solo mode, until a feature moves, its existing environment variables still work, and the settings file
 wins where both are set.
 
@@ -520,9 +520,24 @@ the way it always was, and one that does not parse gives the default, as before.
 `social` (`settings/social.json`: `showHost`, `showName`, which had been `SOCIAL_SHOW_HOST` and
 `SOCIAL_SHOW_NAME` in `.env` for a day). The same day `weather`, `headsup`, `checkin`, `meetings` and `voice`
 followed, each with a committed example that a test loads under its feature. A value two features need
-lives with one of them: the default place is weather's, and Heads-up reads it from there. Not built yet: the
-form, secrets per feature, and the core's own per-person values (notification triggers, approval reminders),
-which need a `settings/core.json`.
+lives with one of them: the default place is weather's, and Heads-up reads it from there.
+
+The form (Settings → Features on the web, the Mac and the iPhone) is drawn from `GET /api/settings`, which
+`src/feature-settings.ts` builds from an explicit list of features: each field's value in force, what its file
+holds, what a restart would use and where from. `POST /api/settings/:id` is the one writer (`saveSettings`): it
+checks a value as strictly as the loader does, takes null to remove a key, refuses an undeclared one, keeps one
+from a newer version, never writes over a broken or symlinked file, and writes owner-only through a fresh name
+renamed into place, like `setMode`. It does not touch the cache: a save applies at the next restart, and the
+form shows "in force until restart" for each value waiting, because social builds links at post time and the
+approval card and the post must see one host.
+
+Secrets went beside the tokens rather than into the home: `secrets/<id>.json` in the config folder
+(`SECRETS_DIR`, default `~/.config/agentspine/secrets`, `src/secrets.ts`), outside the checkout that file tools
+may be allowed to read. A file anyone else can read, or a symlink, is refused rather than used. The API says
+whether each secret is set and where from, never the value, and `POST /api/settings/:id/secrets` is its one
+writer. Heads-up's two provider keys moved first, and their call budgets went to `settings/headsup.json`. Left:
+the core's own per-person values (notification triggers, approval reminders, `CHAT_AUTO_TITLE`, `MAC_BANNER`),
+which need a `settings/core.json`, and, in hub mode, one folder of each per home.
 
 ### Out-of-process plugins
 

@@ -116,7 +116,7 @@ runner posts approved rows at their slot, with the poster image and alt text.
    ```
 
    With no `publish` key both are dry runs. Copy `settings/social.example.json` to
-   `settings/social.json` and set `showHost` (your show's site) so mentions of it become tagged links,
+   `settings/social.json` (or use Social in Settings → Features) and set `showHost` (your show's site) so mentions of it become tagged links,
    and `showName` so a poster's default alt text names the show; restart the dashboard after. A broken
    file stops the social posts with an error that names it, rather than posting without links.
 2. **Bluesky app password.** In Bluesky: Settings > Privacy and security > App passwords > Add.

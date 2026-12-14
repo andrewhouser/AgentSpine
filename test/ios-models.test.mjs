@@ -358,6 +358,7 @@ const notesSection = cut("// MARK: - Refused calls and run notes", "\n// MARK:")
 const instagramSection = cut("// MARK: - Instagram queue", "\n// MARK:");
 const clientSection = `${cut("struct Client:", "\n}\n")}\n}\n`;
 const socialSection = cut("// MARK: - Social queues (Bluesky, Threads)", "\n// MARK:");
+const featureSection = cut("// MARK: - Feature settings (the Features screen)", "\n// MARK:");
 
 // The web's sentences are in its component, so they are looked for there rather than imported.
 const igWeb = fs.readFileSync(path.join(REPO, "web/src/components/InstagramView/InstagramView.tsx"), "utf8");
@@ -565,12 +566,35 @@ const main = [
   '    print("  FAIL  refusals, notes, clients, Instagram or social threw: \\(error)")',
   "    failed += 1",
   "}",
+  "do {",
+  "    let features = try dec.decode([FeatureForm].self, from: load(CommandLine.arguments[19]))",
+  '    check("the Features form decodes, every feature of it", features.count == 6 && features.map(\\.id).contains("headsup"), "\\(features.count)")',
+  '    let hf = features.first(where: { $0.id == "headsup" })!',
+  '    let ex = hf.fields.first(where: { $0.key == "excludeCalendars" })!',
+  '    check("saved and next are kept apart, and a form starts from saved", ex.saved != ex.next && ex.baseline == ex.saved && ex.baselineText == "Work Shifts\\nFamily Chores", ex.baselineText)',
+  '    let lm = hf.fields.first(where: { $0.key == "leaveBufferMinutes" })!',
+  '    check("a number has its bounds and refuses outside them", lm.min == 0 && lm.max == 240 && (try? lm.parse("241")) == nil && (try? lm.parse("-1")) == nil && (try? lm.parse("15")) == .number(15) && (try? lm.parse("x")) == nil)',
+  '    check("an untouched field is not a change, an edited one is", !lm.isChanged(lm.baselineText) && lm.isChanged("99") && lm.isChanged("999"))',
+  '    check("a list is one item per line and blank lines go", (try? ex.parse(" a \\n\\n b ")) == .array([.string("a"), .string("b")]))',
+  '    let mf = features.first(where: { $0.id == "meetings" })!.fields.first(where: { $0.key == "corrections" })!',
+  '    check("a map is heard = meant, and a line without = is refused", mf.baselineText == "PLOD = Claude\\nVardant = Guardant" && (try? mf.parse(mf.baselineText)) == mf.saved && (try? mf.parse("oops")) == nil)',
+  '    let cf = features.first(where: { $0.id == "checkin" })!.fields.first(where: { $0.key == "pushDetail" })!',
+  '    check("a choice carries its choices", cf.choices == ["senders", "subjects"] && cf.sourceLine == "Saved here")',
+  '    let vf = features.first(where: { $0.id == "voice" })!.fields.first(where: { $0.key == "wakeSoundsAlike" })!',
+  '    check("a switch decodes as a switch", vf.saved == .bool(true) && vf.baselineText == "true" && vf.defaultValue == .bool(true))',
+  '    let sec = hf.secrets!.fields',
+  '    check("secrets carry a status and never a value", sec.count == 2 && sec[0].statusLine == "Set, from .env (AERODATABOX_RAPIDAPI_KEY)" && sec[1].statusLine == "Not set")',
+  '    check("a feature without secrets decodes to nil", features.first(where: { $0.id == "weather" })!.secrets == nil)',
+  "} catch {",
+  '    print("  FAIL  the Features form threw: \\(error)")',
+  "    failed += 1",
+  "}",
   'print("RESULT \\(passed) \\(failed)")',
   "exit(failed == 0 ? 0 : 1)",
 ].join("\n");
 
 const swiftFile = path.join(root, "decode.swift");
-fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + instagramSection + "\n" + socialSection + main);
+fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + instagramSection + "\n" + socialSection + "\n" + featureSection + main);
 
 // --- compile and run ---
 const binary = path.join(root, "decode");
@@ -608,6 +632,7 @@ try {
     path.join(root, "clients.json"),
     path.join(root, "instagram.json"),
     path.join(root, "social.json"),
+    path.join(REPO, "test", "fixtures", "settings-features.json"),
   ], {
     encoding: "utf8",
   });

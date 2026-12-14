@@ -1,0 +1,214 @@
+/* Matches the Settings section chrome (SettingsView.module.css), and the dials' pill control for a fixed choice. */
+.subhead {
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 26px 0 8px;
+  padding-top: 18px;
+  text-transform: uppercase;
+}
+
+.note {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin: 0 0 12px;
+  max-width: 70ch;
+}
+
+.card {
+  border-bottom: 1px solid var(--border);
+  padding: 14px 0 18px;
+}
+
+.title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.about {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin: 2px 0 12px;
+  max-width: 70ch;
+}
+
+.field {
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  margin-bottom: 12px;
+}
+
+.key {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  padding-top: 6px;
+}
+
+.control {
+  max-width: 38rem;
+  min-width: 0;
+}
+
+.input {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-sizing: border-box;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 6px 9px;
+  width: 100%;
+}
+
+textarea.input {
+  resize: vertical;
+}
+
+.toggle {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.875rem;
+  gap: 6px;
+  padding-top: 5px;
+}
+
+.choices {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  display: inline-flex;
+  padding: 2px;
+}
+
+.choice {
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 4px 14px;
+}
+
+.choiceOn {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.hint {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin-top: 4px;
+}
+
+.source {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.link {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 0.75rem;
+  margin-left: 10px;
+  padding: 0;
+}
+
+.pending {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  margin: 0 0 12px;
+  padding: 6px 10px;
+}
+
+.pendingLine {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.error {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  font-size: 0.8125rem;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+}
+
+.fieldError {
+  color: var(--danger);
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.primary,
+.plain {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 6px 14px;
+  white-space: nowrap;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.plain {
+  background: none;
+  border-color: var(--border-strong);
+  color: var(--text-dim);
+}
+
+.primary:disabled,
+.plain:disabled {
+  opacity: 0.55;
+}
+
+.plain:hover:not(:disabled) {
+  background: var(--bg-inset);
+  color: var(--text);
+}
+
+.secrets {
+  margin-top: 16px;
+}
+
+.secretsHead {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.secretInput {
+  display: flex;
+  gap: 8px;
+}
+
+@media (width <= 640px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .key {
+    padding-top: 0;
+  }
+}
