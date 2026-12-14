@@ -59,6 +59,8 @@ const clampPriority = (p: unknown): 1 | 2 | 3 | 4 | 5 => {
 
 export const notifyTool: Tool = {
   name: "notify",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Send the user a notification (their phone if push is set up, otherwise a Mac banner). " +
     "This is for reaching someone who is NOT here — an unattended job that found something: " +
@@ -112,7 +114,10 @@ export const notifyTool: Tool = {
       const verdict = await judge(
         "Does this notification justify overriding Do Not Disturb and interrupting the user right now?",
         `Title: ${title}\nBody: ${body}`,
-        { fallback: true }, // unreachable model must not silently swallow an urgent alert
+        // Unreachable model must not silently swallow an urgent alert. The body was written inside this run, so it is
+        // as private as the run (M1.15): a pinned run's judgment is private, and judge() seals a private one, so it
+        // stays on a local model. With no run to ask about, private: nothing showed otherwise.
+        { fallback: true, sensitivity: ctx?.runId == null || store.runPin(ctx.runId) != null ? "private" : "normal" },
       );
       if (!verdict.yes) {
         priority = 3;

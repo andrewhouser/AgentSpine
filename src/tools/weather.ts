@@ -191,6 +191,8 @@ export const snowInches = (forecast: any, index: number): number => {
 
 export const weather: Tool = {
   name: "weather",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Current conditions and a short forecast for a place, by name (e.g. 'Asheville, NC'). " +
     `Omit the location to use the configured default${defaultLocationForDescription() ? ` (${defaultLocationForDescription()})` : ""}. ` +

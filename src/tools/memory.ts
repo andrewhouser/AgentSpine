@@ -23,6 +23,8 @@ const always = (_p: Policy): PolicyDecision => ({ allowed: true, reason: "local 
 
 export const memorySave: Tool = {
   name: "memory_save",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Store a durable fact in long-term memory for future runs. From a scheduled run, or after this conversation has read an email, a page or a file, it waits for the user's review first.",
   argsSchema: '{ "text": string, "kind"?: string }',

@@ -3,9 +3,12 @@
  *
  * The record lives in the home's policy, under one key, `acceptance`:
  *
- *     "acceptance": { "cloud": { "mail": { "at": "2026-12-13T21:04:00.000Z" } } }
+ *     "acceptance": { "cloud": { "mail": { "at": "2026-12-13T21:04:00.000Z", "host": "api.openai.com" } } }
  *
- * provider id -> source kind -> the date a person turned it on. Turning one off removes it (the data log
+ * provider id -> source kind -> the date a person turned it on, and the host the provider pointed at then. The host is
+ * what was accepted (M1.15): a provider id is only a slot in `.env`, and pointing `CLOUD_LLM_URL` at another company
+ * must not carry "mail accepted" over to it. An entry whose host is not the provider's host now, or that has none (one
+ * written before the host was recorded), reads as not accepted until a person turns it on again. Turning one off removes it (the data log
  * keeps that it was ever on). Off by default: no key, nothing accepted, and today's behaviour exactly.
  *
  * Two halves with different rules:
@@ -29,7 +32,33 @@ import { POLICY_PATH } from "./config.ts";
 import { isSourceKind, KIND_LABELS, SOURCE_KINDS } from "./source-kinds.ts";
 import type { SourceKind } from "./source-kinds.ts";
 
-export type AcceptanceRecord = Record<string, Partial<Record<SourceKind, { at: string }>>>;
+export type AcceptanceEntry = { at: string; host?: string };
+export type AcceptanceRecord = Record<string, Partial<Record<SourceKind, AcceptanceEntry>>>;
+
+/** `host:port` of an address, lower-cased, or null when it does not parse. */
+export const hostOfUrl = (url: string): null | string => {
+  try {
+    return new URL(url).host.toLowerCase() || null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Where each provider points now, as `.env` declared it. Told by src/tiers.ts when it builds the provider list; a
+ * provider nobody registered has no host, and nothing is accepted for it.
+ */
+const hosts = new Map<string, string>();
+export const registerProviderHosts = (list: readonly { baseUrl: string; id: string }[]): void => {
+  hosts.clear();
+  for (const p of list) {
+    const h = hostOfUrl(p.baseUrl);
+    if (h) hosts.set(p.id, h);
+  }
+};
+export const providerHost = (provider: string): null | string => hosts.get(provider) ?? null;
+
+const validHost = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 255;
 
 /** A provider id as `.env` and the provider list spell it. A service name ("meeting extraction", "endpoint:embeddings") never is. */
 const PROVIDER_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -42,10 +71,10 @@ const clean = (raw: unknown): AcceptanceRecord => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const [provider, kinds] of Object.entries(raw as Record<string, unknown>)) {
     if (!PROVIDER_ID.test(provider) || !kinds || typeof kinds !== "object" || Array.isArray(kinds)) continue;
-    const row: Partial<Record<SourceKind, { at: string }>> = {};
+    const row: Partial<Record<SourceKind, AcceptanceEntry>> = {};
     for (const [kind, entry] of Object.entries(kinds as Record<string, unknown>)) {
-      const at = (entry as { at?: unknown } | null)?.at;
-      if (isSourceKind(kind) && validDate(at)) row[kind] = { at };
+      const { at, host } = (entry as { at?: unknown; host?: unknown } | null) ?? {};
+      if (isSourceKind(kind) && validDate(at)) row[kind] = validHost(host) ? { at, host } : { at };
     }
     if (Object.keys(row).length) out[provider] = row;
   }
@@ -70,10 +99,13 @@ export const readAcceptance = (): AcceptanceRecord => {
 };
 
 /** Has this home accepted `provider` for private content of `kind`? The rail's question; see the header. */
-export const isAccepted = (provider: string, kind: string | undefined): boolean =>
-  isSourceKind(kind) && PROVIDER_ID.test(provider) && readAcceptance()[provider]?.[kind] !== undefined;
+export const isAccepted = (provider: string, kind: string | undefined): boolean => {
+  if (!isSourceKind(kind) || !PROVIDER_ID.test(provider)) return false;
+  const host = providerHost(provider);
+  return host !== null && readAcceptance()[provider]?.[kind]?.host === host;
+};
 
-export type SetAcceptanceResult = { ok: true; record: Partial<Record<SourceKind, { at: string }>> } | { error: string; ok: false };
+export type SetAcceptanceResult = { ok: true; record: Partial<Record<SourceKind, AcceptanceEntry>> } | { error: string; ok: false };
 
 /**
  * Turn one kind on or off for one provider, and write the policy. The caller (the dashboard route) has
@@ -83,6 +115,8 @@ export type SetAcceptanceResult = { ok: true; record: Partial<Record<SourceKind,
 export const setAcceptance = (provider: string, kind: string, on: boolean, when: Date = new Date()): SetAcceptanceResult => {
   if (!PROVIDER_ID.test(provider)) return { error: "not a provider id", ok: false };
   if (!isSourceKind(kind)) return { error: `kind must be one of ${SOURCE_KINDS.join(", ")}`, ok: false };
+  const host = providerHost(provider);
+  if (on && host === null) return { error: "that provider has no address to accept", ok: false };
   let policy: Record<string, unknown>;
   try {
     // A symlink is refused, as settings files are: the rename below would replace the link, not its target,
@@ -97,7 +131,8 @@ export const setAcceptance = (provider: string, kind: string, on: boolean, when:
   }
   const record = clean(policy.acceptance);
   const row = { ...record[provider] };
-  if (on) row[kind] = row[kind] ?? { at: when.toISOString() };
+  // Turning on again keeps the first date, unless the provider now points somewhere else: that is a new acceptance.
+  if (on) row[kind] = row[kind]?.host === host ? row[kind] : { at: when.toISOString(), host: host! };
   else delete row[kind];
   if (Object.keys(row).length) record[provider] = row;
   else delete record[provider];
@@ -118,7 +153,17 @@ export const setAcceptance = (provider: string, kind: string, on: boolean, when:
 };
 
 /** One provider's acceptance as a screen shows it: every kind, in order, on or off, with the date it was turned on. */
-export const acceptanceView = (provider: string): { at: null | string; kind: SourceKind; label: string; on: boolean }[] => {
+export const acceptanceView = (
+  provider: string,
+): { acceptedHost: null | string; at: null | string; kind: SourceKind; label: string; on: boolean }[] => {
   const row = readAcceptance()[provider] ?? {};
-  return SOURCE_KINDS.map((kind) => ({ at: row[kind]?.at ?? null, kind, label: KIND_LABELS[kind], on: row[kind] !== undefined }));
+  // `on` is what the rail does now; `acceptedHost` is where a person accepted it, so a screen can say "accepted for
+  // api.example.com, which this provider no longer points at" (M1.15).
+  return SOURCE_KINDS.map((kind) => ({
+    acceptedHost: row[kind] ? (row[kind]!.host ?? null) : null,
+    at: row[kind]?.at ?? null,
+    kind,
+    label: KIND_LABELS[kind],
+    on: isAccepted(provider, kind),
+  }));
 };

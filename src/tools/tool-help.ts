@@ -14,6 +14,8 @@ const MAX_NAMES = 6;
 
 export const toolHelp: Tool = {
   name: "tool_help",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Read the full instructions and argument shape for tools listed in one line under \"More tools\". Give their " +
     `names (at most ${MAX_NAMES}). Call it before using such a tool for the first time.`,

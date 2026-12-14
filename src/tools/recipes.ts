@@ -36,6 +36,8 @@ const proposal = (f: recipes.RecipeFields): string => {
 
 export const recipeSave: Tool = {
   name: "recipe_save",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Save the method from THIS conversation as a named recipe the user can ask for later " +
     "(\"run pi-brief\"). Use it when the user says to save, keep or remember how something " +
@@ -79,6 +81,8 @@ export const recipeSave: Tool = {
 
 export const recipeUse: Tool = {
   name: "recipe_use",
+  // A recipe was learned from a run that may have read anything, so its text is private of a kind it cannot say (M1.15).
+  privateOutput: true,
   description:
     "Read a saved recipe by name to follow its steps. Use when the user's request fits a recipe " +
     "in the saved-recipes list, or names one that isn't already shown in full.",
@@ -104,6 +108,7 @@ export const recipeUse: Tool = {
 
 export const recipeList: Tool = {
   name: "recipe_list",
+  privateOutput: true,
   description: "List the saved recipes: name, what each is for, and how often it has been used.",
   argsSchema: "{}",
   classify: (): ClassifiedAction => ({ reversibility: "reversible", target: "recipes", summary: "List saved recipes" }),

@@ -91,6 +91,8 @@ export const meetingList: Tool = {
 
 export const meetingTag: Tool = {
   name: "meeting_tag",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Add or remove tags on a recorded meeting. add and remove are lists of short labels like " +
     "\"standup\" or \"hooks\"; tags are case-insensitive.",

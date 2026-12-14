@@ -1631,7 +1631,9 @@ export const runStepCountsSince = (sinceIso: string): { task: string | null; ste
     .all(sinceIso) as { task: string | null; steps: number }[];
 
 export const memoriesSince = (sinceIso: string): any[] =>
-  db.prepare("SELECT id, ts, kind, text FROM memories WHERE ts >= ? ORDER BY id").all(sinceIso);
+  // `*` and not a list: cloud_safe and sealed are added by rag.ts, which a CLI digest may not have loaded. Absent, they
+  // read as private and sealed (src/digest.ts), which is the safe side.
+  (db.prepare("SELECT * FROM memories WHERE ts >= ? ORDER BY id").all(sinceIso) as any[]).map(({ embedding: _e, ...m }) => m);
 
 // --- confirmation queue ---
 /**

@@ -224,6 +224,8 @@ export const formatAlerts = (label: string, alerts: Alert[]): string => {
 
 export const weatherAlerts: Tool = {
   name: "weather_alerts",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Check the forecast for genuinely notable weather and report only what crosses a " +
     "threshold: dangerous heat or cold, a sharp cold snap, heavy snow, thunderstorms, or " +

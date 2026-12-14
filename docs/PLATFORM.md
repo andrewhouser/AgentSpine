@@ -334,7 +334,9 @@ The rail is then stated on the class, not on a tier's name:
 - **Acceptance** is per home, per provider and per kind of source (mail, calendar, files, meetings, project
   sources, memories), off by default, recorded with its date in the home's policy by a person's click and
   never by a tool. This is the per-source opt-in that PLAN-open-work A5 proposed. With nothing accepted, the
-  behaviour is today's. Built (M1.10, `src/acceptance.ts`): `policy.acceptance` is provider -> kind -> `{ at }`.
+  behaviour is today's. Built (M1.10, `src/acceptance.ts`): `policy.acceptance` is provider -> kind -> `{ at, host }`.
+  The host is the provider's address when it was accepted (M1.15): an entry whose host is not where the provider
+  points now, or that has none, reads as not accepted, so moving `CLOUD_LLM_URL` to another company carries nothing over.
   A run's content carries every kind it has read, and a cloud provider takes it only when the home accepted
   that provider for all of them; content that cannot say its kind is never accepted, and a direct endpoint
   (embeddings, speech, images, meeting extraction) is never an accepted provider.

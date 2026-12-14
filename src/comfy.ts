@@ -132,7 +132,7 @@ async function uploadSource(base: string, bytes: Buffer): Promise<void> {
   form.append("image", new Blob([new Uint8Array(bytes)]), "source.png");
   form.append("subfolder", "agentspine");
   form.append("overwrite", "true");
-  await json(await fetch(`${base}/upload/image`, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) }));
+  await json(await fetch(`${base}/upload/image`, { method: "POST", body: form, redirect: "error", signal: AbortSignal.timeout(30_000) }));
 }
 
 // Progress is a courtesy on top of /history, which stays the only judge of done. If the socket
@@ -202,6 +202,8 @@ async function submitAndPoll(base: string, graph: Graph, clientId: string, deadl
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ prompt: graph, client_id: clientId }),
+      // Not followed (M1.15): the prompt and the picture go only to the address the rail judged.
+      redirect: "error",
       signal: AbortSignal.timeout(15_000),
     }),
   );

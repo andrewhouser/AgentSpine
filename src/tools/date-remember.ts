@@ -16,6 +16,8 @@ const parse = parseDateArgs;
 
 export const dateRemember: Tool = {
   name: "date_remember",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   confirmWhenUnattended: true,
   description:
     "Remember a recurring birthday or anniversary so Heads-up can mention it ahead of time each year. Use when the " +

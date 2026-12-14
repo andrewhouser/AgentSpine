@@ -132,6 +132,8 @@ export const runCalendarWrite = async (a: WriteArgs, policy: Policy, deps: Calen
 
 export const calendarWrite: Tool = {
   name: "calendar_write",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     'Create or update an all-day event on a named calendar, normally "Bills". action "create" needs title and date (YYYY-MM-DD) ' +
     'and adds an email reminder remindDaysBefore days ahead (default 2). action "update" needs eventId and any of title, date, description. ' +

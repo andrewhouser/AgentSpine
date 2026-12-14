@@ -18,6 +18,8 @@ const line = (c: ReturnType<typeof upsertClient>): string =>
 
 export const clientUpsert: Tool = {
   name: "client_upsert",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Create a client/contact or update the one with this name. Fields: email, status (active | lead | paused | done), " +
     "next_action with next_action_due (plain words or ISO), and note (appended with today's date, never replacing notes). " +
@@ -49,6 +51,8 @@ export const clientUpsert: Tool = {
 
 export const clientList: Tool = {
   name: "client_list",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description: "List clients with their status and next action (soonest first). status filters: active | lead | paused | done | all.",
   argsSchema: '{ "status"?: string }',
   classify: classify("List clients"),
@@ -61,6 +65,8 @@ export const clientList: Tool = {
 
 export const timeLog: Tool = {
   name: "time_log",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Record time spent. Give minutes or hours, optionally a client (by name) and a note; date defaults to today (YYYY-MM-DD).",
   argsSchema: '{ "minutes"?: number, "hours"?: number, "client"?: string, "note"?: string, "date"?: string }',
@@ -83,6 +89,8 @@ export const timeLog: Tool = {
 
 export const timeReportTool: Tool = {
   name: "time_report",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description: "Total time logged per client over the last N days (default 30), most first.",
   argsSchema: '{ "days"?: number, "client"?: string }',
   classify: classify("Report time"),

@@ -52,6 +52,7 @@ import path from "node:path";
 
 import { storeImage, UnsupportedImageError } from "../attachments.ts";
 import { expand, readableGate } from "../fs-scope.ts";
+import { pathMark } from "../projects/store.ts";
 import * as store from "../memory/store.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool, ToolContext } from "../types.ts";
 import { look, NoVisionError, visionConfigured } from "../vision.ts";
@@ -63,6 +64,8 @@ interface Args {
 
 export const lookAtFile: Tool = {
   name: "look_at_file",
+  // The same gate and the same mark as read_file: what a vision model says about a file is the file (M1.15).
+  privateOutput: (a: any) => pathMark(expand(a?.path ?? "")),
   description:
     "Look at an image file on disk and answer a question about it — a screenshot you just " +
     "took, a chart a script rendered, a photo in a folder. Use it to check whether something " +

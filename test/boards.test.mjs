@@ -71,7 +71,7 @@ check("deleting a note", [boards.deleteNote(c), boards.getNote(c)], [true, undef
 
 console.log("\nthe tools\n");
 check("all three are registered", ["board_read", "board_add", "board_update"].map((n) => Boolean(registry[n])), [true, true, true]);
-check("reading pins the run to the local model", [boardRead.privateOutput, boardAdd.privateOutput, boardUpdate.privateOutput], [true, undefined, undefined]);
+check("reading pins the run to the local model", [boardRead.privateOutput, boardAdd.privateOutput, boardUpdate.privateOutput], [true, false, false]);
 check("reading is observed, not applied", READ_ONLY_TOOLS.has("board_read"), true);
 check("every call is reversible", [boardRead, boardAdd, boardUpdate].map((t) => t.classify({}, {}).reversibility), ["reversible", "reversible", "reversible"]);
 

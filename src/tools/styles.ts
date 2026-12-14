@@ -16,6 +16,8 @@ import type { ClassifiedAction, PolicyDecision, Tool } from "../types.ts";
 
 export const styleLearn: Tool = {
   name: "style_learn",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Learn a writing style from the user's own sent mail, so drafts sound like them. Use it when the user asks you to " +
     "learn, build or update a style (for example \"learn my casual style\" or \"learn how I write to clients\"). " +
@@ -52,6 +54,8 @@ export const styleLearn: Tool = {
 
 export const styleFor: Tool = {
   name: "style_for",
+  // A style note is distilled from sent mail (style_learn), so it carries that kind (M1.15).
+  privateOutput: { kinds: ["mail"] },
   description:
     "Before writing a draft email in the user's voice, ask which writing style applies and read it. Pass `to` (the recipient " +
     "address or addresses). Code chooses the style from rules the user set, then their default; you do not choose. " +

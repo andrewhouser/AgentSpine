@@ -322,6 +322,8 @@ const run = async (args: Args, ctx: ToolContext): Promise<string> => {
 
 export const browserControl: Tool = {
   name: "browser",
+  // A page in the person's own browser can be their bank or their inbox: private of a kind it cannot say (M1.15).
+  privateOutput: true,
   description:
     "Control Chrome (headless by default). Navigate, read page text, type, click, submit. " +
     "Risky clicks and submits require user confirmation.",

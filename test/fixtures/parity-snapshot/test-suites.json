@@ -110,6 +110,8 @@
   "test/confirm-race.test.mjs",
   "test/state-namespace.test.mjs",
   "test/private-output.test.mjs",
+  "test/tool-marks.test.mjs",
+  "test/subagent-frame.test.mjs",
   "test/harness.test.mjs",
   "test/workspace-instructions.test.mjs",
   "test/harness-behaviour.test.mjs",

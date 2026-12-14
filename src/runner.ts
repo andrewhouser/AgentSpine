@@ -62,6 +62,8 @@ import { projectWriteDir, setWriteDefault, writeDefaultDir } from "./tools/write
 import { areaMapFor } from "./area-map.ts";
 import { stallNote, unwatchRun, watchRun } from "./stall.ts";
 import { CloudCapError } from "./cloud-cap.ts";
+import { LLMError } from "./llm.ts";
+import { RailRefusal } from "./providers.ts";
 import { notify } from "./notify.ts";
 import { clearStop, isStopRequested, StoppedError, throwIfStopped } from "./stop.ts";
 import * as store from "./memory/store.ts";
@@ -839,7 +841,10 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
       // Except a cloud-cap stop: guardCloudCall already pushed once for that cap and period, and
       // a schedule that retries every few minutes would otherwise push once per attempt.
       if (NOTIFY_ON_FAILURE && (isUnattended(kind) || opts.notifyOnFinish) && !(err instanceof CloudCapError)) {
-        void notify(`Run failed: ${task.slice(0, 60)}`, msg.slice(0, 500), {
+        // A model failure is not quoted to the phone (M1.15): its text keeps what each provider answered, and a provider
+        // can quote the request back. The run keeps all of it. A refusal by the rail says only what it refused, so it is.
+        const pushed = err instanceof LLMError && !(err instanceof RailRefusal) ? "No model could answer it. What each one said is on the run." : msg;
+        void notify(`Run failed: ${task.slice(0, 60)}`, pushed.slice(0, 500), {
           kind: scheduleKind(opts.scheduleId),
           priority: 4,
           source: "run",

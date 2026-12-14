@@ -195,6 +195,8 @@ const httpEmbedder = (): Embedder => async (text: string) => {
       ...(EMBEDDINGS_API_KEY ? { Authorization: `Bearer ${EMBEDDINGS_API_KEY}` } : {}),
     },
     body: JSON.stringify({ model: EMBEDDINGS_MODEL, input: text }),
+    // Not followed (M1.15): the rail classed EMBEDDINGS_URL, and a 307 would re-send the text somewhere it did not.
+    redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new Error(`embeddings endpoint HTTP ${res.status}`);

@@ -110,5 +110,66 @@ for (const [label, wrong] of [["same length", sameLength], ["shorter", TOKEN.sli
 }
 check("no token at all", await status("GET", "/api/status"), 401);
 
+/*
+ * With NO token (the .env.example default), M1.15: a change is taken only from this server's own origin, port included,
+ * and accepting a cloud provider for private content not from a program with no Origin at all. Before, any page served
+ * from localhost on any port (any dev server on this machine) could turn on "mail accepted" with one fetch. A second
+ * server in its own process, because the token is read once at load.
+ */
+console.log("\nno token: who may accept a cloud provider\n");
+{
+  const { spawn } = await import("node:child_process");
+  const fs = await import("node:fs");
+  const http = await import("node:http");
+  let port2 = await freePort();
+  while (port2 === 8787 || port2 === PORT) port2 = await freePort();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-auth-notoken-"));
+  const policyPath = path.join(dir, "policy.json");
+  fs.writeFileSync(policyPath, fs.readFileSync(new URL("../policy.example.json", import.meta.url)));
+  const child = spawn(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(new URL("../src/server.ts", import.meta.url).href)});`], {
+    env: {
+      ...process.env,
+      APNS_KEY_PATH: "",
+      CLOUD_LLM_URL: "https://cloud.harbor.test/v1",
+      DASHBOARD_HOST: "127.0.0.1",
+      DASHBOARD_PORT: String(port2),
+      DASHBOARD_TOKEN: "",
+      LOCAL_LLM_URL: "http://127.0.0.1:9/v1",
+      OPENAI_API_KEY: "sk-test-not-a-key",
+      POLICY_PATH: policyPath,
+      SPINE_DB_PATH: path.join(dir, "t.db"),
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let errText = "";
+  child.stderr.on("data", (c) => (errText += c));
+  /** One POST with exactly these headers (Node's fetch would add or refuse some), answering the status. */
+  const post = (route, headers, body = '{"kind":"mail","on":true}') =>
+    new Promise((resolve) => {
+      const req = http.request({ headers: { "content-type": "application/json", ...headers }, host: "127.0.0.1", method: "POST", path: route, port: port2 }, (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode));
+      });
+      req.on("error", () => resolve(0));
+      req.end(body);
+    });
+  const own = `http://127.0.0.1:${port2}`;
+  // Up when it answers at all.
+  for (let i = 0; i < 100 && (await post("/api/conversations", {}, "{}")) === 0; i++) await new Promise((r) => setTimeout(r, 100));
+  const accepted = () => JSON.parse(fs.readFileSync(policyPath, "utf8")).acceptance?.cloud?.mail !== undefined;
+
+  check("a page on another localhost port is refused", await post("/api/providers/cloud/acceptance", { origin: "http://localhost:5173" }), 403);
+  check("  and nothing was accepted", accepted(), false);
+  check("127.0.0.1 on another port is refused", await post("/api/providers/cloud/acceptance", { origin: "http://127.0.0.1:3000" }), 403);
+  check("a program with no Origin is refused on this route", await post("/api/providers/cloud/acceptance", {}), 403);
+  check("  and nothing was accepted", accepted(), false);
+  check("a program with no Origin may still use the other routes", await post("/api/conversations", {}, "{}"), 200);
+  check("another localhost port may not use them either", await post("/api/conversations", { origin: "http://localhost:5173" }, "{}"), 403);
+  check("the dashboard's own origin may accept", await post("/api/providers/cloud/acceptance", { origin: own }), 200);
+  check("  and then it is accepted", accepted(), true);
+  child.kill();
+  if (failed && errText) console.log(errText.slice(-2000));
+}
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);

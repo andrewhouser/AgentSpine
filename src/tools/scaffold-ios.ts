@@ -194,6 +194,8 @@ const projectDir = (a: Args): string => resolveArg(a?.dir || a?.name || "");
 
 export const scaffoldIosApp: Tool = {
   name: "scaffold_ios_app",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Create a complete, buildable iOS app project: project.yml, the .xcodeproj, Info.plist, an asset " +
     "catalog, a SwiftUI app + ContentView, and optionally a unit-test target and a push entitlement. " +

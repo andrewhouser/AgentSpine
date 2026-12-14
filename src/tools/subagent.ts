@@ -41,6 +41,8 @@ import { getAgent, loadAgents } from "../agents.ts";
 import { tagUntrusted } from "../audit.ts";
 import { SUBAGENT_MAX_DEPTH } from "../config.ts";
 import { publish } from "../events.ts";
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import * as store from "../memory/store.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
@@ -59,21 +61,34 @@ interface Frame {
   parentTools: string[];
 }
 
-let frame: Frame = { budgetRunId: null, depth: 0, parentRunId: null, parentTools: [] };
+/**
+ * Per run, not per process (M1.15). This was one module-level value that `runner.ts` overwrote at the start of every
+ * run, and a background run that paused for a chat (`yieldToPerson`, src/queue.ts) came back to the CHAT's frame: its
+ * next delegation filed the child under the chat's (finished) root, so the child started without the caller's pin,
+ * its own private reads pinned a root nobody was using any more, and its tool ceiling was the chat's empty one, which
+ * means none. Async context follows each run through its awaits, a pause included; the plain value is only for code
+ * outside any run (a test, the command line).
+ */
+const NO_FRAME: Frame = { budgetRunId: null, depth: 0, parentRunId: null, parentTools: [] };
+const frames = new AsyncLocalStorage<Frame>();
+let outside: Frame = NO_FRAME;
 
-/** Set by `runner.ts`/`runAgent` before a loop starts, so this tool knows who is calling. */
+/** Set by `runner.ts` before a loop starts, so this tool knows who is calling. Holds for the rest of that run. */
 export const setFrame = (next: Frame): Frame => {
-  const previous = frame;
-  frame = next;
+  const previous = currentFrame();
+  frames.enterWith(next);
+  outside = next;
   return previous;
 };
 
-export const currentFrame = (): Frame => frame;
+export const currentFrame = (): Frame => frames.getStore() ?? outside;
 
 const agentNames = (): string[] => Object.keys(loadAgents());
 
 export const subagent: Tool = {
   name: "subagent",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   get description() {
     const agents = loadAgents();
     const list = Object.values(agents)
@@ -107,7 +122,7 @@ export const subagent: Tool = {
     const name = String(a?.agent ?? "");
     if (!getAgent(name))
       return { allowed: false, reason: `no such unit ${JSON.stringify(name)}. Available: ${agentNames().join(", ") || "none"}` };
-    if (frame.depth >= SUBAGENT_MAX_DEPTH)
+    if (currentFrame().depth >= SUBAGENT_MAX_DEPTH)
       return { allowed: false, reason: `delegation depth limit (${SUBAGENT_MAX_DEPTH}) reached` };
     return { allowed: true, reason: "unit exists and delegation is permitted" };
   },
@@ -118,12 +133,20 @@ export const subagent: Tool = {
     const task = String(a?.task ?? "").trim();
     if (!task) return "ERROR: `task` is required — the unit cannot see this conversation.";
 
-    // Captured before the frame is swapped below: these events describe the delegation and
-    // belong to the run that ASKED for it, which is what lets the UI nest the child card
-    // under its caller. Reading them off `frame` after the swap would file them under the
-    // child itself, where nothing is listening.
-    const callerRunId = frame.parentRunId;
-    const budgetRunId = frame.budgetRunId;
+    // Who is calling is the run the broker says it is, not whatever frame is current: the frame is trusted only when it
+    // is that run's own (M1.15). A scheduled run that paused for a chat used to resume holding the chat's frame, and
+    // filed its next unit under the chat's root, outside its own pin. A top-level run with no frame of its own (an
+    // eval, a caller that never set one) gets the frame runner.ts would have given it; a unit's own run always has
+    // one (`frames.run` below), so a unit without it cannot say what its caller may reach, and nothing is delegated.
+    let frame = currentFrame();
+    if (ctx?.runId != null && frame.parentRunId !== ctx.runId) {
+      if (store.getRun(ctx.runId)?.parent_run_id != null)
+        return "ERROR: the unit was not started: this run's delegation context is not its own. Continue without it.";
+      frame = { budgetRunId: store.rootRunId(ctx.runId), depth: 0, parentRunId: ctx.runId, parentTools: [] };
+    }
+    const callerRunId = ctx?.runId ?? frame.parentRunId;
+    // The root by the run's recorded parents, so the child shares the caller's pin and allowance whatever is current.
+    const budgetRunId = callerRunId != null ? store.rootRunId(callerRunId) : frame.budgetRunId;
 
     // Constraint 2: intersection. An empty `parentTools` means the caller is a top-level
     // run holding the whole registry, so the definition's own list is the only limit. At
@@ -144,12 +167,12 @@ export const subagent: Tool = {
     store.beginRun(childRunId);
     publish(callerRunId, { agent: def.name, childRunId, task, tier: def.tier, type: "subagent_start" });
 
-    const outer = setFrame({
+    const childFrame: Frame = {
       budgetRunId,
       depth: frame.depth + 1,
       parentRunId: childRunId,
       parentTools: tools,
-    });
+    };
 
     // Imported here rather than at the top because the dependency is a cycle: this tool
     // needs the agent loop, the loop needs the tool registry, and the registry needs this
@@ -165,7 +188,7 @@ export const subagent: Tool = {
     const harness = parentHarness ? childHarness(parentHarness, { runId: childRunId, tier: def.tier, tools }) : undefined;
 
     try {
-      const { summary, steps, trace } = await runAgent(task, ctx.policy, childRunId, {
+      const { summary, steps, trace } = await frames.run(childFrame, () => runAgent(task, ctx.policy, childRunId, {
         // Constraint 4: the ROOT run's id, so one allowance is shared by the whole tree.
         budgetRunId,
         context: def.instructions ? [def.instructions] : [],
@@ -180,7 +203,7 @@ export const subagent: Tool = {
         projectId: ctx.run?.projectId ?? null,
         tier: def.tier,
         tools,
-      });
+      }));
       store.saveTrace(childRunId, trace);
       store.finishRun(childRunId, "ok", summary);
       publish(callerRunId, { childRunId, status: "ok", steps, summary, type: "subagent_end" });
@@ -196,8 +219,6 @@ export const subagent: Tool = {
       store.finishRun(childRunId, "failed", msg);
       publish(callerRunId, { childRunId, status: "failed", summary: msg, type: "subagent_end" });
       return `The ${def.name} unit failed: ${msg}. Continue with what you have, or try a different approach.`;
-    } finally {
-      setFrame(outer);
     }
   },
 };

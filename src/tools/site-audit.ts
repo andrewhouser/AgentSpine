@@ -119,6 +119,8 @@ const classify = (args: Args): ClassifiedAction => ({
 
 export const siteAudit: Tool = {
   name: "site_audit",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   // The address leaves the machine, so it is checked like any outgoing text (src/outgoing.ts).
   outgoingText: (a: { url?: unknown }) => urlOutgoingParts(normalUrl(a?.url)),
   description:

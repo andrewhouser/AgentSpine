@@ -11,6 +11,8 @@ const WINDOW = 6000;
 
 export const sourcesList: Tool = {
   name: "sources_list",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "List pages you have already fetched with web_read (newest first), as #id, url and title. " +
     "Pass a query to filter by words in the page. Cite sources in reports as [source #id].",

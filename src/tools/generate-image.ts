@@ -176,6 +176,8 @@ const discoverModel = async (client: ReturnType<typeof clientFor>): Promise<stri
 
 export const generateImage: Tool = {
   name: "generate_image",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Generate an image from a text prompt and save it, returning a URL to the saved PNG. " +
     "Use when the user asks you to draw, create, or generate a picture/image/illustration. " +

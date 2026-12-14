@@ -4,35 +4,35 @@
     "confirmWhenUnattended": "rule",
     "description": "Act in the user's own Mac apps: Apple Mail, Messages, Calendar, Reminders and Notes. send_mail sends a real email from their Mail account — when the user tells you to email someone, use this, not draft, and pass \"to\" exactly as they said it (a name from their Contacts, or an address). send_message sends an iMessage (or SMS) from Messages with \"text\" — use it when they say text or message someone; pass \"to\" exactly as they said it (a name, a phone number, or an iMessage email). It picks iMessage or a text (RCS/SMS) automatically; set \"via\" to \"sms\" or \"imessage\" only if the user says which. Messages cannot be read, only sent. list_events / list_reminders read what is there; create_event / create_reminder / create_note add to it. Dates are local time as \"YYYY-MM-DDTHH:MM\" (or \"YYYY-MM-DD\" for all day) — work them out from the current time. Also: activate brings an app forward; notify shows a Mac banner.",
     "name": "mac_control",
-    "privateOutput": "no"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "86fd2b06d694fb8f",
     "confirmWhenUnattended": "no",
     "description": "Send the user a notification (their phone if push is set up, otherwise a Mac banner). This is for reaching someone who is NOT here — an unattended job that found something: a watcher detecting a real change, a brief finishing at 6am, a problem they'd want to know about now. If they are talking to you right now, answering them IS the delivery, and a push as well is just noise; notify in a live conversation only when they ask you to send it to their phone. Never use it to report progress or to confirm you finished a task. Priority 4-5 overrides Do Not Disturb, so keep those for urgent things.",
     "name": "notify",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "30c0633a65edc25a",
     "confirmWhenUnattended": "no",
     "description": "Search the web (Tavily, headless-browser fallback). Returns untrusted snippets, each with its publish date when known. Set recency to only get results published within that window — use it whenever the question is about a recent period (today, this week, latest news).",
     "name": "web_search",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "b1340ee35eff9068",
     "confirmWhenUnattended": "no",
     "description": "Fetch a known URL with the headless browser and return its readable text.",
     "name": "web_read",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "a419d92e7c500f20",
     "confirmWhenUnattended": "no",
     "description": "List pages you have already fetched with web_read (newest first), as #id, url and title. Pass a query to filter by words in the page. Cite sources in reports as [source #id].",
     "name": "sources_list",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "d00f0b265810d523",
@@ -46,7 +46,7 @@
     "confirmWhenUnattended": "rule",
     "description": "Control Chrome (headless by default). Navigate, read page text, type, click, submit. Risky clicks and submits require user confirmation.",
     "name": "browser",
-    "privateOutput": "no"
+    "privateOutput": "true"
   },
   {
     "argsSchema": "76c8c2a5cb326cf9",
@@ -74,42 +74,42 @@
     "confirmWhenUnattended": "no",
     "description": "Continue reading a result that was clipped. Use the ref and offset printed at the end of the clipped result. Only for content clipped in this run — it cannot open anything new.",
     "name": "read_more",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "af94603305d6ff93",
     "confirmWhenUnattended": "true",
     "description": "Save text to a file. Give a bare filename like \"BUSINESSPLAN.md\" to save in the default folder (this project's folder if it has one, otherwise AgentSpine's docs folder), or a full path to put it elsewhere. Provide the text as \"content\", or pass \"from_run\" with the #id of an earlier output to save that output exactly as it was written — prefer this for plans, drafts and reports. mode \"append\" adds to the end of an existing file instead of replacing it. Writes documents (.md .txt .csv .json .yaml .toml .xml .svg) and web source (.html .css .js .jsx .ts .tsx .mjs .vue .svelte .astro and the rest), so a site can be built as real separate files — one call per file is better than cramming a whole page into one. Also writes program source (.rs .swift .go .py .rb .java .kt .c .cpp .sql and more), so it can work in a real codebase. Shell scripts (.sh .command), server-executed source (.php .pl), macOS automation (.plist .scpt) and hidden files are refused. Build manifests (package.json, Cargo.toml, build.rs, Package.swift, lockfiles) can be written but WAIT for the user's approval, because they decide what code the build fetches and runs. So do changes to the files that enforce AgentSpine's own safety gates (the broker, confirmations, the local-only pin and a few more): the user sees the change first. AgentSpine's own policy.json, profile.md, goals.md, agents/*.md and src/area-map.md cannot be written at all. The previous version of a replaced file is backed up automatically, so an ordinary file write never needs to ask first.",
     "name": "write_file",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "f574cd16bff81b93",
     "confirmWhenUnattended": "true",
     "description": "Change part of an existing text document: replace the exact text in \"find\" with \"replace\". \"find\" must match exactly once (pass \"all\": true to replace every occurrence), so quote enough surrounding text to be unambiguous. Use write_file with mode \"append\" to add to the end instead.",
     "name": "edit_file",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "77ba2a3ee486f869",
     "confirmWhenUnattended": "true",
     "description": "Move or rename a text document (both ends must be in a writable folder). The destination must not already exist.",
     "name": "move_file",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "76c8c2a5cb326cf9",
     "confirmWhenUnattended": "no",
     "description": "Create a folder (and missing parents) inside a writable location.",
     "name": "make_dir",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "e7823b4e2e5cb2a7",
     "confirmWhenUnattended": "no",
     "description": "Create a complete, buildable iOS app project: project.yml, the .xcodeproj, Info.plist, an asset catalog, a SwiftUI app + ContentView, and optionally a unit-test target and a push entitlement. Give \"name\" (letters/digits, becomes the target and the folder) and \"bundle_id\" (e.g. com.example.MyApp). Optional: deployment_target (default \"17.0\"), display_name, team_id (10-char Apple team), push (aps-environment), tests (unit-test target), usage (permission prompt strings keyed by NSCameraUsageDescription, NSMicrophoneUsageDescription, NSPhotoLibraryUsageDescription, NSLocationWhenInUseUsageDescription, NSContactsUsageDescription, NSFaceIDUsageDescription, NSSpeechRecognitionUsageDescription, NSCalendarsFullAccessUsageDescription). Refuses a folder that already holds a project. Afterwards add Swift with write_file under <name>/<name>/, and to add files outside that folder, targets or settings edit project.yml with edit_file, then call this tool with mode \"regenerate\" and \"dir\" to rebuild the .xcodeproj. To bring an EXISTING folder of loose Swift files under a project, use mode \"adopt\" with \"dir\", \"name\" and \"bundle_id\" (existing files are never touched; it only adds project.yml, an asset catalog if missing, and the .xcodeproj). Build with run_command if the repo declares an xcodebuild command. Requires XcodeGen (brew install xcodegen).",
     "name": "scaffold_ios_app",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "c62df6b416d49674",
@@ -151,14 +151,14 @@
     "confirmWhenUnattended": "no",
     "description": "Create or update an all-day event on a named calendar, normally \"Bills\". action \"create\" needs title and date (YYYY-MM-DD) and adds an email reminder remindDaysBefore days ahead (default 2). action \"update\" needs eventId and any of title, date, description. Call calendar_find first so a bill is not added twice. It never creates a calendar and cannot delete events.",
     "name": "calendar_write",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "fe22f7ea1b549d26",
     "confirmWhenUnattended": "no",
     "description": "Store a durable fact in long-term memory for future runs. From a scheduled run, or after this conversation has read an email, a page or a file, it waits for the user's review first.",
     "name": "memory_save",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "87ba2db96e42862c",
@@ -186,112 +186,112 @@
     "confirmWhenUnattended": "no",
     "description": "Search ALL earlier conversations and scheduled jobs for something you wrote, were asked or looked up — a plan, draft, list, decision, a page you read — by keywords (every word must match). Returns run #ids with a snippet; pass an id to recall_output for the full text. Set long_only to restrict to substantial outputs (plans, reports).",
     "name": "find_past_output",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "6f09dd8c80491aab",
     "confirmWhenUnattended": "no",
     "description": "Read the exact value you last stored under a key (see state_set). Use this to detect change: fetch a source, compare it to the stored value, and only act if they differ. If the key has never been set, this says so explicitly — that is a FIRST OBSERVATION, so record the value and do NOT notify anyone about it.",
     "name": "state_get",
-    "privateOutput": "no"
+    "privateOutput": "true"
   },
   {
     "argsSchema": "1cedd46f0ca757bd",
     "confirmWhenUnattended": "no",
     "description": "Store an exact value under a key, overwriting whatever was there. Use it to record what a source looked like this time, so the next run can detect a change. Store the smallest thing that actually identifies the state — a version number, a title, a date, an item count — not an entire page, which changes on every ad rotation and would make the watcher fire constantly.",
     "name": "state_set",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "44136fa355b3678a",
     "confirmWhenUnattended": "no",
     "description": "List AgentSpine's scheduled jobs — id, name, when it runs, whether it is enabled, when it next fires, and the task each run is given. Read this before changing or removing one, and before creating a job that may already exist.",
     "name": "schedule_list",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "b5dff1ba40463a5c",
     "confirmWhenUnattended": "true",
     "description": "Create a job that runs later on its own, either repeatedly or exactly once. Use this whenever the user asks for something that is not immediate — 'every morning', 'each day at noon', 'weekly', 'keep an eye on', and equally 'remind me tomorrow at 9', 'check back in an hour', 'on the 15th'. Doing the thing now and describing it is the wrong answer to both. The task is handed VERBATIM to a future run that has no memory of this conversation, so write it as complete standing instructions, not as a reference to what was just discussed. A job that should only speak up when something CHANGED must compare against state_get and notify only on a real difference, or it fires every run. Queued for the user's confirmation, so say it is proposed, never that it is scheduled.",
     "name": "schedule_create",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "62ce5e97eb77f701",
     "confirmWhenUnattended": "true",
     "description": "Change an existing scheduled job: rename it, reword its task, move when it runs, or turn it off with enabled=false. Call schedule_list first to get the id and to see what the job currently says. Prefer enabled=false over deleting when the user just wants it to stop — a disabled job can be turned back on. Only the fields you pass change. Queued for the user's confirmation.",
     "name": "schedule_update",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "9c442ca8fb841ec2",
     "confirmWhenUnattended": "true",
     "description": "Remove a scheduled job permanently. Prefer schedule_update with enabled=false unless the user actually wants it gone — disabling is reversible and deleting is not. Anything the job stored with state_set is left behind. Queued for the user's confirmation.",
     "name": "schedule_delete",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "48da265c1e09d154",
     "confirmWhenUnattended": "no",
     "description": "Current conditions and a short forecast for a place, by name (e.g. 'Asheville, NC'). Omit the location to use the configured default. One call, one place — the place the CURRENT request is about, not every place mentioned earlier; check several only when asked for several. Useful in a morning brief, and worth checking before an outdoor or travel-involving calendar event. Pass days only when the user asked for a span (\"next 3 days\" → 3, \"5-day\" → 5); the chat then shows a forecast strip. For \"the weather\" or \"today\", omit days. The chat draws a weather card from the result by itself, so do not repeat the card data.",
     "name": "weather",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "145c665602aba87e",
     "confirmWhenUnattended": "no",
     "description": "Check the forecast for genuinely notable weather and report only what crosses a threshold: dangerous heat or cold, a sharp cold snap, heavy snow, thunderstorms, or damaging wind gusts. The thresholds are applied in code, so report exactly what this returns and do not add or filter events by your own judgement. Output ends with a 'fingerprint:' line — the value to store with state_set and compare against — and a 'severity:' line of 'severe', 'notable', or 'none', which sets notification priority.",
     "name": "weather_alerts",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "1aeaf4ef73dd500b",
     "confirmWhenUnattended": "no",
     "description": "Read-only status of a local git repository: current branch, uncommitted changes, and recent commits. Use it to answer what you were last working on, or what's left dirty in a project. Cannot modify anything.",
     "name": "git_status",
-    "privateOutput": "no"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "57869eee6ddadc0b",
     "confirmWhenUnattended": "true",
     "description": "Work with git in a declared repo: add, branch, commit, diff, push, restore, stash, switch. \"branch\" starts a new agentspine/… branch to work on — do that FIRST, before editing, so your work can be reviewed as a diff and undone in one step. \"commit\" runs without asking while you are on a branch you created, and waits for approval anywhere else. \"diff\" shows what you changed. Cannot reset, clean, rebase, merge, or force anything.",
     "name": "git_write",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "44136fa355b3678a",
     "confirmWhenUnattended": "no",
     "description": "List the repos declared in policy.build and the command names available in each. Call this before run_command so you name a command that exists.",
     "name": "commands_list",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "77806749050f2765",
     "confirmWhenUnattended": "no",
     "description": "Run one of the commands declared for a repo in policy.build — a test suite, a type check, a linter, a build — and read what it printed. You choose the repo and the command NAME; you cannot supply a command line. Call commands_list first to see what exists. Use it after every edit: a change you have not run is not a result.",
     "name": "run_command",
-    "privateOutput": "no"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "f3ccfc10d5a4f23e",
     "confirmWhenUnattended": "no",
     "description": "Look again at an image already shared in this conversation, asking a specific question about it. Use this when you need a visual detail the earlier description does not cover — not to re-read something it already told you. Takes the image's numeric id.",
     "name": "look_at_image",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "ce77dd2e9bd2a6aa",
     "confirmWhenUnattended": "no",
     "description": "Look at an image file on disk and answer a question about it — a screenshot you just took, a chart a script rendered, a photo in a folder. Use it to check whether something you built LOOKS right, which no build output can tell you. The image is added to the conversation so the user can see it too, and its id works with look_at_image for a follow-up question.",
     "name": "look_at_file",
-    "privateOutput": "no"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "14402f46846a50c3",
     "confirmWhenUnattended": "no",
     "description": "A computed summary of your own recent activity: runs, actions taken, anything blocked by policy, errors, what you learned, and what is waiting on the user's approval. The numbers come from the audit log, so report them as given rather than re-estimating them.",
     "name": "digest",
-    "privateOutput": "no"
+    "privateOutput": "kinds: memories, unknown"
   },
   {
     "argsSchema": "80b2b744ea909099",
@@ -305,21 +305,21 @@
     "confirmWhenUnattended": "no",
     "description": "Delegate one self-contained job to a specialist unit and get back only its summary. Use it to keep bulky work — reading several pages, scanning many files — out of your own context. Give a complete brief: the unit cannot see this conversation. Units: builder (Make a change to a codebase and iterate until it builds and its tests pass. For work in a ); chief (The call nobody wants to get wrong — a genuine judgment decision, conflicting requirements); hauler (The standard load — a normal-sized job with a workable brief. Research a question across s); inspector (Sign-off unit. Checks finished work against the brief it was given before it goes back to ); researcher (Research a question across several sources and produce a cited write-up saved as a file. U); runner (Fully-specified, no-judgment work — pull that number, read that page, check that value. If); tracker (Pure lookup — where does X live, what does Y say. Reports what it found and where. Never w)",
     "name": "subagent",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "b04b92a8bae4c8f2",
     "confirmWhenUnattended": "no",
     "description": "Add a to-do or a follow-up to the user's task list. Use kind \"followup\" with waiting_on for something they are waiting on someone else for. due can be an ISO date/time or plain words (\"tomorrow 3pm\", \"friday\", \"in 2 days\"); it triggers a reminder notification when it passes. Inside a project's conversation the task is filed under that project automatically.",
     "name": "task_add",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "cc1db584ddc89ba9",
     "confirmWhenUnattended": "no",
     "description": "List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to \"open\"; due_within_days limits to what is due (or overdue) by then.",
     "name": "task_list",
-    "privateOutput": "no"
+    "privateOutput": "rule"
   },
   {
     "argsSchema": "4af5d5614e5fe063",
@@ -333,7 +333,7 @@
     "confirmWhenUnattended": "no",
     "description": "Add or remove tags on a recorded meeting. add and remove are lists of short labels like \"standup\" or \"hooks\"; tags are case-insensitive.",
     "name": "meeting_tag",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "18015a1aab3e0edd",
@@ -354,14 +354,14 @@
     "confirmWhenUnattended": "no",
     "description": "Change a task by id: title, due (\"none\" clears it), notes, waiting_on, or status (\"open\" | \"done\" | \"dropped\"). Moving the due date schedules a fresh reminder. project: \"this\" files it under the current conversation's project (to classify tasks created earlier), \"none\" takes it out of its project.",
     "name": "task_update",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "9c442ca8fb841ec2",
     "confirmWhenUnattended": "no",
     "description": "Mark a task or follow-up done, by id.",
     "name": "task_done",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "2a9fe37cc2ecfe70",
@@ -375,49 +375,49 @@
     "confirmWhenUnattended": "no",
     "description": "Put a sticky note on one of the user's boards. board is the board's name or number. A note is a few lines at most (500 characters): one objective or one thought per note, so call it once for each. Set \"new_board\": true only when the user asks for a board that does not exist yet; without it an unknown board name is refused, so a misspelt name never starts a second board.",
     "name": "board_add",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "06693d0654c1a831",
     "confirmWhenUnattended": "no",
     "description": "Change a sticky note by its id (board_read shows the ids): its text, its colour, or which board it is on. It cannot delete a note; the user removes one on the Boards page.",
     "name": "board_update",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "78054f4929aaa6f0",
     "confirmWhenUnattended": "no",
     "description": "Create a client/contact or update the one with this name. Fields: email, status (active | lead | paused | done), next_action with next_action_due (plain words or ISO), and note (appended with today's date, never replacing notes). A next action with a due date also becomes a reminder task.",
     "name": "client_upsert",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "9d6dc1be1201f5bd",
     "confirmWhenUnattended": "no",
     "description": "List clients with their status and next action (soonest first). status filters: active | lead | paused | done | all.",
     "name": "client_list",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "792fa14a741bbca4",
     "confirmWhenUnattended": "no",
     "description": "Record time spent. Give minutes or hours, optionally a client (by name) and a note; date defaults to today (YYYY-MM-DD).",
     "name": "time_log",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "b846bfb0fcb70371",
     "confirmWhenUnattended": "no",
     "description": "Total time logged per client over the last N days (default 30), most first.",
     "name": "time_report",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "916069f0f8f0afc6",
     "confirmWhenUnattended": "no",
     "description": "Generate an image from a text prompt and save it, returning a URL to the saved PNG. Use when the user asks you to draw, create, or generate a picture/image/illustration. Describe the subject, style, and composition in the prompt as fully as you can — this is a local model, so a concrete prompt matters. Use quality 'draft' only when the user asks for something quick or rough; otherwise leave it out. To change an existing picture, pass source_image (an image id from this conversation, or the /images/ URL of an earlier result), describe the whole desired picture in prompt, and set change to 'subtle', 'moderate' or 'strong'. A best-quality render can take several minutes. The result is a URL, not the image data; hand it back to the user as a Markdown image so it displays.",
     "name": "generate_image",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "95c76939e1c35019",
@@ -508,49 +508,49 @@
     "confirmWhenUnattended": "no",
     "description": "Save the method from THIS conversation as a named recipe the user can ask for later (\"run pi-brief\"). Use it when the user says to save, keep or remember how something was done, or to turn the conversation into a recipe, skill or playbook. Write the steps as complete standing instructions a future run with no memory of this chat can follow: name the tools, files, people and checks, and leave out what was only true today. Never include secrets. Queued for the user's approval, so say it is proposed, not saved. Saving again with an existing name replaces that recipe.",
     "name": "recipe_save",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "c4bf2c7ecde4337f",
     "confirmWhenUnattended": "no",
     "description": "Read a saved recipe by name to follow its steps. Use when the user's request fits a recipe in the saved-recipes list, or names one that isn't already shown in full.",
     "name": "recipe_use",
-    "privateOutput": "no"
+    "privateOutput": "true"
   },
   {
     "argsSchema": "44136fa355b3678a",
     "confirmWhenUnattended": "no",
     "description": "List the saved recipes: name, what each is for, and how often it has been used.",
     "name": "recipe_list",
-    "privateOutput": "no"
+    "privateOutput": "true"
   },
   {
     "argsSchema": "44136fa355b3678a",
     "confirmWhenUnattended": "no",
     "description": "GET TO KNOW THE USER. Checks what's worth knowing about them (name, location and timezone, role, hours, people, current focus, how they like answers, their setup) against profile.md and memory, and returns the questions for what's missing. Use when they say \"get to know me\" or \"what don't you know about me\". Ask the questions ONE AT A TIME, then save their answers with profile_save.",
     "name": "profile_gaps",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "265414201e2d17f5",
     "confirmWhenUnattended": "no",
     "description": "Save what the user just told you about themselves (from a profile_gaps conversation) as memories. Each fact is one third-person sentence. Queued for their approval, showing every fact, so say it's proposed, not saved.",
     "name": "profile_save",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "37edce26b9266d09",
     "confirmWhenUnattended": "true",
     "description": "Remember a recurring birthday or anniversary so Heads-up can mention it ahead of time each year. Use when the user tells you someone's birthday or their anniversary. It is QUEUED for their approval, so say it is proposed, not saved. Dates already on their calendar are handled automatically and do not need this.",
     "name": "date_remember",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "c44ce6fbf039b667",
     "confirmWhenUnattended": "true",
     "description": "Turn one kind of Heads-up (birthday, bill, appointment, booking, anniversary, flight, recurring) on or off. Use when the user asks to stop or resume a kind. It is QUEUED for their approval, so say it is proposed, not done. It never affects a flight or drive already being watched.",
     "name": "headsup_kind_set",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "44136fa355b3678a",
@@ -564,76 +564,76 @@
     "confirmWhenUnattended": "no",
     "description": "Before writing a draft email in the user's voice, ask which writing style applies and read it. Pass `to` (the recipient address or addresses). Code chooses the style from rules the user set, then their default; you do not choose. Write the draft in that style and pass its name as `style` to draft. If there is no style, write plainly.",
     "name": "style_for",
-    "privateOutput": "no"
+    "privateOutput": "kinds: mail"
   },
   {
     "argsSchema": "6c89c84c0f03384f",
     "confirmWhenUnattended": "no",
     "description": "Learn a writing style from the user's own sent mail, so drafts sound like them. Use it when the user asks you to learn, build or update a style (for example \"learn my casual style\" or \"learn how I write to clients\"). `name` is free text such as casual, formal or a client's name. `query` is a Gmail search that picks the sample for that style, such as `to:@example.com`, added to in:sent; leave it out for casual and formal and the local model sorts the sample itself. `addresses` and `domains` say which recipients the style applies to. The result is NOT saved: it waits in Settings → Styles for the user to read and accept, and you cannot see the note. Tell the user that it is waiting there.",
     "name": "style_learn",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "44136fa355b3678a",
     "confirmWhenUnattended": "no",
     "description": "Report what this run is: its mode, who receives the result, project, privacy, model tier, what you can and cannot do here, and where the result is kept. Use it to answer a question about your environment.",
     "name": "harness_status",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "86ec234e8c19647a",
     "confirmWhenUnattended": "no",
     "description": "Tell the user that something about this task or its setup is broken, so they can fix it: a file or folder the task expects is missing, a sign-in or key no longer works, a tool returned nothing or an error that is not about your input, or the instructions contradict each other or cannot be followed. It records a note with this run and does nothing else. Then carry on with whatever part of the task still works. Not for ordinary results or for a search that simply found nothing.",
     "name": "report_problem",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "91d24dff9665bb35",
     "confirmWhenUnattended": "no",
     "description": "Propose a change to AgentSpine's own code: a card the user approves before anything happens. Use it when you have found something in AgentSpine itself that should be fixed or added, rather than editing its files yourself. Give a short title, why (what went wrong or is missing), the files you expect to change (repo-relative), a test plan, and the run ids that showed the problem. Approving starts the builder on a branch; merging stays the user's.",
     "name": "propose_change",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "b1340ee35eff9068",
     "confirmWhenUnattended": "no",
     "description": "Audit one public web page: how fast it loads, how heavy it is, oversized images, how it behaves on a phone, HTTPS, its title and description, and whether a visitor can book or get in touch. Loads the page once in a logged-out headless browser and saves a short report file with findings in order of importance. These are its own measurements, never a Lighthouse score: do not call them one. It only reports; it cannot change the site.",
     "name": "site_audit",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "3738e8c8e5f54027",
     "confirmWhenUnattended": "no",
     "description": "Read the full instructions and argument shape for tools listed in one line under \"More tools\". Give their names (at most 6). Call it before using such a tool for the first time.",
     "name": "tool_help",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "6b50bf3730d66500",
     "confirmWhenUnattended": "no",
     "description": "Show the Instagram publishing queue: whether publishing is live or a dry run, the token's state, and the next rows due with their exact image, caption, account, time and whether each is approved. This IS the dry run: it says what would be posted and posts nothing. Pass \"verify\": true to also ask Instagram which account the stored token belongs to.",
     "name": "instagram_status",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "27ec7a31c77eee50",
     "confirmWhenUnattended": "true",
     "description": "Approve queue rows so the runner may publish them at their slots, or take an approval back with \"approved\": false. Approving is queued for the user's confirmation with each post shown in full, so say it is proposed, never that it is approved. Only approve rows the user named. Use instagram_status first to get the row ids.",
     "name": "instagram_approve",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "1ca875fb6e7b2b96",
     "confirmWhenUnattended": "true",
     "description": "Publish ONE approved queue row to Instagram now, ahead of its slot. This is a public post and cannot be undone. It is queued for the user's confirmation with the full post shown, so say it is proposed, never that it is posted. Rows publish by themselves at their slot once approved, so use this only when the user asks for a post to go out right now.",
     "name": "instagram_publish",
-    "privateOutput": "no"
+    "privateOutput": "false"
   },
   {
     "argsSchema": "e80b8629ff4e01cc",
     "confirmWhenUnattended": "no",
     "description": "Read the stored Instagram insight snapshots (reach, views, saves, shares, comments) for published queue rows, with the age each was taken at. \"n/a\" means Instagram gave no value, not zero. Pass \"pull\": true to take any snapshots that are due right now.",
     "name": "instagram_insights",
-    "privateOutput": "no"
+    "privateOutput": "false"
   }
 ]

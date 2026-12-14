@@ -32,6 +32,8 @@ const slot = (key: string): string => store.watcherKey(key);
 
 export const stateGet: Tool = {
   name: "state_get",
+  // A value a pinned run stored (a watcher's last subject line) can be anything: private of a kind it cannot say (M1.15).
+  privateOutput: true,
   description:
     "Read the exact value you last stored under a key (see state_set). Use this to detect " +
     "change: fetch a source, compare it to the stored value, and only act if they differ. " +
@@ -67,6 +69,8 @@ export const stateGet: Tool = {
 
 export const stateSet: Tool = {
   name: "state_set",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Store an exact value under a key, overwriting whatever was there. Use it to record " +
     "what a source looked like this time, so the next run can detect a change. Store the " +

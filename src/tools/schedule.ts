@@ -112,6 +112,8 @@ const proposal = (name: string, task: string, spec: string, enabled: boolean): s
 
 export const scheduleList: Tool = {
   name: "schedule_list",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "List AgentSpine's scheduled jobs — id, name, when it runs, whether it is enabled, when " +
     "it next fires, and the task each run is given. Read this before changing or removing " +
@@ -145,6 +147,8 @@ export const scheduleList: Tool = {
 
 export const scheduleCreate: Tool = {
   name: "schedule_create",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   confirmWhenUnattended: true,
   available: gate,
   description:
@@ -197,6 +201,8 @@ export const scheduleCreate: Tool = {
 
 export const scheduleUpdate: Tool = {
   name: "schedule_update",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   confirmWhenUnattended: true,
   description:
     "Change an existing scheduled job: rename it, reword its task, move when it runs, or " +
@@ -274,6 +280,8 @@ export const scheduleUpdate: Tool = {
 
 export const scheduleDelete: Tool = {
   name: "schedule_delete",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   confirmWhenUnattended: true,
   description:
     "Remove a scheduled job permanently. Prefer schedule_update with enabled=false unless " +

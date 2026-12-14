@@ -176,6 +176,8 @@ export const speak = async (text: string, voice?: string): Promise<Buffer> => {
       body: JSON.stringify({ input, response_format: "wav", speed: voiceSettings.get().ttsSpeed, voice: voice || voiceSettings.get().ttsVoice }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
+      // Not followed (M1.15): the rail judged TTS_BASE_URL, not wherever it might send the text on.
+      redirect: "error",
       signal: AbortSignal.timeout(60_000),
     });
   } catch (err) {

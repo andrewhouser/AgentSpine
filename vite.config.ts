@@ -31,6 +31,14 @@ export default defineConfig({
     proxy: {
       "/api": {
         changeOrigin: true,
+        // The API takes a change only from its own origin when no token is set (src/http-guard.ts, M1.15). A request
+        // from this dev server's own page is presented as that origin; one from any other page keeps its Origin and is
+        // refused there as before.
+        configure: (proxy) => {
+          proxy.on("proxyReq", (proxyReq, req) => {
+            if (req.headers.origin && req.headers.origin === `http://${req.headers.host}`) proxyReq.setHeader("origin", new URL(API_TARGET).origin);
+          });
+        },
         target: API_TARGET,
         // SSE must not be buffered or the tool cards all arrive at once, at the end.
         ws: false,

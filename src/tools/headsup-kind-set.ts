@@ -23,6 +23,8 @@ const parse = (a: any): { enabled: boolean; kind: string } | { error: string } =
 
 export const headsupKindSet: Tool = {
   name: "headsup_kind_set",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   confirmWhenUnattended: true,
   description:
     "Turn one kind of Heads-up (birthday, bill, appointment, booking, anniversary, flight, recurring) on or off. Use when the " +

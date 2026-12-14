@@ -28,19 +28,22 @@ import { proposeLesson } from "./lessons.ts";
 export const LESSON_KIND = "lesson";
 
 /**
- * Tools whose output makes a trace sensitive enough to pin the critique local. A run that
- * read mail or a file may carry that content in its trace, and a critique is a second pass
- * over the same text — so it inherits the same local-only constraint reflection has.
+ * Whether this run's trace may hold private material, so the critique of it stays local the way reflection does.
+ *
+ * Read from what the run recorded, not from a list of tool names kept here. That list (M1.15) had drifted: it named
+ * eight tools and missed the Mac calendar, a file looked at as an image, the digest and a build's output, so a
+ * critique of a run that read them went to the cloud. Now: the run tree's recorded pin (`runs.private`, written the
+ * moment any tool with `privateOutput` returned), the thread's, and, as a second net, any call to a tool that
+ * declares `privateOutput` at all. `web_read` stays on by name: it is public, so it declares nothing, but the old list
+ * kept critiques of page reads local and this change only narrows what reaches the cloud.
  */
-const SENSITIVE_TOOLS = new Set(["gmail_search", "calendar_upcoming", "read_file", "list_dir", "search_files", "browser", "web_read", "draft"]);
-
-/** True if any call this run made was to a sensitive tool. Read from the audit log. */
 const touchedSensitive = (runId: number): boolean => {
-  const priv = new Set(privateOutputTools());
+  if (store.runTreeIsPinned(runId)) return true;
+  const priv = new Set([...privateOutputTools(), "web_read"]);
   // A thread marked local-only has touched private material, and this run's trace carries it.
   const cid = store.getRun(runId)?.conversation_id;
   if (cid != null && store.getConversation(cid)?.local_only === 1) return true;
-  return store.listActions(runId).some((a: { tool?: string }) => a.tool && (SENSITIVE_TOOLS.has(a.tool) || priv.has(a.tool)));
+  return store.listActions(runId).some((a: { tool?: string }) => a.tool && priv.has(a.tool));
 };
 
 /** Flatten a trace to a compact transcript for the judge. The tail holds the outcome. */

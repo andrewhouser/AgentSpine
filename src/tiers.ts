@@ -77,6 +77,7 @@ import {
   VISION_BASE_URL,
   VISION_MODEL,
 } from "./config.ts";
+import { registerProviderHosts } from "./acceptance.ts";
 import { endpointClass, guardEndpoint, pickOrRefuse, providersFromEnv, providerWarnings } from "./providers.ts";
 import type { Provider, ProviderClass, ProviderId, SensitivityInput } from "./providers.ts";
 
@@ -112,6 +113,9 @@ export const PROVIDERS: Provider[] = providersFromEnv({
   VISION_BASE_URL,
   VISION_MODEL,
 });
+
+// What acceptance is of: the host each provider points at now (src/acceptance.ts, M1.15).
+registerProviderHosts(PROVIDERS);
 
 // Said once, at boot, and nothing changes because of it: see "Where the class comes from" in
 // providers.ts. The routing table promised by M1.1 includes the accident this names.

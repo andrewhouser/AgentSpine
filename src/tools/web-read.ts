@@ -90,6 +90,8 @@ const run = async (args: Args, ctx: ToolContext): Promise<string> => {
 
 export const webRead: Tool = {
   name: "web_read",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description: "Fetch a known URL with the headless browser and return its readable text.",
   argsSchema: '{ "url": string }',
   // The query string and fragment of the address are text that leaves the machine (D3).

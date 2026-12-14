@@ -89,7 +89,7 @@ import type { RunEvent } from "./events.ts";
 import { queueStatus } from "./queue.ts";
 import { approveConfirmation, rejectConfirmation, sweepConfirmations } from "./confirmations.ts";
 import { applyProposal, promotionProposals, proposalDiff } from "./learn/promote.ts";
-import { acceptanceView, setAcceptance } from "./acceptance.ts";
+import { acceptanceView, providerHost, setAcceptance } from "./acceptance.ts";
 import { notify, pushConfigured, remoteApprovalConfigured } from "./notify.ts";
 import { clearLater, markLooked, readToday, setLater } from "./today.ts";
 import { readSpine } from "./day-line.ts";
@@ -151,7 +151,7 @@ import { prefsForClient } from "./headsup/prefs-view.ts";
 import { enableWatch } from "./headsup/watch/enable.ts";
 import { withdrawReminders } from "./headsup/reminders-store.ts";
 import { startSequence } from "./headsup/sequence.ts";
-import { crossSiteRefusal } from "./http-guard.ts";
+import { crossSiteRefusal, isOwnOrigin } from "./http-guard.ts";
 import { sweepDueCards } from "./study/sweep.ts";
 import { clientView, outreachTask, parsePastedList, rankProspects } from "./clients/prospects.ts";
 import { deleteClient, findClient, fmtMinutes, listClients, listTime, setClientAudit, setClientProject, timeReport, upsertClient } from "./clients/store.ts";
@@ -241,7 +241,9 @@ const clientIp = (req: http.IncomingMessage): string => req.socket.remoteAddress
 
 const cors = (req: http.IncomingMessage, res: Res) => {
   const origin = req.headers.origin ?? "";
-  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+  // Only this server's own origin (M1.15). Any localhost port used to be let in, which let any page served from
+  // this machine read the API's answers (traces, mail) as well as send to it. The Vite dev client is proxied.
+  if (isOwnOrigin(origin, PORT)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Dashboard-Token, X-Approval-Token");
@@ -534,6 +536,9 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
     host: req.headers.host,
     method: m,
     origin: req.headers.origin,
+    ownPort: PORT,
+    // Accepting a cloud provider for private content is a person's click in the dashboard, never a program's (M1.15).
+    requireOrigin: seg[1] === "providers" && seg[3] === "acceptance",
     secFetchSite: req.headers["sec-fetch-site"] as string | undefined,
     tokenSet: TOKEN !== "",
   });
@@ -2587,14 +2592,15 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
       const provider = PROVIDERS.find((p) => p.id === seg[2]);
       if (!provider) return sendJson(res, 404, { error: "no such provider" });
       if (provider.class !== "cloud") return sendJson(res, 400, { error: "a local provider needs no acceptance" });
-      if (m === "GET") return sendJson(res, 200, { kinds: acceptanceView(provider.id), provider: provider.id });
+      // `host` is where the provider points now; a kind accepted for another host reads off (M1.15).
+      if (m === "GET") return sendJson(res, 200, { host: providerHost(provider.id), kinds: acceptanceView(provider.id), provider: provider.id });
       if (m === "POST") {
         const b = await readBody(req);
         if (typeof b?.on !== "boolean") return sendJson(res, 400, { error: "on must be true or false" });
         const out = setAcceptance(provider.id, String(b?.kind ?? ""), b.on);
         if (!out.ok) return sendJson(res, 400, { error: out.error });
         store.logDataEvent("provider_acceptance", `provider ${provider.id}`, `${String(b.kind)} ${b.on ? "accepted" : "no longer accepted"}`);
-        return sendJson(res, 200, { kinds: acceptanceView(provider.id), provider: provider.id });
+        return sendJson(res, 200, { host: providerHost(provider.id), kinds: acceptanceView(provider.id), provider: provider.id });
       }
     }
 

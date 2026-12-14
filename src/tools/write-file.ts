@@ -31,10 +31,11 @@
  * written byte-for-byte; a 6,000-character plan is not pushed back through a small model's
  * JSON string escaping, which is where "save the plan" would otherwise lose or mangle it.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 
-import { BASE, CONFIG_DIR, MEETING_MOVES_PATH, SECRETS_DIR, SETTINGS_DIR } from "../config.ts";
+import { BASE, CONFIG_DIR, MEETING_MOVES_PATH, MODES_PATH, POLICY_PATH, SECRETS_DIR, SETTINGS_DIR } from "../config.ts";
 import { recordDeliverable } from "../deliverables.ts";
 import { expand, insideFolded, insideWritable, real, realForWrite } from "../fs-scope.ts";
 import { listSources } from "../projects/store.ts";
@@ -245,6 +246,10 @@ const controlFiles = (): string[] => [
   path.join(real(BASE), "profile.md"),
   path.join(real(BASE), "goals.md"),
   path.join(real(BASE), "modes.json"),
+  // Where the policy and the trust dials are actually read from, when .env moves them (M1.15): the acceptance record
+  // is in the policy, and a moved policy in a writable folder was not refused by the four names above.
+  real(POLICY_PATH),
+  real(MODES_PATH),
   real(MEETING_MOVES_PATH),
   real(AREA_MAP_PATH),
 ];
@@ -270,11 +275,17 @@ export const isControlFile = (target: string): boolean => {
 export const WRITE_EXTENSIONS = [...DOCUMENT_EXTENSIONS, ...WEB_EXTENSIONS, ...CODE_EXTENSIONS];
 export const MAX_WRITE_BYTES = 1_000_000;
 
-/** Set by `runner.ts` before each run: the project's folder, or null for the default. */
-let defaultDir: null | string = null;
+/**
+ * Set by `runner.ts` before each run: the project's folder, or null for the default. Held per run in async context
+ * (M1.15), for the reason src/tools/subagent.ts gives for its frame: a background run that paused for a chat came back
+ * to the chat's folder and wrote its bare filenames into another project. The plain value is for code outside a run.
+ */
+const defaults = new AsyncLocalStorage<{ dir: null | string }>();
+let outsideDir: null | string = null;
 
 export const setWriteDefault = (dir: null | string): void => {
-  defaultDir = dir;
+  defaults.enterWith({ dir });
+  outsideDir = dir;
 };
 
 /**
@@ -296,7 +307,10 @@ export const projectWriteDir = (projectId: null | number | undefined): null | st
 };
 
 /** Where a bare filename goes right now. */
-export const writeDefaultDir = (): string => defaultDir ?? path.join(BASE, "docs");
+export const writeDefaultDir = (): string => {
+  const held = defaults.getStore();
+  return (held ? held.dir : outsideDir) ?? path.join(BASE, "docs");
+};
 
 /** The absolute path a call refers to, or "" when it names none. */
 export const resolveTarget = (a: Args): string => {
@@ -391,6 +405,8 @@ const bodyOf = (a: Args): { error?: string; text?: string } => {
 
 export const writeFile: Tool = {
   name: "write_file",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Save text to a file. Give a bare filename like \"BUSINESSPLAN.md\" to save in the default " +
     "folder (this project's folder if it has one, otherwise AgentSpine's docs folder), or a full " +
@@ -484,6 +500,8 @@ interface EditArgs {
 /** Replace text inside an existing document. The old version is backed up first. */
 export const editFile: Tool = {
   name: "edit_file",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Change part of an existing text document: replace the exact text in \"find\" with \"replace\". " +
     "\"find\" must match exactly once (pass \"all\": true to replace every occurrence), so quote enough " +
@@ -553,6 +571,8 @@ interface MoveArgs {
 /** Move or rename a document. Refuses to clobber: the destination must be free. */
 export const moveFile: Tool = {
   name: "move_file",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Move or rename a text document (both ends must be in a writable folder). The destination must not already exist.",
   argsSchema: '{ "from": string, "to": string }',
@@ -609,6 +629,8 @@ export const moveFile: Tool = {
 /** Create a folder (and any missing parents). */
 export const makeDir: Tool = {
   name: "make_dir",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description: "Create a folder (and missing parents) inside a writable location.",
   argsSchema: '{ "path": string }',
   classify: (a: { path?: string }): ClassifiedAction => ({

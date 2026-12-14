@@ -28,6 +28,8 @@ const RETENTION: Record<HarnessMode, string[]> = {
 
 export const harnessStatus: Tool = {
   name: "harness_status",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Report what this run is: its mode, who receives the result, project, privacy, model tier, what you can and " +
     "cannot do here, and where the result is kept. Use it to answer a question about your environment.",

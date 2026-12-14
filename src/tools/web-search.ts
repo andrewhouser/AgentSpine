@@ -234,6 +234,8 @@ export const searchHits = async (query: string, max = 8): Promise<SearchHit[]> =
 
 export const webSearch: Tool = {
   name: "web_search",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Search the web (Tavily, headless-browser fallback). Returns untrusted snippets, each with its " +
     "publish date when known. Set recency to only get results published within that window — use it " +

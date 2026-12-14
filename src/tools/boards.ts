@@ -82,6 +82,8 @@ export const boardRead: Tool = {
 
 export const boardAdd: Tool = {
   name: "board_add",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Put a sticky note on one of the user's boards. board is the board's name or number. A note is a few lines at " +
     `most (${NOTE_TEXT_MAX} characters): one objective or one thought per note, so call it once for each. ` +
@@ -119,6 +121,8 @@ export const boardAdd: Tool = {
 
 export const boardUpdate: Tool = {
   name: "board_update",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Change a sticky note by its id (board_read shows the ids): its text, its colour, or which board it is on. " +
     "It cannot delete a note; the user removes one on the Boards page.",

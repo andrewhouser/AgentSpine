@@ -59,6 +59,8 @@ const describeAll = (ids: string[]): string =>
 
 export const instagramStatus: Tool = {
   name: "instagram_status",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   available: gate,
   description:
     "Show the Instagram publishing queue: whether publishing is live or a dry run, the token's " +
@@ -96,6 +98,8 @@ export const instagramStatus: Tool = {
 
 export const instagramApprove: Tool = {
   name: "instagram_approve",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   available: gate,
   confirmWhenUnattended: true,
   description:
@@ -150,6 +154,8 @@ export const instagramApprove: Tool = {
 
 export const instagramPublish: Tool = {
   name: "instagram_publish",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   available: gate,
   confirmWhenUnattended: true,
   description:
@@ -189,6 +195,8 @@ export const instagramPublish: Tool = {
 
 export const instagramInsights: Tool = {
   name: "instagram_insights",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   available: gate,
   description:
     "Read the stored Instagram insight snapshots (reach, views, saves, shares, comments) for " +

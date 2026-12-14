@@ -344,6 +344,10 @@ const runTool = async (args: Args): Promise<string> => {
 
 export const macControl: Tool = {
   name: "mac_control",
+  // Reading the calendar or the reminders returns them, so the run is pinned the way calendar_upcoming pins it (M1.15:
+  // this was the one reader of private material that declared nothing). Every other action returns what it did.
+  privateOutput: (a: any) =>
+    a?.action === "list_events" ? { kinds: ["calendar"] } : a?.action === "list_reminders" ? true : false,
   description:
     "Act in the user's own Mac apps: Apple Mail, Messages, Calendar, Reminders and Notes. " +
     "send_mail sends a real email from their Mail account — when the user tells you to email someone, use this, " +

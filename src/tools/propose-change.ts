@@ -133,6 +133,8 @@ export const builderTask = (p: Proposal, repo: string): string =>
 
 export const proposeChange: Tool = {
   name: "propose_change",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Propose a change to AgentSpine's own code: a card the user approves before anything happens. Use it when you " +
     "have found something in AgentSpine itself that should be fixed or added, rather than editing its files yourself. " +

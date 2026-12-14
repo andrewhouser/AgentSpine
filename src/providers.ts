@@ -208,7 +208,9 @@ export const mayCarry = (target: RailTarget, input: SensitivityInput, kind?: str
   const { kinds, neverLeaves, sensitivity } = carrying(input);
   if (target.class === "local") return true;
   if (neverLeaves) return false;
-  if (sensitivity !== "private") return true;
+  // Kinds say the content holds private sources, whatever the sensitivity word beside them says (M1.15): only content
+  // that is not private and names no kind skips acceptance. Nothing typed passes kinds without "private" today.
+  if (sensitivity !== "private" && !kinds?.length) return true;
   // Every kind the content holds, or the one kind the caller named. Never `some`: a run holding mail and
   // meetings goes to a provider accepted for both or to none.
   return kinds && kinds.length > 0 ? kinds.every((k) => accepted(target.provider, k)) : accepted(target.provider, kind);

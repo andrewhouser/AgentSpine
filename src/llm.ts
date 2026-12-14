@@ -94,14 +94,22 @@ export const errorCode = (body: unknown): null | string => {
   const e = (j as { error?: unknown })?.error ?? j;
   if (!e || typeof e !== "object") return null;
   const { code, type } = e as { code?: unknown; type?: unknown };
-  return typeof code === "string" && code ? code : typeof type === "string" && type ? type : null;
+  return cleanCode(code) ?? cleanCode(type);
 };
+
+/**
+ * A provider's error code only when it looks like one (`rate_limit_exceeded`, `overloaded_error`): it is shown to a
+ * person and pushed to a phone in `why` (src/provider-state.ts), so a hostile or broken answer must not be able to
+ * put a sentence there (M1.15). Anything else reads as no code.
+ */
+export const cleanCode = (v: unknown): null | string => (typeof v === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(v) ? v : null);
 
 /** What the provider said, read off whatever was thrown: the SDK's APIError, or the streaming path's error. */
 const providerFacts = (err: unknown): { code: null | string; headers: Record<string, string>; status: null | number } => {
   const e = err as { code?: unknown; error?: unknown; headers?: unknown; status?: unknown; type?: unknown; body?: unknown };
   const status = typeof e?.status === "number" ? e.status : null;
-  const code = (typeof e?.code === "string" && e.code && !/^E[A-Z]+$/.test(e.code) ? e.code : null) ?? errorCode(e?.error) ?? errorCode(e?.body) ?? (typeof e?.type === "string" ? e.type : null);
+  const code =
+    (typeof e?.code === "string" && !/^E[A-Z]+$/.test(e.code) ? cleanCode(e.code) : null) ?? errorCode(e?.error) ?? errorCode(e?.body) ?? cleanCode(e?.type);
   return { code, headers: limitHeaders(e?.headers), status };
 };
 
@@ -191,7 +199,8 @@ export const clientFor = (baseURL: string, apiKey: string): OpenAI => {
   let client = clients.get(baseURL);
   if (!client) {
     // maxRetries: 0 — route() is the only retry layer; see the note above.
-    client = new OpenAI({ apiKey: apiKey || "not-needed", baseURL, maxRetries: 0 });
+    // No redirects (M1.15): the rail judged this address, and a 307 or 308 would re-send the same body to one it never saw.
+    client = new OpenAI({ apiKey: apiKey || "not-needed", baseURL, fetchOptions: { redirect: "error" }, maxRetries: 0 });
     clients.set(baseURL, client);
   }
   return client;
@@ -451,6 +460,8 @@ const streamedCompletion = async (
       body: JSON.stringify({ ...params, stream: true, stream_options: { include_usage: true } }),
       headers: { accept: "text/event-stream", authorization: `Bearer ${client.apiKey}`, "content-type": "application/json" },
       method: "POST",
+      // Not followed (M1.15): the rail judged this address, not wherever it might send us on.
+      redirect: "error",
       signal,
     }).catch((err: unknown) => {
       if (deadline.signal.aborted || stop?.aborted) throw err;

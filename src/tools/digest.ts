@@ -10,6 +10,7 @@
  * Read-only, reversible, always permitted — it reads AgentSpine's own local ledger.
  */
 import { buildDigest } from "../digest.ts";
+import { UNKNOWN_KIND } from "../source-kinds.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
 interface Args {
@@ -24,6 +25,10 @@ const clampHours = (h: unknown): number => {
 
 export const digestTool: Tool = {
   name: "digest",
+  // It quotes recent memories, failed runs' notes, errors and what waits for approval, any of which can come from
+  // mail or a meeting (M1.15). So: memories, and a kind no acceptance covers. Sealed text is left out of it
+  // (src/digest.ts), so the mark need not seal.
+  privateOutput: { kinds: ["memories", UNKNOWN_KIND] },
   description:
     "A computed summary of your own recent activity: runs, actions taken, anything blocked " +
     "by policy, errors, what you learned, and what is waiting on the user's approval. The " +

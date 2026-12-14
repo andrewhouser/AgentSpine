@@ -70,6 +70,8 @@ const knownFacts = (): string[] =>
 
 export const profileGaps: Tool = {
   name: "profile_gaps",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "GET TO KNOW THE USER. Checks what's worth knowing about them (name, location and timezone, role, hours, " +
     "people, current focus, how they like answers, their setup) against profile.md and memory, and returns the " +
@@ -116,6 +118,8 @@ const factsOf = (a: any): string[] =>
 
 export const profileSave: Tool = {
   name: "profile_save",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Save what the user just told you about themselves (from a profile_gaps conversation) as memories. Each fact " +
     "is one third-person sentence. Queued for their approval, showing every fact, so say it's proposed, not saved.",

@@ -26,6 +26,8 @@ export const PROBLEMS_PER_RUN = 3;
 
 export const reportProblem: Tool = {
   name: "report_problem",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Tell the user that something about this task or its setup is broken, so they can fix it: a file or folder the " +
     "task expects is missing, a sign-in or key no longer works, a tool returned nothing or an error that is not " +

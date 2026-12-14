@@ -104,7 +104,8 @@ export const makeTool = (server: string, client: McpConnection, info: McpToolInf
     // well go online itself (a fetch or search server).
     outgoingText: (args: any) => stringLeaves(args),
     // A server marked private (every local one, unless its entry says otherwise) pins the run local, like a file read.
-    ...(privateOutput ? { privateOutput: true } : {}),
+    // Stated either way (M1.15), so the registry's every tool says.
+    privateOutput,
     description:
       `[MCP server "${server}"${readOnly ? ", read-only" : ", asks for approval"}] ` +
       (oneLine(info.description, DESCRIPTION_MAX) || oneLine(info.annotations?.title, 80) || info.name),

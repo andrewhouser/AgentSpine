@@ -84,6 +84,21 @@ export interface DigestOpts {
 /**
  * Build the digest text. Pure read — computes nothing it can't show you the source of.
  */
+/**
+ * Whether text from this run is sealed (M1.4): from a project marked "never leaves", an unfiled meeting, a sealed
+ * memory. Such text is left out of the digest rather than quoted, because the digest also goes out as a push and
+ * is read by whatever model the run that asked for it is on (M1.15). Unknown reads as sealed.
+ */
+const sealedRun = (runId: unknown): boolean => {
+  if (typeof runId !== "number") return false;
+  try {
+    return store.runPin(runId)?.neverLeaves === true;
+  } catch {
+    return true;
+  }
+};
+const WITHHELD = "(not shown: it comes from material marked never leaves)";
+
 export const buildDigest = ({ hours = 24 }: DigestOpts = {}): string => {
   const since = sinceIso(hours);
   const runs = store.runsSince(since);
@@ -137,13 +152,13 @@ export const buildDigest = ({ hours = 24 }: DigestOpts = {}): string => {
 
   if (errored.length) {
     out.push(`\nErrors (${errored.length}):`);
-    for (const a of errored.slice(0, 5)) out.push(`  ${a.tool}: ${String(a.output).slice(0, 120)}`);
+    for (const a of errored.slice(0, 5)) out.push(`  ${a.tool}: ${sealedRun(a.run_id) ? WITHHELD : String(a.output).slice(0, 120)}`);
   }
 
   if (failed) {
     out.push(`\nFailed runs (${failed}):`);
     for (const r of runs.filter((x) => x.status === "failed").slice(0, 5))
-      out.push(`  "${String(r.task ?? "").slice(0, 60)}" — ${String(r.note ?? "").slice(0, 100)}`);
+      out.push(sealedRun(r.id) ? `  #${r.id} ${WITHHELD}` : `  "${String(r.task ?? "").slice(0, 60)}" — ${String(r.note ?? "").slice(0, 100)}`);
   }
 
   // --- what it learned ---
@@ -152,7 +167,8 @@ export const buildDigest = ({ hours = 24 }: DigestOpts = {}): string => {
       .map(([k, n]) => `${n} ${k}`)
       .join(", ");
     out.push(`\nLearned (${memories.length}): ${byKind}`);
-    for (const m of memories.slice(0, 3)) out.push(`  · ${String(m.text).slice(0, 110)}`);
+    // A sealed memory (or one from before the column, which reads as sealed) is counted, not quoted (M1.15).
+    for (const m of memories.slice(0, 3)) out.push(`  · ${m.cloud_safe !== 1 && m.sealed !== 0 ? WITHHELD : String(m.text).slice(0, 110)}`);
   }
 
   // --- the numbers (LEARNING Phase 0) ---
@@ -284,7 +300,7 @@ export const buildDigest = ({ hours = 24 }: DigestOpts = {}): string => {
   // --- what needs you --- (last, because it's the part that needs action)
   if (pending.length) {
     out.push(`\nWAITING ON YOU (${pending.length}):`);
-    for (const c of pending.slice(0, 10)) out.push(`  #${c.id} [${c.tool}] ${c.summary}`);
+    for (const c of pending.slice(0, 10)) out.push(`  #${c.id} [${c.tool}] ${sealedRun(c.run_id) ? WITHHELD : c.summary}`);
     if (pending.length > 10) out.push(`  …and ${pending.length - 10} more`);
     out.push(`  Approve with: npm run confirm approve <id>`);
   } else {

@@ -139,6 +139,8 @@ const pathArgs = (a: any): string[] =>
 
 export const gitWrite: Tool = {
   name: "git_write",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     `Work with git in a declared repo: ${VERBS.join(", ")}. ` +
     `"branch" starts a new ${AGENT_BRANCH_PREFIX}… branch to work on — do that FIRST, before editing, ` +

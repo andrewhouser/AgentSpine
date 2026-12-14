@@ -19,6 +19,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { homeDir } from "../config.ts";
 import { tagUntrusted } from "../audit.ts";
+import { pathMark } from "../projects/store.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
 const run = promisify(execFile);
@@ -55,6 +56,8 @@ const git = async (repo: string, args: string[]): Promise<string> => {
 
 export const gitStatus: Tool = {
   name: "git_status",
+  // Branch, changed file names and commit messages are the repo's own text: marked as reading that folder (M1.15).
+  privateOutput: (a: any) => pathMark(expand(a?.path ?? "")),
   description:
     "Read-only status of a local git repository: current branch, uncommitted changes, and " +
     "recent commits. Use it to answer what you were last working on, or what's left dirty " +

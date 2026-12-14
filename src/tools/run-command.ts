@@ -51,6 +51,7 @@ import path from "node:path";
 import { isBuilderClone, recordCheck, workingTree } from "../build-check.ts";
 import { COMMAND_MAX_TIMEOUT_MS, COMMAND_OUTPUT_CHARS, COMMAND_OUTPUT_PASS_CHARS, COMMAND_TIMEOUT_MS } from "../config.ts";
 import { expand, real } from "../fs-scope.ts";
+import { pathMark } from "../projects/store.ts";
 import * as store from "../memory/store.ts";
 import { keepingProtected, putBackNote } from "../protected-paths.ts";
 import { clip } from "../stash.ts";
@@ -213,6 +214,9 @@ const verdict = (r: CommandResult, timeoutMs: number): string => {
 
 export const runCommand: Tool = {
   name: "run_command",
+  // What a build or a test prints is the repo's own text (source lines in a failure, file names), so it is marked as
+  // reading that folder would be: files, and a project's sources sealed when the project is marked (M1.15).
+  privateOutput: (a: any) => pathMark(expand(String(a?.repo ?? "").trim() || writeDefaultDir())),
   description:
     "Run one of the commands declared for a repo in policy.build — a test suite, a type " +
     "check, a linter, a build — and read what it printed. You choose the repo and the " +
@@ -351,6 +355,8 @@ export const runCommand: Tool = {
  */
 export const commandsList: Tool = {
   name: "commands_list",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "List the repos declared in policy.build and the command names available in each. " +
     "Call this before run_command so you name a command that exists.",

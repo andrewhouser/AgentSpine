@@ -54,6 +54,8 @@ const run = async (args: Args, ctx: ToolContext): Promise<string> =>
 
 export const readMoreTool: Tool = {
   name: "read_more",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Continue reading a result that was clipped. Use the ref and offset printed at the end " +
     "of the clipped result. Only for content clipped in this run — it cannot open anything new.",

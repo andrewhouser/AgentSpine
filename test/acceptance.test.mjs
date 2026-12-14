@@ -62,8 +62,10 @@ check("a policy without the key: nothing accepted", acc.isAccepted("cloud", "mai
 console.log("the writer");
 const when = new Date("2026-12-13T21:04:00.000Z");
 const on = acc.setAcceptance("cloud", "mail", true, when);
-check("turning mail on answers the provider's record", on, { ok: true, record: { mail: { at: "2026-12-13T21:04:00.000Z" } } });
-check("the record is in the policy with its date", policy().acceptance, { cloud: { mail: { at: "2026-12-13T21:04:00.000Z" } } });
+check("turning mail on answers the provider's record", on, { ok: true, record: { mail: { at: "2026-12-13T21:04:00.000Z", host: "cloud.harbor.test" } } });
+check("the record is in the policy with its date and the host it was accepted for", policy().acceptance, {
+  cloud: { mail: { at: "2026-12-13T21:04:00.000Z", host: "cloud.harbor.test" } },
+});
 check("every other key is kept as it was", [policy().autoApprove, policy().budgets, policy().someFutureKey], [start.autoApprove, start.budgets, start.someFutureKey]);
 check("the file is owner-only now", fs.statSync(policyPath).mode & 0o777, 0o600);
 check("no fresh name is left behind", fs.readdirSync(root).filter((f) => f.endsWith(".tmp")), []);
@@ -74,14 +76,15 @@ acc.setAcceptance("cloud", "calendar", false);
 check("off removes the kind", Object.keys(policy().acceptance.cloud), ["mail"]);
 check("a kind outside the six is refused", [acc.setAcceptance("cloud", "embeddings", true).ok, acc.setAcceptance("cloud", "unknown", true).ok], [false, false]);
 check("a provider id that is not a plain name is refused", acc.setAcceptance("endpoint:embeddings", "mail", true).ok, false);
-check("the view lists the six kinds in order, mail on with its date", acc.acceptanceView("cloud").map((k) => [k.kind, k.on, k.at]), [
-  ["mail", true, "2026-12-13T21:04:00.000Z"],
-  ["calendar", false, null],
-  ["files", false, null],
-  ["meetings", false, null],
-  ["sources", false, null],
-  ["memories", false, null],
+check("the view lists the six kinds in order, mail on with its date and host", acc.acceptanceView("cloud").map((k) => [k.kind, k.on, k.at, k.acceptedHost]), [
+  ["mail", true, "2026-12-13T21:04:00.000Z", "cloud.harbor.test"],
+  ["calendar", false, null, null],
+  ["files", false, null, null],
+  ["meetings", false, null, null],
+  ["sources", false, null, null],
+  ["memories", false, null, null],
 ]);
+check("the provider's host now, for the screen", acc.providerHost("cloud"), "cloud.harbor.test");
 const good = fs.readFileSync(policyPath, "utf8");
 fs.writeFileSync(policyPath, '{ "autoApprove": [ broken');
 check("a broken policy is never written over", [acc.setAcceptance("cloud", "files", true).ok, fs.readFileSync(policyPath, "utf8")], [false, '{ "autoApprove": [ broken']);
@@ -101,10 +104,41 @@ check("never for no kind, unknown, or a service name", [undefined, "unknown", "e
 check("never for another provider", acc.isAccepted("other", "mail"), false);
 fs.writeFileSync(
   policyPath,
-  JSON.stringify({ ...policy(), acceptance: { cloud: { mail: { at: "2026-12-13T21:04:00.000Z" }, files: { at: "not a date" }, meetings: true }, "endpoint:embeddings": { mail: { at: "2026-12-13T21:04:00.000Z" } } } }),
+  JSON.stringify({
+    ...policy(),
+    acceptance: {
+      cloud: {
+        calendar: { at: "2026-12-13T21:04:00.000Z", host: "api.elsewhere.test" },
+        files: { at: "not a date", host: "cloud.harbor.test" },
+        mail: { at: "2026-12-13T21:04:00.000Z", host: "cloud.harbor.test" },
+        meetings: true,
+        sources: { at: "2026-12-13T21:04:00.000Z" },
+      },
+      "endpoint:embeddings": { mail: { at: "2026-12-13T21:04:00.000Z", host: "embed.harbor.test" } },
+    },
+  }),
 );
 check("a hand-edited entry without a real date is no", [acc.isAccepted("cloud", "files"), acc.isAccepted("cloud", "meetings")], [false, false]);
 check("a service name can never be accepted, even written in by hand", acc.isAccepted("endpoint:embeddings", "mail"), false);
+
+console.log("what was accepted is the host (M1.15, B1)");
+check("an entry accepted for another host is no: CLOUD_LLM_URL moved since", acc.isAccepted("cloud", "calendar"), false);
+check("an entry with no host (written before the host was kept) is no", acc.isAccepted("cloud", "sources"), false);
+check("the matching host still is", acc.isAccepted("cloud", "mail"), true);
+check(
+  "the view says where the moved one was accepted, and that it is off",
+  acc.acceptanceView("cloud").filter((k) => k.kind === "calendar").map((k) => [k.on, k.acceptedHost]),
+  [[false, "api.elsewhere.test"]],
+);
+const moved = new Date("2027-02-02T00:00:00.000Z");
+acc.setAcceptance("cloud", "calendar", true, moved);
+check("turning it on again accepts the host it points at now, dated now", policy().acceptance.cloud.calendar, { at: moved.toISOString(), host: "cloud.harbor.test" });
+check("and that reads as yes", acc.isAccepted("cloud", "calendar"), true);
+acc.setAcceptance("cloud", "calendar", false);
+acc.registerProviderHosts([{ baseUrl: "https://api.elsewhere.test/v1", id: "cloud" }]);
+check("the provider pointed somewhere else: mail is no longer accepted", acc.isAccepted("cloud", "mail"), false);
+check("a provider nobody registered has no host and nothing accepted", [acc.providerHost("other"), acc.setAcceptance("other", "mail", true).ok], [null, false]);
+acc.registerProviderHosts([{ baseUrl: "https://cloud.harbor.test/v1", id: "cloud" }]);
 
 console.log("the rail, with the real record");
 const cloud = { class: "cloud", provider: "cloud" };

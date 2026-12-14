@@ -9,7 +9,8 @@
 import { describeTask, addTask, getTask, listTasks, updateTask } from "../tasks/store.ts";
 import type { TaskKind, TaskStatus } from "../tasks/store.ts";
 import { parseWhen } from "../tasks/when.ts";
-import { getProject } from "../projects/store.ts";
+import { anyMarkedProject, anyMeetingSealed, getProject } from "../projects/store.ts";
+import { UNKNOWN_KIND } from "../source-kinds.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
 const classify = (summary: string) => (): ClassifiedAction => ({ reversibility: "reversible", summary, target: "tasks" });
@@ -47,6 +48,8 @@ const dueOf = (raw: unknown): null | string | undefined => {
 
 export const taskAdd: Tool = {
   name: "task_add",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Add a to-do or a follow-up to the user's task list. Use kind \"followup\" with waiting_on for " +
     "something they are waiting on someone else for. due can be an ISO date/time or plain words " +
@@ -86,6 +89,10 @@ export const taskAdd: Tool = {
 
 export const taskList: Tool = {
   name: "task_list",
+  // Tasks are filed from meetings (said in the room, quoted in the notes) and written by runs that read mail, under any
+  // project, marked ones included (M1.15). So: meetings and a kind no acceptance covers, sealed whenever any project is
+  // marked or any meeting is unfiled, since a listing can hold a task from either.
+  privateOutput: () => ({ kinds: ["meetings", UNKNOWN_KIND], neverLeaves: anyMarkedProject() || anyMeetingSealed() }),
   description:
     "List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to \"open\"; " +
     "due_within_days limits to what is due (or overdue) by then.",
@@ -111,6 +118,8 @@ export const taskList: Tool = {
 
 export const taskUpdate: Tool = {
   name: "task_update",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description:
     "Change a task by id: title, due (\"none\" clears it), notes, waiting_on, or status " +
     "(\"open\" | \"done\" | \"dropped\"). Moving the due date schedules a fresh reminder. " +
@@ -142,6 +151,8 @@ export const taskUpdate: Tool = {
 
 export const taskDone: Tool = {
   name: "task_done",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   description: "Mark a task or follow-up done, by id.",
   argsSchema: '{ "id": number }',
   classify: classify("Complete a task"),

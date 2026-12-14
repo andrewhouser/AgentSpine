@@ -109,7 +109,8 @@ const has = (log) => log.filter((b) => b.includes(CANARY)).length;
 
 console.log("\nCONTROL — a harmless tool leaves the loop on the cloud tier");
 {
-  await run("deep", { action: "tool", args: { key: "watch:control" }, tool: "state_get" });
+  // Not state_get any more: a stored value can hold what a pinned run read, so it pins too (M1.15).
+  await run("deep", { action: "tool", args: { names: ["weather"] }, tool: "tool_help" });
   check("the cloud stand-in saw the whole run", cloudLog.length >= 2, true);
   check("the local stand-in saw none of it", localLog.length, 0);
 }
@@ -170,7 +171,7 @@ console.log("\nA SUBAGENT SHARES ITS PARENT'S PIN");
 console.log("\nWHICH TOOLS DECLARE PRIVATE OUTPUT");
 {
   check("meeting_list", outputIsPrivate("meeting_list", { id: 1 }, null), true);
-  check("a harmless tool", outputIsPrivate("state_get", { key: "x" }, null), false);
+  check("a harmless tool", outputIsPrivate("tool_help", { names: ["weather"] }, null), false);
   check("an unknown tool is not private", outputIsPrivate("no_such_tool", {}, null), false);
 
   const free = ensureTopic("Plain topic");
@@ -210,12 +211,13 @@ console.log("\nF7a. A RUN INSIDE A PROJECT STARTS LOCAL");
   check("control: the same loop outside a project uses the cloud", cloudLog.length >= 1, true);
 }
 
-console.log("\nF7b. MAIL, CALENDAR AND FILE TOOLS PIN THE RUN; PUBLIC PAGES DO NOT");
+console.log("\nF7b. MAIL, CALENDAR AND FILE TOOLS PIN THE RUN; PUBLIC PAGES DO NOT; THE OWN BROWSER DOES");
 {
   for (const t of ["gmail_search", "gmail_triage", "calendar_upcoming", "calendar_find", "read_file", "list_dir", "draft", "source_read"]) {
     check(`${t} is private`, outputIsPrivate(t, {}, null), true);
   }
-  check("browser is not", outputIsPrivate("browser", {}, null), false);
+  // The browser is the person's own Chrome, signed in (M1.15): a page there can be their inbox.
+  check("browser is", outputIsPrivate("browser", {}, null), true);
   check("web_read is not", outputIsPrivate("web_read", {}, null), false);
   check("web_search is not", outputIsPrivate("web_search", {}, null), false);
 }

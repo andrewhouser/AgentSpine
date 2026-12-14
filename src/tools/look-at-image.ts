@@ -89,5 +89,7 @@ export const lookAtImage: Tool = {
     "about it. Use this when you need a visual detail the earlier description does not cover " +
     "— not to re-read something it already told you. Takes the image's numeric id.",
   name: "look_at_image",
+  // Stated, not left out (M1.15): what this returns is none of the private kinds, so the run stays as it was.
+  privateOutput: false,
   run,
 };

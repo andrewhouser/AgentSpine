@@ -1550,6 +1550,49 @@ This comes first because it stands alone and gives you the cloud harness soonest
 - **M1.14 [Opus, M; You run]** The answer-key and injection evals take a provider. You run them on the Mini
   and against one cloud model; the results go in `docs/MODELS.md`.
 - **M1.15 [Fable, M]** Security and privacy read of M1: every way text leaves, by class and acceptance.
+  *Read done 2026-12-13; fixed in the same change, each with a suite that fails on the code before it:
+  **A1** every tool now states `privateOutput`, `false` included (`test/tool-marks.test.mjs` fails on a tool that
+  leaves it out); the unmarked ones are marked: `mac_control` by action (calendar, or reminders as unknown),
+  `look_at_file`, `run_command` and `git_status` by `pathMark` (so a build always pins its run, kind files),
+  `digest` (memories + unknown), `task_list` (meetings + unknown, sealed while a project is marked or a meeting
+  sealed), `state_get`, `recipe_use`, `recipe_list`, `browser` (unknown), `style_for` (mail); the digest no longer
+  quotes sealed memories, failed sealed runs, their errors or their confirmations; the critique reads the run
+  tree's recorded pin and `privateOutputTools()` instead of a hand-kept list. **A2** the subagent frame and
+  write_file's default folder are per run (AsyncLocalStorage), and a delegation from a run whose frame is not its
+  own is refused for a unit, or replaced with a fresh top-level frame for a top-level run
+  (`test/subagent-frame.test.mjs`). **A3** with no token, a change comes only from the dashboard's
+  own origin, port included; CORS answers only that origin; accepting a provider also refuses a request with no
+  Origin, so the apps need a token to do it (`test/http-guard.test.mjs`, `test/dashboard-auth.test.mjs`).
+  **B1** an acceptance records the provider's host and a mismatch reads as off; the GET answers `host` and each
+  kind's `acceptedHost` (web, Mac and iPhone still to show "accepted for another address"). **B3** the notify
+  judge gets the run's rail. **B4** write_file refuses `POLICY_PATH` and `MODES_PATH` where `.env` puts them.
+  **C1** kinds or never-leaves imply private in `mayCarry`. **C3** (part) a provider's code is bounded to a word, and a
+  failed run's push no longer quotes a model failure. The error messages themselves are unchanged (the routing
+  table pins them), so the run's note and the digest's failed-runs line still quote up to 100 characters of what a
+  server answered; left with B6, which decides what a push may carry. **C4** no redirects on the model
+  clients and direct endpoint fetches. **C5** the rail's files are on the protected list.
+  Open, for the owner (one line each, with the read's recommendation):*
+  - **B2** a provider's class follows the setting, and its host is then trusted for direct endpoints (a cloud
+    `FAST_LLM_URL` makes that host's embeddings "local"; dotless names, `.local`/`.internal` and 100.64/10 class
+    as local unresolved). Recommend: class follows the address, and resolve direct-endpoint names before trusting them.
+  - **B5** `run_command` in another repo runs code the agent can edit, which can write the live `policy.json`
+    (and so acceptance). Recommend: snapshot and restore `POLICY_PATH` around every command, or sign the record.
+  - **B6** pushes carry run summaries, digest text and notify bodies to APNs with no rail. Recommend: a generic
+    body plus an in-app fetch when the run is pinned or sealed.
+  - **B7** (= M1.3) tool arguments leave unchecked: search queries, `web_read`/`browser` URLs, remote MCP
+    arguments, `site_audit`, weather place, social text. Recommend: do M1.3, starting with `OUTGOING_ENFORCE`.
+  - **C2** a pin is added only on `executed`, so a private tool's error output, and a queued call's result after
+    approval, pin nothing. Recommend: pin on any output from a private tool, and on the resumed approval run.
+  - **C6** `deniedContext` puts past denied targets (paths, names, URLs) into every system block, unpinned.
+    Recommend: drop targets from private runs, or pin a run that carries them.
+  - **C7** `profile.md` and earlier images' descriptions go to the cloud on unpinned deep runs; neither is one of
+    the six kinds. Recommend: decide; if private, give them a kind and pin.
+  - **C8** private calls with no kinds (coach, whisper, thread summary, styles, profile) can never be opened by
+    acceptance. Fails closed; recommend tagging their kinds when a person wants them in the cloud.
+  - **C9** `applyProposal` writes `policy.json` without an atomic rename and through symlinks (promote.ts).
+    Recommend: share `src/acceptance.ts`'s writer.
+  - **C10** heads-up travel and flight watchers send calendar addresses and flight numbers to TomTom and
+    AeroDataBox outside the rail, by design. Recommend: record it in `docs/ROLLOUT-heads-up.md` as such.
 
 ### M2. Homes: everything one person owns, under one folder
 

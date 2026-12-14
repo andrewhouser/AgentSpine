@@ -17,13 +17,22 @@ const check = (name, got, want) => {
   console.log(`  ${ok ? "PASS" : "FAIL"}  ${name.padEnd(64)}`);
   if (!ok) console.log(`        want ${JSON.stringify(want)}\n        got  ${JSON.stringify(got)}`);
 };
-const refused = (input) => crossSiteRefusal({ host: "127.0.0.1:8787", origin: undefined, secFetchSite: undefined, tokenSet: false, ...input }) !== null;
+const refused = (input) => crossSiteRefusal({ host: "127.0.0.1:8787", origin: undefined, ownPort: 8787, secFetchSite: undefined, tokenSet: false, ...input }) !== null;
 
 console.log("\nNO TOKEN: WHO MAY CHANGE THINGS");
 check("the iPhone or Mac app (no Origin, no Sec-Fetch-Site) may POST", refused({ method: "POST" }), false);
 check("curl to localhost may POST", refused({ host: "localhost:8787", method: "POST" }), false);
 check("the web client served here may POST", refused({ method: "POST", origin: "http://127.0.0.1:8787", secFetchSite: "same-origin" }), false);
-check("the Vite dev server on another localhost port may POST", refused({ host: "localhost:8787", method: "POST", origin: "http://localhost:5173" }), false);
+// M1.15: any localhost port used to pass, and any dev server on this machine could then accept a cloud provider for
+// mail. The Vite dev client is presented as this origin by its proxy (vite.config.ts); another page keeps its own.
+check("another localhost port may not POST (any dev server's page)", refused({ host: "localhost:8787", method: "POST", origin: "http://localhost:5173" }), true);
+check("nor 127.0.0.1 on another port", refused({ method: "POST", origin: "http://127.0.0.1:3000" }), true);
+check("nor this host with no port (that is port 80)", refused({ method: "POST", origin: "http://127.0.0.1" }), true);
+check("this server's own origin by any loopback name may", [refused({ method: "POST", origin: "http://localhost:8787" }), refused({ method: "POST", origin: "http://[::1]:8787" })], [false, false]);
+check("a program (no Origin) may still change most things", refused({ method: "POST" }), false);
+check("but not where requireOrigin says only the dashboard may", refused({ method: "POST", requireOrigin: true }), true);
+check("which the dashboard itself still may", refused({ method: "POST", origin: "http://127.0.0.1:8787", requireOrigin: true }), false);
+check("and reading it is not a change", refused({ method: "GET", requireOrigin: true }), false);
 check("IPv6 loopback may POST", refused({ host: "[::1]:8787", method: "POST", origin: "http://[::1]:8787" }), false);
 check("a page on another site may not POST", refused({ method: "POST", origin: "https://evil.example" }), true);
 check("nor PATCH or DELETE", [refused({ method: "PATCH", origin: "https://evil.example" }), refused({ method: "DELETE", origin: "https://evil.example" })], [true, true]);
@@ -38,7 +47,7 @@ check("and for POST, even with a matching origin", refused({ host: "evil.example
 check("a missing Host is refused", refused({ host: undefined, method: "GET" }), true);
 
 console.log("\nWITH A TOKEN");
-const withToken = (input) => crossSiteRefusal({ host: "mini.example.ts.net", origin: undefined, secFetchSite: undefined, tokenSet: true, ...input });
+const withToken = (input) => crossSiteRefusal({ host: "mini.example.ts.net", origin: undefined, ownPort: 8787, secFetchSite: undefined, tokenSet: true, ...input });
 check("a Tailscale name is fine (the token is the guard)", withToken({ method: "GET" }), null);
 check("the guard steps aside; the token check decides", withToken({ method: "POST", origin: "https://evil.example" }), null);
 
@@ -48,6 +57,8 @@ const guardAt = server.indexOf("crossSiteRefusal({");
 const authAt = server.indexOf("const isConfirmAction");
 check("server.ts runs the guard before any auth or route", guardAt > 0 && guardAt < authAt, true);
 check("a refusal is a 403", /if \(refusal\) return sendJson\(res, 403/.test(server), true);
+check("accepting a cloud provider requires the dashboard's own origin", /requireOrigin: seg\[1\] === "providers" && seg\[3\] === "acceptance"/.test(server), true);
+check("CORS answers only this server's own origin", /if \(isOwnOrigin\(origin, PORT\)\)/.test(server), true);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
