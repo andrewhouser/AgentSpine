@@ -1947,17 +1947,26 @@ rather than a claim by the model — so `classify()` reads it with a synchronous
 | `commit` on an `agentspine/…` branch | reversible — a branch it created |
 | `commit` anywhere else | **queued for approval** |
 | `restore` (discards uncommitted work) | **queued**, and it needs explicit paths |
-| `push` | **queued**, and only where `"allowPush": true` |
+| `push` | **queued**, and only where `"allowPush": true`; no hooks unless `"hooks": "approved"` |
 
 A *prefix* rather than a protected-branch list, because a list has to enumerate every branch
 that matters and will silently auto-commit to the one nobody thought of. The prefix inverts
 that: unattended commits are possible only on branches the agent made, and a default branch
 named something this code has never heard of queues like everything else.
 
-One thing on the record rather than discovered later: `git commit` runs the repository's own
-hooks, and a `pre-commit` hook is arbitrary code. It is your code in your repo — the same
-trust declaring a `test` command already states — but it does not pass through the
-declaration gate.
+**The repository's git hooks do not run** (since 2026-12-14). Every git command AgentSpine
+runs (`git_write`, `git_status`, the builds view, the builder's check) passes
+`-c core.hooksPath=/dev/null` and turns off each `hook.<name>` entry in git config, so a
+`pre-commit`, a `post-checkout` or a `pre-push` in `.git/hooks` (or wherever
+`core.hooksPath` points) stays silent. A hook is code the agent can write — `.git` is out of
+`git_write`'s reach, but a declared test is not — and a `pre-push` would run with your SSH
+agent and the network. If a repo needs its hooks on a push (a pre-push lint, LFS), set
+`"hooks": "approved"` on it in `policy.build.repos`. That is for `push` only. The push must
+then name the SHA-256 of the hooks as they are (the agent is told the value when it asks
+without it), the card says **RUNS THIS REPO'S HOOKS** with that value and the hook names,
+the card can't be auto-approved, and the hooks are fingerprinted again at approval and
+just before the push: any change, or a hook file that cannot be read, refuses it. Commits
+and everything else still run no hook there. Your own `git` in a terminal is unaffected.
 
 ### The unit that does the iterating
 

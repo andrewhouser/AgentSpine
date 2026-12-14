@@ -252,7 +252,7 @@
     "privateOutput": "rule"
   },
   {
-    "argsSchema": "57869eee6ddadc0b",
+    "argsSchema": "be74d058fa4d28de",
     "confirmWhenUnattended": "true",
     "description": "Work with git in a declared repo: add, branch, commit, diff, push, restore, stash, switch. \"branch\" starts a new agentspine/… branch to work on — do that FIRST, before editing, so your work can be reviewed as a diff and undone in one step. \"commit\" runs without asking while you are on a branch you created, and waits for approval anywhere else. \"diff\" shows what you changed. Cannot reset, clean, rebase, merge, or force anything.",
     "name": "git_write",

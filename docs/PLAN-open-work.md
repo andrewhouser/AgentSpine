@@ -1404,21 +1404,22 @@ The counts include the t3code items added 2026-12-14 (M0.10 to M0.15, M1.16 to M
 - **From t3code (read 2026-12-14).** pingdotgg/t3code (MIT) is a control plane for coding agents. Two reads
   compared it with AgentSpine; what fits is M0.10 to M0.15, M1.16 to M1.19, additions to M5.2 and M5.8, and
   L6 to L10. Its paths are named so a builder can read the original; port ideas, not its Effect code.
-- **M0.10 [Fable, S]** `git_write` runs the repository's own hooks: `git()` in `src/tools/git-write.ts` passes
-  no hook flags, so a commit or push by the agent runs `.git/hooks` code the agent can reach through a declared
-  test, and a pre-push hook holds your SSH agent and the network. Every agent git command gets
-  `-c core.hooksPath=/dev/null` and each `hook.<name>` config disabled. A per-repo
-  `policy.build.repos[r].hooks: "off" | "approved"` (default off); with `approved`, the push card carries a
-  SHA-256 of the hook files and `git config --get-regexp '^hook\.'`, `execute` recomputes it and refuses on a
-  mismatch, and a hook it cannot read fails the push (unknown never counts as no hook). Gate file, hence
-  Fable. (t3code: `docs/internals/04_environment-auth.md`, `apps/server/src/vcs/GitVcsDriver.ts`.)
-- **M0.11 [Opus, M; You build]** Sending a message is safe to retry. `POST /api/conversations/:id/messages`
-  takes no key, so a resend after a lost reply (cellular, Tailscale) starts a second run: model time, cloud
-  spend, a second card. Clients send a `clientMessageId` and keep it through retries; a unique
-  `(conversation_id, client_message_id)` on `runs` answers a repeat with the first run's id. The same for
-  confirmation answers if they are not already. Web, Mac and iPhone together. Touches `src/server.ts`, so it
-  never runs beside another task that does. (t3code: `apps/server/src/orchestration-v2/CommandReceiptStore.ts`;
-  "reconnection never auto-replays mutations".)
+- **M0.10, continuing [Fable, S]** Hooks are off since 2026-12-14 (archive, same label), but `.git/config` can
+  still name a program git runs without a hook: `core.fsmonitor` (on `status` and `add`), a `filter.<x>.clean`
+  driver with a matching `.gitattributes` (on `add`), `diff.<x>.textconv`, `core.sshCommand` and a credential
+  helper (on `push`), `gpg.program` when `commit.gpgsign` is set, `remote.<name>.receivepack` and an `ext::`
+  remote URL. A declared test can write that file as easily as `.git/hooks`. Also: a remote that is a path on
+  this machine runs ITS OWN hooks (`pre-receive`) on a push, and `-c core.hooksPath` does not reach it (measured
+  2026-12-14). And the `approved` digest covers the files git runs, not what they call: Husky's stubs in
+  `.husky/_` run `.husky/<hook>`, outside the hashed folder. Decide which to pin off in `src/git-exec.ts`
+  (fsmonitor and filters cost nothing to pin; the push ones are the owner's real setup, so they may need the same
+  fingerprint as `hooks: "approved"`).
+- **M0.11 [You build] What is left of a safe retry.** The server, web and the Swift sources were done 2026-12-14
+  (archive, same label). Left: build the Mac and iPhone apps in Xcode (`APIClient.send(clientMessageID:)` and
+  `APIClient.SendKey`, used by `ThreadView`, `MacThreadDetail` and `MacNewThread`), and send once from each.
+  Not covered: the flows that create the conversation and send its first message in one go (the ask bar and
+  compose on iPhone, web and Mac) make a new conversation on every try, so a retry there after a lost reply
+  still starts a second thread. Keeping the created conversation across tries would close it.
 - **M0.12 [Opus, S; Fable adds the fixture to `PROTECTED_PATHS`]** A byte budget on what every turn pays for:
   `test/context-budget.test.mjs` registers the real tools and measures the tool list and the system block in
   each `TOOL_DOCS_MODE`, against `test/fixtures/context-budget.json`; it fails when the file and the measurement
@@ -2019,8 +2020,8 @@ Nothing above depends on these.
 M0, M1, M2, M3, M4, M5, M6, M7, in that order, and M8 after the first version. M1 touches the model layer and M2 the paths, so the two can
 alternate task by task once M0 is done, but never two tasks on `src/config.ts` at once. M5.1 (the audit) can
 be done any time. M6.1, M6.5 and M6.7 can start once M3 is steady.
-The t3code items: M0.10 and M0.11 first, since they close gaps in what ships today (M0.11 edits
-`src/server.ts`, so not beside another task that does). M0.12 to M0.15 are independent of each other and can
+The t3code items: M0.10 and M0.11 were built first (2026-12-14); what is left of them is the "continuing"
+paragraph and your Xcode build. M0.12 to M0.15 are independent of each other and can
 run side by side. M1.16 comes before the next prompt change it would cover, M1.17 and M1.18 after it. L6 to
 L10 wait with the rest of Later.
 

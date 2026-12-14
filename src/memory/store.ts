@@ -313,6 +313,17 @@ db.exec("CREATE INDEX IF NOT EXISTS idx_llm_calls_run ON llm_calls (run_id, id)"
 // The stash is only ever read or swept one run at a time.
 db.exec("CREATE INDEX IF NOT EXISTS idx_stash_run ON stash (run_id)");
 
+/*
+ * A message's own id, minted by the client that sent it and kept through that client's retries of the same
+ * message (M0.11). A send whose reply was lost on cellular or over Tailscale used to come back as a second run:
+ * model time, cloud spend, a second card. The unique index is what makes a repeat land on the first run, rather
+ * than a read-then-insert, which two retries arriving together could both pass. SQLite counts NULLs as distinct,
+ * so every run without a key (all of them before this column, and every schedule, approval and CLI run) is
+ * untouched by it.
+ */
+addColumn("runs", "client_message_id", "TEXT");
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_client_message ON runs (conversation_id, client_message_id)");
+
 const now = () => new Date().toISOString();
 
 // --- conversations ---
@@ -723,12 +734,24 @@ export interface StartRunOpts {
  * immediately and stream events against, rather than holding an HTTP socket open until
  * the queue drains.
  */
-export const startRun = (opts: StartRunOpts = {}): number => {
+export const startRun = (opts: StartRunOpts = {}): number => insertRun(opts, null).id;
+
+/**
+ * `startRun` for a message that carries its client's id (M0.11): a repeat of a message this
+ * conversation already has answers with that message's run, and `repeat` says so, so the caller
+ * starts nothing. The insert itself decides, through the unique index on (conversation_id,
+ * client_message_id): two retries arriving together cannot both get a new row.
+ */
+export const startRunOnce = (opts: StartRunOpts, clientMessageId: string): { id: number; repeat: boolean } =>
+  insertRun(opts, clientMessageId);
+
+const insertRun = (opts: StartRunOpts, clientMessageId: null | string): { id: number; repeat: boolean } => {
   const r = db
     .prepare(
       // `private` starts at 0, "seen from the start, not pinned so far"; see the run index above.
-      "INSERT INTO runs (started, status, kind, task, schedule_id, conversation_id, tier, parent_run_id, agent, private, read_outside) " +
-        "VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?, 0, 0)",
+      // DO NOTHING only ever fires on a repeated client message id: no other unique key can collide on an insert.
+      "INSERT INTO runs (started, status, kind, task, schedule_id, conversation_id, tier, parent_run_id, agent, private, read_outside, client_message_id) " +
+        "VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?) ON CONFLICT DO NOTHING",
     )
     .run(
       now(),
@@ -739,9 +762,18 @@ export const startRun = (opts: StartRunOpts = {}): number => {
       opts.tier ?? null,
       opts.parentRunId ?? null,
       opts.agent ?? null,
+      clientMessageId,
     );
+  if (Number(r.changes) === 0) {
+    // lastInsertRowid still holds the previous insert's id here, so the first run is looked up, not read off it.
+    const first = db
+      .prepare("SELECT id FROM runs WHERE conversation_id IS ? AND client_message_id = ?")
+      .get(opts.conversationId ?? null, clientMessageId) as { id: number } | undefined;
+    if (!first) throw new Error("a run insert was skipped but no earlier run has that client message id");
+    return { id: Number(first.id), repeat: true };
+  }
   if (opts.conversationId != null) touchConversation(opts.conversationId);
-  return Number(r.lastInsertRowid);
+  return { id: Number(r.lastInsertRowid), repeat: false };
 };
 
 /** Child runs a given run delegated to, oldest first — for nesting them in the thread. */

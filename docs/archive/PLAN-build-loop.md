@@ -330,6 +330,18 @@ Add `git_write` with an explicit verb list in code — never an argument the mod
 The target the allowlist keys on is `repo + branch`, which is also what makes "reversible on
 a branch" checkable in code rather than asserted in a prompt.
 
+**Amended 2026-12-14 (PLAN-open-work M0.10): git hooks no longer run.** As built, `git_write`
+ran the repository's own hooks, which this plan only noted. A hook is code the agent can write
+(a declared test can write `.git/hooks`), and a `pre-push` runs with the owner's SSH agent and
+the network, outside every gate here. Every git command AgentSpine runs now goes through
+`src/git-exec.ts`: `-c core.hooksPath=/dev/null`, plus `hook.<name>.enabled=false` for each
+config hook, passed through `GIT_CONFIG_COUNT` because `-c` cannot name a hook whose name holds
+"=". A repo may set `hooks: "approved"` in `policy.build.repos` to run them on a push only: the
+push names the SHA-256 of the hooks folder and the `hook.*` config, its card always shows, and
+the digest is recomputed at approval and just before the push. A hook file that cannot be read
+refuses it. `test/git-hooks.test.mjs` holds all of it against real repos, and fails if a git
+command in `src/` is spawned anywhere else.
+
 The pattern that makes this pay: **the builder's first step is always
 `git_write branch agentspine/<slug>`.** Then every iteration is undone by one
 `git checkout main`, and you review a diff instead of archaeology across changed files.

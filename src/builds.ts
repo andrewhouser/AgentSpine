@@ -29,18 +29,15 @@
  * fixed strings; nothing from the log reaches an argv except the repo root and a branch name
  * that has already been matched against a conservative pattern.
  */
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import { loadPolicy } from "./config.ts";
 import { listDeliverables } from "./deliverables.ts";
+import { git as runGit } from "./git-exec.ts";
 import { rawDb } from "./memory/store.ts";
 import { AGENT_BRANCH_PREFIX } from "./tools/git-write.ts";
 import { findRepo } from "./tools/run-command.ts";
-
-const exec = promisify(execFile);
 
 /** The tools whose presence in a run makes that run a build. */
 const BUILD_TOOLS = ["run_command", "git_write"];
@@ -223,10 +220,8 @@ export interface BuildDiff {
   untracked: string[];
 }
 
-const git = async (repo: string, args: string[]): Promise<string> => {
-  const { stdout } = await exec("git", ["-C", repo, ...args], { maxBuffer: 8_000_000, timeout: 30_000 });
-  return String(stdout ?? "").trim();
-};
+// Through src/git-exec.ts, so no repository hook runs even for a read (M0.10).
+const git = (repo: string, args: string[]): Promise<string> => runGit(repo, args, { maxBuffer: 8_000_000, timeout: 30_000 });
 
 /** Conservative, and the only value from the log that reaches an argv. */
 const BRANCH_OK = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$/;

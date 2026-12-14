@@ -656,6 +656,11 @@ npm run tick | loop    # legacy single-goal heartbeat
 >   "waiting for a scheduled job" rather than showing a spinner identical to a hang.
 >   `markInterruptedRuns()` now resolves `queued` rows too — the queue is in memory, so a run
 >   waiting its turn when the process died is never coming back.
+>   *Amended 2026-12-14 (M0.11):* the body may carry `clientMessageId` (8 to 64 of `A-Z a-z 0-9 - _`,
+>   else 400), one per message and the same on every retry of it. A unique index on
+>   `runs (conversation_id, client_message_id)` answers a repeat with the first run's
+>   `{ conversationId, runId }` and starts nothing, so a resend after a lost reply costs no second
+>   run. Without the key a send is what it always was.
 > - **Multi-turn history**, built in `runner.ts` and injected via a new `runAgent` `opts.history`.
 >   Deliberately **not** the stored trace: replaying prior tool results would exhaust a local
 >   model's context in about three turns. Each past turn contributes what was asked and what was

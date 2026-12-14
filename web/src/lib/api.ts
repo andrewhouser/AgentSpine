@@ -105,6 +105,8 @@ import type {
 } from "./types.ts";
 import type { WhisperList, WhisperMark } from "./whispers.ts";
 
+import { newClientMessageId, sendWithRetry } from "./clientMessage.ts";
+
 const TOKEN_KEY = "as_token";
 
 export const getToken = (): string => localStorage.getItem(TOKEN_KEY) ?? "";
@@ -648,11 +650,16 @@ export const api = {
     return { hits: body as KnowledgeHit[], note: res.headers.get("X-Search-Note") ?? "" };
   },
 
-  sendMessage: (conversationId: number, task: string, attachmentIds: number[] = []) =>
-    post<{ conversationId: number; runId: number }>(`/api/conversations/${conversationId}/messages`, {
-      attachmentIds,
-      task,
-    }),
+  /**
+   * One message, so one `clientMessageId` for it and its retries (M0.11): a resend after a lost reply comes back with
+   * the first run rather than starting a second. Each call is a new message, so "Retry" on an earlier turn asks again.
+   */
+  sendMessage: (conversationId: number, task: string, attachmentIds: number[] = []) => {
+    const body = { attachmentIds, clientMessageId: newClientMessageId(), task };
+    return sendWithRetry(() =>
+      post<{ conversationId: number; runId: number }>(`/api/conversations/${conversationId}/messages`, body),
+    );
+  },
 
   /** "Something I wish I'd been told", stored as a preference memory. */
   sendOutboxWish: (text: string) => post<{ remembered: boolean }>("/api/outbox/wish", { text }),

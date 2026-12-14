@@ -52,6 +52,7 @@ export const PROTECTED_PATHS = [
   "src/decision-card.ts",
   "src/feature-settings.ts",
   "src/fs-scope.ts",
+  "src/git-exec.ts",
   "src/google/write.ts",
   "src/harness.ts",
   "src/http-guard.ts",

@@ -14,7 +14,8 @@ export interface ClassifiedAction {
   /**
    * Queue this call whatever would otherwise let it through: `autoApprove`, `userDirected`, `trust.chatAutoTools`, a
    * scheduled run's pre-approval, and `irreversibleAlwaysConfirm` being off. Set only with `irreversible`. Today only
-   * an edit to a file that enforces the gates sets it (src/protected-paths.ts, SC6, decided 2026-11-25).
+   * an edit to a file that enforces the gates sets it (src/protected-paths.ts, SC6, decided 2026-11-25), and so do
+   * `propose_change` and a `git_write` push that runs the repository's hooks (M0.10).
    */
   alwaysConfirm?: true;
 }
@@ -54,6 +55,12 @@ export interface BuildRepo {
   defaultBranch?: string;
   /** Whether `git_write` may touch this repo at all. Absent = denied; `git_status` is unaffected. */
   gitWrite?: boolean;
+  /**
+   * Whether the repository's own git hooks run (M0.10). Absent or "off": never, for any git command AgentSpine runs.
+   * "approved": on a `git_write push` only, and only when the push names the hooks' SHA-256, which its card shows and
+   * which is checked again just before the push (src/git-exec.ts, src/tools/git-write.ts).
+   */
+  hooks?: "approved" | "off";
 }
 
 /**

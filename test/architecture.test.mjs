@@ -136,11 +136,10 @@ for (const file of ["src/tools/write-file.ts", "src/tools/scaffold-ios.ts"]) {
 }
 check("write-file.ts refuses control files in its gate", /\bisControlFile\s*\(/.test(sources["src/tools/write-file.ts"]), true);
 // A shell can redirect into any file, which no scan of the tools can see. The broker is what gates these;
-// this list only makes sure a new command-running tool is noticed.
-check("the tools that can run a command are exactly these six", filesMatching(/from\s+"(node:)?child_process"/).filter((f) => f.startsWith("src/tools/")), [
+// this list only makes sure a new command-running tool is noticed. git_status and git_write left it in M0.10: they
+// reach git only through src/git-exec.ts, which test/git-hooks.test.mjs holds them to.
+check("the tools that can run a command are exactly these four", filesMatching(/from\s+"(node:)?child_process"/).filter((f) => f.startsWith("src/tools/")), [
   "src/tools/apple.ts",
-  "src/tools/git-status.ts",
-  "src/tools/git-write.ts",
   "src/tools/mac-control.ts",
   "src/tools/run-command.ts",
   "src/tools/scaffold-ios.ts",
@@ -276,6 +275,8 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/decision-card.ts",
     "src/feature-settings.ts",
     "src/fs-scope.ts",
+    // Every git command, and the one place the repository's hooks may be let run (M0.10).
+    "src/git-exec.ts",
     "src/google/write.ts",
     "src/harness.ts",
     "src/http-guard.ts",

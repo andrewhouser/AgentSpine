@@ -142,7 +142,11 @@ fs.mkdirSync(path.dirname(hook), { recursive: true });
 fs.writeFileSync(hook, "#!/bin/sh\necho hooked > hooked.txt\ngit add hooked.txt\n", { mode: 0o755 });
 await run("check");
 await git("add");
-check("a hook that changes the commit is reported", /NOT VERIFIED: a repository hook/.test(await git("commit", { message: "hooked" })), true);
+// Until M0.10 this hook ran and the commit came back NOT VERIFIED. Hooks no longer run (src/git-exec.ts), so the
+// commit is exactly what the check passed; the NOT VERIFIED path stays in git_write for anything else that could.
+const hooked = await git("commit", { message: "hooked" });
+check("a pre-commit hook no longer runs, so it cannot change the commit", /NOT VERIFIED/.test(hooked) || fs.existsSync(path.join(clone.dir, "hooked.txt")), false);
+check("and the commit happened", /^committed on /.test(hooked), true);
 fs.rmSync(hook);
 
 console.log("\na run is verified only by its own pass on its last edit\n");

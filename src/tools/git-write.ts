@@ -51,26 +51,25 @@
  * costs here: a few milliseconds and no shell. Asking the model to pass the branch name
  * would have let the party being gated choose its own tier.
  *
- * ## One thing worth knowing
+ * ## The repository's hooks do not run (M0.10)
  *
- * `git commit` runs the repository's own hooks, and a `pre-commit` hook is arbitrary code.
- * It is the user's code in the user's repo — the same trust that declaring a `test` command
- * in `policy.build` already states — but it is a code path that does not pass through
- * `run_command`'s declaration gate, and it should be on the record rather than discovered.
+ * Every git command here goes through `src/git-exec.ts`, which turns off both the hook files and config hooks. A
+ * hook is code the agent can write (a declared test can write `.git/hooks`), and a `pre-push` would run with the
+ * owner's SSH agent and the network, outside every gate. A repo may opt in for push only, with
+ * `policy.build.repos[r].hooks: "approved"`: then the push must carry `hooksSha256`, the fingerprint of the hooks
+ * as they are (`hooksFingerprint`), which the card shows and which is recomputed at the approval and again just
+ * before the push. Any difference, or a hook file that cannot be read, refuses the push.
  */
-import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import { commitMatchesPass, commitRefusal, isBuilderClone } from "../build-check.ts";
 import { BASE } from "../config.ts";
 import { expand, real } from "../fs-scope.ts";
+import { git as runGit, gitSync, hooksFingerprint } from "../git-exec.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 import { findRepo, keepingLiveControl } from "./run-command.ts";
-
-const exec = promisify(execFile);
 
 /**
  * Branches this tool may create, and the only branches it may commit to unattended.
@@ -87,10 +86,13 @@ export const VERBS = [...REVERSIBLE_VERBS, ...ALWAYS_CONFIRM, "commit"].sort();
 /** Git refuses most of these itself; rejecting them here means the refusal is ours and legible. */
 const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$/;
 
-const git = async (repo: string, args: string[]): Promise<string> => {
-  const { stdout } = await exec("git", ["-C", repo, ...args], { maxBuffer: 8_000_000, timeout: 60_000 });
-  return String(stdout ?? "").trim();
-};
+const git = (repo: string, args: string[]): Promise<string> => runGit(repo, args, { maxBuffer: 8_000_000, timeout: 60_000 });
+
+/** A SHA-256 in hex, as `hooksFingerprint` gives it. Anything else in `hooksSha256` is not a fingerprint. */
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/** Whether a declared repo runs its hooks on a push. Only the exact string opts in; absent, a typo or `true` is off. */
+const hooksApproved = (conf: { hooks?: unknown } | undefined): boolean => conf?.hooks === "approved";
 
 /**
  * The checked-out branch, read synchronously because `classify` is synchronous.
@@ -99,12 +101,7 @@ const git = async (repo: string, args: string[]): Promise<string> => {
  */
 export const currentBranch = (repo: string): null | string => {
   try {
-    const out = execFileSync("git", ["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000,
-    });
-    const branch = String(out ?? "").trim();
+    const branch = gitSync(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
     return !branch || branch === "HEAD" ? null : branch;
   } catch {
     return null;
@@ -149,7 +146,8 @@ export const gitWrite: Tool = {
     `Cannot reset, clean, rebase, merge, or force anything.`,
   argsSchema:
     '{ "repo": string, "verb": "add"|"branch"|"commit"|"diff"|"push"|"restore"|"stash"|"switch", ' +
-    '"branch"?: string, "message"?: string, "paths"?: string[], "staged"?: boolean }',
+    '"branch"?: string, "message"?: string, "paths"?: string[], "staged"?: boolean, "hooksSha256"?: string } ' +
+    '(hooksSha256: only for a push in a repo whose hooks policy asks for it; the refusal gives you the value)',
   classify: (a): ClassifiedAction => {
     const verb = String(a?.verb ?? "");
     const repo = expand(a?.repo ?? "");
@@ -169,10 +167,26 @@ export const gitWrite: Tool = {
             ? ` ${pathArgs(a).slice(0, 5).join(" ")}`
             : "";
 
+    // A push that runs the repo's hooks (M0.10) shows the fingerprint it will be held to, and what it names, and
+    // always shows its card: no auto-approval or chat trust may run a hook nobody saw named.
+    const hooksSha = verb === "push" ? String(a?.hooksSha256 ?? "") : "";
+    let hooksNote = "";
+    if (hooksSha) {
+      let names = "";
+      try {
+        const hooks = hooksFingerprint(repo).hooks;
+        names = hooks.length ? `: ${hooks.join(", ")}` : ": none found";
+      } catch {
+        names = ": could not be read, so it will be refused";
+      }
+      hooksNote = ` — RUNS THIS REPO'S HOOKS (sha256 ${hooksSha.slice(0, 16)}…${names})`;
+    }
+
     return {
       reversibility,
-      summary: `git ${verb || "(no verb)"}${detail} in ${repo}${where}`,
+      summary: `git ${verb || "(no verb)"}${detail} in ${repo}${where}${hooksNote}`,
       target: `${repo}@${currentBranch(repo) ?? "(no branch)"}`,
+      ...(hooksSha ? { alwaysConfirm: true as const } : {}),
     };
   },
   // Registry pass (2026-11-25): the irreversible verbs are push, restore, and a commit off the
@@ -260,6 +274,37 @@ export const gitWrite: Tool = {
         reason: `${found.root} does not have "allowPush": true in policy.build.repos (deny by default). Commit locally; pushing is the user's call.`,
       };
 
+    // The card of a push that names hooks says they run; in a repo where they do not, that card would be false.
+    if (verb === "push" && !hooksApproved(found.conf) && a?.hooksSha256 !== undefined)
+      return { allowed: false, reason: `${found.root}'s hooks do not run on a push (no "hooks": "approved"); leave hooksSha256 out.` };
+
+    // Hooks approved for this repo: the push names the exact hooks it will run, checked here (as it is queued and
+    // again as it is approved) and once more in `run`. Unknown never counts as no hook.
+    if (verb === "push" && hooksApproved(found.conf)) {
+      let now: ReturnType<typeof hooksFingerprint>;
+      try {
+        now = hooksFingerprint(found.root);
+      } catch (err) {
+        return {
+          allowed: false,
+          reason: `could not read ${found.root}'s hooks (${(err as Error)?.message ?? err}), and a hook that cannot be read is never taken as no hook. Push refused.`,
+        };
+      }
+      const given = String(a?.hooksSha256 ?? "");
+      if (!given)
+        return {
+          allowed: false,
+          reason:
+            `${found.root} runs its hooks on a push (policy "hooks": "approved"), so the push must name them. ` +
+            `Call again with "hooksSha256": "${now.digest}" (hooks now: ${now.hooks.join(", ") || "none"}).`,
+        };
+      if (!SHA256_HEX.test(given) || given !== now.digest)
+        return {
+          allowed: false,
+          reason: `${found.root}'s hooks are not the ones this push names (hooksSha256 ${given.slice(0, 16)}…, now ${now.digest.slice(0, 16)}…). Push refused.`,
+        };
+    }
+
     for (const p of pathArgs(a)) {
       if (!insideRepo(found.root, p))
         return { allowed: false, reason: `${p} is outside ${found.root}, or inside its .git — refused.` };
@@ -267,8 +312,8 @@ export const gitWrite: Tool = {
 
     return { allowed: true, reason: `git ${verb} in ${found.root}` };
   },
-  // Every verb goes through `keepingLiveControl`, not only commit: git runs the repository's own hooks (pre-commit,
-  // post-checkout on a switch, pre-push), and a hook is code the agent may have written, which could rewrite the
+  // Every verb goes through `keepingLiveControl`, not only commit. Hooks are off since M0.10, but a push in a repo
+  // with `hooks: "approved"` still runs them, and a hook is code the agent may have written, which could rewrite the
   // live policy.json and the cloud acceptance in it (M1.15 B5). Reading five small files per call is nothing beside git.
   run: async (a, ctx) => {
     const live = await keepingLiveControl(async (): Promise<string> => {
@@ -332,8 +377,26 @@ export const gitWrite: Tool = {
             const branch = currentBranch(root);
             if (!branch) return `cannot push from a detached HEAD in ${root}.`;
             // The refspec is built here from the branch git reports, never from an argument.
-            const out = await git(root, ["push", "--set-upstream", "origin", branch]);
-            return `pushed ${branch} to origin from ${root}\n${out}`;
+            const refspec = ["push", "--set-upstream", "origin", branch];
+            if (!hooksApproved(found.conf)) {
+              const out = await git(root, refspec);
+              return `pushed ${branch} to origin from ${root}\n${out}`;
+            }
+            // Hooks approved (M0.10). Only from an approved card: `queuedByRunId` is set, null or a number, only on
+            // that path, and `alwaysConfirm` should already have sent every such push there. Then the fingerprint
+            // once more, as close to the push as code can get it, since the agent may have run code since the card.
+            if (ctx.queuedByRunId === undefined)
+              return `REFUSED: a push that runs ${root}'s hooks happens only from an approved card.`;
+            let now: string;
+            try {
+              now = hooksFingerprint(root).digest;
+            } catch (err) {
+              return `REFUSED: could not read ${root}'s hooks (${(err as Error)?.message ?? err}); unknown never counts as no hook. Nothing was pushed.`;
+            }
+            if (String(a?.hooksSha256 ?? "") !== now)
+              return `REFUSED: ${root}'s hooks changed after the card was approved. Nothing was pushed; ask again to see them.`;
+            const out = await runGit(root, refspec, { maxBuffer: 8_000_000, runHooks: true, timeout: 60_000 });
+            return `pushed ${branch} to origin from ${root}, with its approved hooks\n${out}`;
           }
 
           case "restore": {

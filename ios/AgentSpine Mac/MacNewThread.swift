@@ -10,6 +10,8 @@ struct MacNewThread: View {
     @State private var isSending = false
     @State private var error: String?
     @State private var staged: [Attachment] = []
+    /// The id of the message being sent, kept while Send is pressed again on the same words (M0.11).
+    @State private var sendKey = APIClient.SendKey()
     @State private var uploading = 0
     /// Created when the first image is attached. The server only binds an upload to a turn in
     /// the same conversation, so the thread has to exist before the picture can go up.
@@ -92,8 +94,11 @@ struct MacNewThread: View {
         if withVoice { voice.switchOff() }
         if let existing = conversationID {
             // Made for the first attachment; the message goes into it.
+            // A failed send keeps the box and the thread, so Send again is a retry with the same id (M0.11).
+            let key = sendKey.id(for: task, attachmentIDs: staged.map(\.id))
             do {
-                _ = try await APIClient.shared.send(message: task, to: existing, attachmentIDs: staged.map(\.id))
+                _ = try await APIClient.shared.send(message: task, to: existing, attachmentIDs: staged.map(\.id), clientMessageID: key)
+                sendKey.sent()
                 await state.refresh()
                 draft = ""
                 staged = []

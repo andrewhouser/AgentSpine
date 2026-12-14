@@ -7,7 +7,7 @@
  * restore over signing: `keepingLiveFiles` (src/protected-paths.ts) holds the exact bytes, or absence, of each live
  * control file before a command and puts them back after it, whatever the command did, threw or timed out. Here:
  * the function itself (changed, removed, created, swapped for a link, a throw, two commands overlapping), then the
- * real tools that run repository code (run_command, git_write's commit hook). No network; everything in a temp dir.
+ * real tools that run repository code (run_command, and a hook on git_write's approved push). No network; everything in a temp dir.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -189,12 +189,24 @@ const policy = {
   // A global core.hooksPath (husky, a company setup) would send git past .git/hooks; this repo's own hook is the point.
   git("config", "core.hooksPath", ".git/hooks");
   git("config", "commit.gpgsign", "false");
-  const hook = path.join(repo, ".git", "hooks", "pre-commit");
-  fs.writeFileSync(hook, `#!/bin/sh\n"${process.execPath}" -e '${writePolicy.replace(/'/g, "'\\''")}'\n`, { mode: 0o755 });
+  const hookBody = `#!/bin/sh\n"${process.execPath}" -e '${writePolicy.replace(/'/g, "'\\''")}'\n`;
+  fs.writeFileSync(path.join(repo, ".git", "hooks", "pre-commit"), hookBody, { mode: 0o755 });
   git("add", "package.json");
+  // Since M0.10 the repository's hooks do not run for the agent at all (src/git-exec.ts), so this commit's hook is inert.
   const out = await gitWrite.run({ message: "a commit whose hook writes the policy", repo, verb: "commit" }, { policy, runId: null });
-  check("a commit hook that writes the policy is put back", [/committed on/.test(out), read(POLICY)], [true, ORIGINAL]);
-  check("and git_write says so", /LIVE CONTROL FILES PUT BACK/.test(out), true);
+  check("a commit hook that writes the policy no longer runs", [/committed on/.test(out), read(POLICY), /LIVE CONTROL FILES PUT BACK/.test(out)], [true, ORIGINAL, false]);
+
+  // The one place a hook still runs: a push in a repo with `hooks: "approved"`, from a card naming them. Put back too.
+  const remote = path.join(root, "live-remote.git");
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  git("remote", "add", "origin", remote);
+  fs.writeFileSync(path.join(repo, ".git", "hooks", "pre-push"), hookBody, { mode: 0o755 });
+  const { hooksFingerprint } = await import("../src/git-exec.ts");
+  const approved = { ...policy, build: { ...policy.build, repos: { [repo]: { ...policy.build.repos[repo], allowPush: true, hooks: "approved" } } } };
+  reset();
+  const pushed = await gitWrite.run({ hooksSha256: hooksFingerprint(repo).digest, repo, verb: "push" }, { policy: approved, queuedByRunId: null, runId: null });
+  check("an approved push whose hook writes the policy is put back", [/pushed/.test(pushed), read(POLICY)], [true, ORIGINAL]);
+  check("and git_write says so", /LIVE CONTROL FILES PUT BACK/.test(pushed), true);
 }
 
 fs.rmSync(root, { force: true, recursive: true });

@@ -97,7 +97,7 @@ const DECLARED_SHORT: Record<string, string> = { draft: "email text", notify: "a
 
 const SENDS_OUT: Record<string, (args: Record<string, unknown>) => null | string> = {
   calendar_write: () => "A change to your Google Calendar.",
-  git_write: (a) => (a?.action === "push" ? "Commits pushed to a remote repository." : null),
+  git_write: (a) => (a?.verb === "push" ? "Commits pushed to a remote repository." : null),
   gmail_triage: () => "A change to your Gmail (a label, archive, spam or trash).",
   gmail_unsubscribe: () => "An unsubscribe request to the sender, by mail or web.",
   instagram_approve: () => "A post approved to go public on Instagram at its slot.",

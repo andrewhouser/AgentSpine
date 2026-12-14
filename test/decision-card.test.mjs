@@ -109,8 +109,11 @@ check("the card never carries the approval token", JSON.stringify(first).include
 console.log("\nSECURITY REVIEW FIXES (2026-11-26)");
 const facts = (tool, args) => factsFor(store.getConfirmation(store.queueConfirmation({ args, tool }, tool, clean))).facts.leavesLine;
 check("a public post is never 'nothing leaves'", facts("instagram_publish", { id: 3 }), "A public post on Instagram.");
-check("a push says so", facts("git_write", { action: "push" }), "Commits pushed to a remote repository.");
-check("a local commit stays local", facts("git_write", { action: "commit", message: "x" }), "Nothing leaves this machine.");
+// git_write's argument is `verb` (its argsSchema). These read `action` until M0.10 (2026-12-14), so a real push card
+// said "Nothing leaves this machine" while the test, written with the same wrong name, passed.
+check("a push says so", facts("git_write", { repo: "/nowhere", verb: "push" }), "Commits pushed to a remote repository.");
+check("a local commit stays local", facts("git_write", { repo: "/nowhere", verb: "commit", message: "x" }), "Nothing leaves this machine.");
+check("an `action` argument is not the verb", facts("git_write", { action: "push" }), "Nothing leaves this machine.");
 check("a tool that declares nothing is 'not declared', not 'nothing'", facts("subagent", { task: "x" }), "This tool does not declare what it sends. Read the details before approving.");
 const legacy = store.startRun({ conversationId: otherConv, kind: "chat", task: "old" });
 store.rawDb.prepare("UPDATE runs SET read_outside = NULL WHERE id = ?").run(legacy);

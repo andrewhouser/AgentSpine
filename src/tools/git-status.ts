@@ -15,14 +15,11 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { homeDir } from "../config.ts";
 import { tagUntrusted } from "../audit.ts";
+import { git as runGit } from "../git-exec.ts";
 import { pathMark } from "../projects/store.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
-
-const run = promisify(execFile);
 
 const expand = (p: string): string => path.resolve(String(p ?? "").replace(/^~(?=$|\/)/, homeDir));
 
@@ -44,15 +41,10 @@ const insideAllowed = (policy: Policy, target: string): boolean => {
 
 /**
  * Run one read-only git subcommand. `-C <repo>` rather than a shell cwd, and execFile
- * rather than exec, so nothing in the path can be interpreted as shell syntax.
+ * rather than exec, so nothing in the path can be interpreted as shell syntax. Through
+ * src/git-exec.ts, so no repository hook runs (M0.10): a read can still fire one.
  */
-const git = async (repo: string, args: string[]): Promise<string> => {
-  const { stdout } = await run("git", ["-C", repo, ...args], {
-    timeout: 15_000,
-    maxBuffer: 2_000_000,
-  });
-  return stdout.trim();
-};
+const git = (repo: string, args: string[]): Promise<string> => runGit(repo, args, { maxBuffer: 2_000_000, timeout: 15_000 });
 
 export const gitStatus: Tool = {
   name: "git_status",

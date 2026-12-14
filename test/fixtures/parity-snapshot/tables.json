@@ -669,6 +669,7 @@
       "context_used TEXT",
       "starred INTEGER",
       "pin TEXT",
+      "client_message_id TEXT",
       "read_outside INTEGER",
       "task_by_code INTEGER",
       "private INTEGER"

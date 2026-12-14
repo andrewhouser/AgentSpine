@@ -335,11 +335,17 @@ final class APIClient {
     /// push when the turn ends, so the normal way to use this is to type a task, send it, and
     /// put the phone back in your pocket. The default is `true` here and `false` on the web
     /// dashboard, and that difference is correct — the dashboard is watching, a phone is not.
+    ///
+    /// `clientMessageID` is this message's own id (M0.11). A screen that lets you press Send again
+    /// after a failure passes the same one each time (see `SendKey`), so a retry after a lost reply
+    /// comes back with the first run instead of starting a second. Left out, the message gets a
+    /// fresh one: a call with no retry path, or "Retry" on an earlier turn, which means ask again.
     func send(
         message: String,
         to conversationID: Int,
         attachmentIDs: [Int] = [],
-        notifyOnFinish: Bool = true
+        notifyOnFinish: Bool = true,
+        clientMessageID: String? = nil
     ) async throws -> StartedTurn {
         try await send(
             jsonRequest(
@@ -347,12 +353,36 @@ final class APIClient {
                 method: "POST",
                 body: [
                     "attachmentIds": attachmentIDs,
+                    "clientMessageId": clientMessageID ?? UUID().uuidString,
                     "notify": notifyOnFinish,
                     "task": message,
                 ]
             ),
             as: StartedTurn.self
         )
+    }
+
+    /// One message's id, kept through the retries of that same message (M0.11). A send that failed
+    /// leaves its text in the box, and pressing Send again on the same words and images is the
+    /// retry, so it gets the same id: if the first try did reach the server, the server answers
+    /// with that run. Changed words, or a send that succeeded, mean a new message and a new id.
+    struct SendKey {
+        private var text = ""
+        private var attachmentIDs: [Int] = []
+        private var current: String?
+
+        /// The id for this message: the last unsent one's when the content is the same, else a new one.
+        mutating func id(for text: String, attachmentIDs: [Int]) -> String {
+            if let current, text == self.text, attachmentIDs == self.attachmentIDs { return current }
+            let fresh = UUID().uuidString
+            self.text = text
+            self.attachmentIDs = attachmentIDs
+            current = fresh
+            return fresh
+        }
+
+        /// Answered: the next send is a new message even with the same words.
+        mutating func sent() { current = nil }
     }
 
     // MARK: - Attachments

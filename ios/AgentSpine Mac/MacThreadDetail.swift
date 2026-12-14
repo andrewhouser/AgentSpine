@@ -34,6 +34,8 @@ struct MacThreadDetail: View {
     @State private var isStopping = false
     @State private var composerError: String?
     @State private var staged: [Attachment] = []
+    /// The id of the message being sent, kept while Send is pressed again on the same words (M0.11).
+    @State private var sendKey = APIClient.SendKey()
     /// Sent while a turn was running; goes out when it ends (see QueuedMessage).
     @State private var queued: QueuedMessage?
     @State private var uploading = 0
@@ -519,12 +521,17 @@ struct MacThreadDetail: View {
         guard !isSending else { return false }
         isSending = true
         defer { isSending = false }
+        // Same words and images as a send that failed: the same id, so if that one did reach the
+        // server this answers with its run instead of starting a second (M0.11).
+        let key = sendKey.id(for: task, attachmentIDs: attachments.map(\.id))
         do {
             let started = try await APIClient.shared.send(
                 message: task,
                 to: conversationID,
-                attachmentIDs: attachments.map(\.id)
+                attachmentIDs: attachments.map(\.id),
+                clientMessageID: key
             )
+            sendKey.sent()
             // The server answers an image with no words as "What is this?", so the live turn
             // says that rather than show an empty bubble.
             liveTask = task.isEmpty ? "What is this?" : task

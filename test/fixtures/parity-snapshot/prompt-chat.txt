@@ -84,7 +84,7 @@ Available tools:
 - git_status: Read-only status of a local git repository: current branch, uncommitted changes, and recent commits. Use it to answer what you were last working on, or what's left dirty in a project. Cannot modify anything.
     args: { "path": string, "commits"?: number }
 - git_write: Work with git in a declared repo: add, branch, commit, diff, push, restore, stash, switch. "branch" starts a new agentspine/… branch to work on — do that FIRST, before editing, so your work can be reviewed as a diff and undone in one step. "commit" runs without asking while you are on a branch you created, and waits for approval anywhere else. "diff" shows what you changed. Cannot reset, clean, rebase, merge, or force anything.
-    args: { "repo": string, "verb": "add"|"branch"|"commit"|"diff"|"push"|"restore"|"stash"|"switch", "branch"?: string, "message"?: string, "paths"?: string[], "staged"?: boolean }
+    args: { "repo": string, "verb": "add"|"branch"|"commit"|"diff"|"push"|"restore"|"stash"|"switch", "branch"?: string, "message"?: string, "paths"?: string[], "staged"?: boolean, "hooksSha256"?: string } (hooksSha256: only for a push in a repo whose hooks policy asks for it; the refusal gives you the value)
 - commands_list: List the repos declared in policy.build and the command names available in each. Call this before run_command so you name a command that exists.
     args: {}
 - run_command: Run one of the commands declared for a repo in policy.build — a test suite, a type check, a linter, a build — and read what it printed. You choose the repo and the command NAME; you cannot supply a command line. Call commands_list first to see what exists. Use it after every edit: a change you have not run is not a result.

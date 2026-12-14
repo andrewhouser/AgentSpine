@@ -2220,6 +2220,34 @@ What is left is in `PLAN-open-work.md` section 20.
 
 ## 22. Several people, any model, a small core with add-ons
 
+- **M0.11 [Opus, M; You build] Sending a message is safe to retry. Done 2026-12-14 (the Xcode build is left,
+  in `PLAN-open-work.md`).** `POST /api/conversations/:id/messages` took no key, so a resend after a lost reply
+  (cellular, Tailscale) started a second run: model time, cloud spend, a second card. Now a message may carry a
+  `clientMessageId` (8 to 64 of `A-Z a-z 0-9 - _`, else 400), kept by the client through that message's
+  retries. `runs.client_message_id` with a unique index on `(conversation_id, client_message_id)` decides: the
+  insert is `ON CONFLICT DO NOTHING`, and a repeat answers 202 with the first run's id and starts, claims and
+  publishes nothing (`store.startRunOnce`, `StartedTask.repeat`). No key behaves as before. Web mints the id per
+  message in `api.sendMessage` and retries it twice, only after a network failure (`web/src/lib/clientMessage.ts`);
+  Swift keeps it while Send is pressed again on the same words (`APIClient.SendKey`). "Retry" on an earlier turn
+  is a new message with a new id. Confirmation answers already were idempotent (the row is claimed by a
+  conditional update, and a repeat answer finds no unreported decision, so no second resumed turn);
+  `test/send-retry.test.mjs` proves both. (t3code: `apps/server/src/orchestration-v2/CommandReceiptStore.ts`.)
+- **M0.10 [Fable, S] The agent's git ran the repository's hooks. Fixed 2026-12-14 (the non-hook config is left,
+  in `PLAN-open-work.md`).** `git()` in `src/tools/git-write.ts` passed no hook flags, so a commit or push ran
+  `.git/hooks` code the agent can reach through a declared test, and a `pre-push` held the owner's SSH agent and the
+  network. Every git command in `src/` (git_write, git_status, `src/builds.ts`, `src/build-check.ts`) now goes
+  through `src/git-exec.ts` (protected): `-c core.hooksPath=/dev/null`, and each config hook named by
+  `git config -z --get-regexp '^hook\.'` turned off with `hook.<name>.enabled=false` and an empty `event`. Those go
+  through `GIT_CONFIG_COUNT`, not `-c`: measured on git 2.54, `core.hooksPath` alone leaves config hooks running,
+  and `-c` cannot turn off a hook whose name holds "=". A name list it cannot read means git does not run; an
+  inherited `GIT_CONFIG_PARAMETERS` is dropped. `policy.build.repos[r].hooks: "approved"` lets hooks run on a push
+  only: the push carries `hooksSha256` (the agent is told the value), a digest of the effective hooks folder (every
+  file: name, exec bit, bytes) and the `hook.*` config; the card says it runs hooks and names them, is
+  `alwaysConfirm`, and the digest is checked at queue, at approval and just before the push, which also refuses
+  outside an approved card. A file it cannot read or a dangling link fails the push. `test/git-hooks.test.mjs` runs
+  it against real repos whose every hook writes a marker (control: plain git runs them all), and fails if a git
+  command is spawned outside the helper. Also fixed: the decision card read `action` for git_write, whose argument
+  is `verb`, so a push card said "Nothing leaves this machine"; its test used the same wrong name.
 - **M0.2 [Fable, S] The browser read local files. Fixed 2026-12-13.** `web_read` and the browser tool
   accepted any URL scheme. With an empty `navigateAllowlist` a `file://` address has no host, so it passed
   the allowlist and skipped `neverDomains`, and the page text came back, token files included; `web_read`

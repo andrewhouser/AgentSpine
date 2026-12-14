@@ -18,17 +18,14 @@
  * repositories keep `git_write`'s ordinary rules. It is not a sandbox. The check runs the clone's own code, so a
  * change that guts a test still passes it; the person's review of the branch is what catches that.
  */
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import { BASE } from "./config.ts";
+import { git as runGit } from "./git-exec.ts";
 import { kvGet, kvSet } from "./memory/store.ts";
 import { isCheckout } from "./protected-paths.ts";
-
-const exec = promisify(execFile);
 
 /** The declared command a builder's clone must pass. A name in policy.build, never a command line. */
 export const CHECK_COMMAND = "check";
@@ -64,15 +61,14 @@ const real = (dir: string): string => {
 export const isBuilderClone = (dir: string, served: string = BASE): boolean =>
   isCheckout(dir) && real(dir).toLowerCase() !== real(served).toLowerCase();
 
-const git = async (repo: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> => {
-  const { stdout } = await exec("git", ["-C", repo, ...args], { env, maxBuffer: 8_000_000, timeout: 60_000 });
-  return String(stdout ?? "").trim();
-};
+// Through src/git-exec.ts, so no repository hook runs (M0.10). `add -A` alone fires `post-index-change`.
+const git = (repo: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> =>
+  runGit(repo, args, { env, maxBuffer: 8_000_000, timeout: 60_000 });
 
 /** The tree id of everything in the working folder, or null when git cannot say (which never counts as a match). */
 export const workingTree = async (repo: string): Promise<null | string> => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-tree-"));
-  const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
+  const env = { GIT_INDEX_FILE: path.join(dir, "index") };
   try {
     // Starting from HEAD keeps a tracked file that .gitignore also matches in the answer.
     await git(repo, ["read-tree", "HEAD"], env);

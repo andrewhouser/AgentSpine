@@ -103,6 +103,12 @@ export interface RunOpts {
    * is a request, and what the run actually carries is whatever the ledger agreed to.
    */
   attachmentIds?: number[];
+  /**
+   * The id the sending client gave this message (M0.11), the same on every retry of it. A repeat in
+   * the same conversation answers with the first run and starts nothing; see `StartedTask.repeat`.
+   * Only the message route sets it: code-written runs have no client to retry them.
+   */
+  clientMessageId?: string;
   /** Thread this run belongs to. Null for schedules, watchers, and the `do` CLI. */
   conversationId?: number | null;
   kind?: string; // "do" | "chat" | "approval" | "heartbeat" | "schedule"
@@ -339,6 +345,12 @@ const titleConversation = async (conversationId: number, task: string, summary: 
 
 export interface StartedTask {
   done: Promise<RunResult>;
+  /**
+   * True when `clientMessageId` named a message this conversation already has: `runId` is that message's run, and
+   * nothing was queued, claimed or published again. `done` then resolves at once and does not wait for the first
+   * run, which is still that run's own business (the client streams it by id).
+   */
+  repeat?: boolean;
   runId: number;
 }
 
@@ -415,7 +427,14 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
 
   // Created BEFORE the queue, so the caller gets an id it can stream against immediately
   // rather than after the model frees up. Sits in 'queued' until the queue reaches it.
-  const runId = store.startRun({ conversationId, kind, scheduleId: opts.scheduleId ?? null, task });
+  const row = { conversationId, kind, scheduleId: opts.scheduleId ?? null, task };
+  const started = opts.clientMessageId
+    ? store.startRunOnce(row, opts.clientMessageId)
+    : { id: store.startRun(row), repeat: false };
+  const runId = started.id;
+  // A retry of a message that already has its run (M0.11). Back before anything below, so a lost reply costs
+  // no second model run, no second date proposal, and no second claim on the attachments.
+  if (started.repeat) return { done: Promise.resolve({ runId, steps: 0, summary: "" }), repeat: true, runId };
   // So a card from this run can say a button wrote the task, not you (section 15, R2).
   if (opts.taskWrittenByCode) store.markTaskByCode(runId);
 

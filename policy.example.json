@@ -129,7 +129,7 @@
     "repoDirs": []
   },
   "build": {
-    "//": "The build loop. Each repo listed here is one the agent may work in: it can run the commands declared under it, and — with gitWrite — branch, stage, commit and diff. The model picks a repo and a command NAME; it can never supply a command line, and nothing it can call adds an entry here. Declaring a command is a statement that you trust THAT repo's build to run on this machine, since a test script and a build.rs are both code. allowPush is separate and absent by default; a push still waits for your approval even when allowed. parse names a reducer in src/tools/command-output.ts: cargo-json, eslint, tap, tsc, xcodebuild, or generic.",
+    "//": "The build loop. Each repo listed here is one the agent may work in: it can run the commands declared under it, and — with gitWrite — branch, stage, commit and diff. The model picks a repo and a command NAME; it can never supply a command line, and nothing it can call adds an entry here. Declaring a command is a statement that you trust THAT repo's build to run on this machine, since a test script and a build.rs are both code. allowPush is separate and absent by default; a push still waits for your approval even when allowed. No git command AgentSpine runs lets the repo's own git hooks run (.git/hooks, core.hooksPath, hook.<name> config): a hook is code the agent can write. \"hooks\": \"approved\" on a repo lets them run on a push only, and only when the push names the SHA-256 of the hooks as they are; the card shows it, and any change before the push refuses it. parse names a reducer in src/tools/command-output.ts: cargo-json, eslint, tap, tsc, xcodebuild, or generic.",
     "enabled": false,
     "repos": {}
   },

@@ -268,6 +268,10 @@ const cloudStatus = (): { configured: boolean; host: null | string; model: null 
   return { configured: true, host, model: deep.model };
 };
 
+// A message's client id (M0.11): a UUID in either case from every client today, with room for another token of
+// the same shape. Capped because it is a stored, indexed column.
+const CLIENT_MESSAGE_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
 const sendJson = (res: Res, status: number, body: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
@@ -799,11 +803,18 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
         // A message may be an image with no words — "what is this?" is often the picture
         // itself — so text is required only when nothing was attached.
         if (!task && !attachmentIds.length) return sendJson(res, 400, { error: "task required" });
+        // The client's own id for this message, kept through its retries (M0.11), so a resend after a lost reply
+        // answers with the first run instead of starting a second. Optional: without it a send is what it always
+        // was. It is stored and indexed, so it is held to a UUID-sized token rather than taken as any string.
+        const clientMessageId = b.clientMessageId;
+        if (clientMessageId !== undefined && (typeof clientMessageId !== "string" || !CLIENT_MESSAGE_ID.test(clientMessageId)))
+          return sendJson(res, 400, { error: "clientMessageId must be 8 to 64 letters, digits, '-' or '_'" });
         // A thread pinned to a tier overrides the dispatcher for every turn in it — the
         // escape hatch for "I know this one is hard, use the good model".
         const pinned = store.getConversation(id)?.tier;
         const { done, runId } = startTask(task || "What is this?", {
           attachmentIds,
+          clientMessageId,
           conversationId: id,
           kind: "chat",
           // The phone sets this and then locks itself. The dashboard never does — it is
