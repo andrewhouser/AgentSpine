@@ -1371,12 +1371,13 @@ Sizes are relative: **S** part of a session, **M** a session, **L** several sess
 
 | | What it does here | Tasks it leads |
 |---|---|---|
-| **Fable** | The contracts (paths, environment, host API, providers and the rail, the hub protocol, sign-in); every gate-file edit; the ceiling; the provider list; the dispatcher that holds the auth check; a security read at the end of each stage | 42 |
-| **Opus** | Builds against those contracts: route files, the job registry, migrations, the supervisor, adapters, client screens, the familiar chat screen, the installers | 27 |
-| **Sonnet** | Moves and sweeps with a test as the judge: path replacements, handler bodies into route files, docs, example files, platform gates | 6 |
+| **Fable** | The contracts (paths, environment, host API, providers and the rail, the hub protocol, sign-in); every gate-file edit; the ceiling; the provider list; the dispatcher that holds the auth check; a security read at the end of each stage | 46 |
+| **Opus** | Builds against those contracts: route files, the job registry, migrations, the supervisor, adapters, client screens, the familiar chat screen, the installers | 34 |
+| **Sonnet** | Moves and sweeps with a test as the judge: path replacements, handler bodies into route files, docs, example files, platform gates | 10 |
 | **You** | The decisions, Xcode builds, signing, the Mini, a real second person | 6 |
 
 Most Opus and Sonnet tasks that touch a screen or your data also name a Fable read or your build.
+The counts include the t3code items added 2026-12-14 (M0.10 to M0.15, M1.16 to M1.19, L6 to L10).
 
 **Rules for all of it.**
 - Every step lands on `main` and leaves the Mini working. `npm run check` is green before a task is called
@@ -1399,6 +1400,46 @@ Most Opus and Sonnet tasks that touch a screen or your data also name a Fable re
 - **M0.7 [You, then Sonnet, S]** `docs/` holds files that are not AgentSpine's: four Metronome Swift files, a
   Metronome `README.md`, `PET_BUSINESS_RESEARCH.md`, `CX_Hub_Confluence_Prompt.md`. Say which to keep
   elsewhere; Sonnet removes the rest and writes a real `docs/README.md` index.
+
+- **From t3code (read 2026-12-14).** pingdotgg/t3code (MIT) is a control plane for coding agents. Two reads
+  compared it with AgentSpine; what fits is M0.10 to M0.15, M1.16 to M1.19, additions to M5.2 and M5.8, and
+  L6 to L10. Its paths are named so a builder can read the original; port ideas, not its Effect code.
+- **M0.10 [Fable, S]** `git_write` runs the repository's own hooks: `git()` in `src/tools/git-write.ts` passes
+  no hook flags, so a commit or push by the agent runs `.git/hooks` code the agent can reach through a declared
+  test, and a pre-push hook holds your SSH agent and the network. Every agent git command gets
+  `-c core.hooksPath=/dev/null` and each `hook.<name>` config disabled. A per-repo
+  `policy.build.repos[r].hooks: "off" | "approved"` (default off); with `approved`, the push card carries a
+  SHA-256 of the hook files and `git config --get-regexp '^hook\.'`, `execute` recomputes it and refuses on a
+  mismatch, and a hook it cannot read fails the push (unknown never counts as no hook). Gate file, hence
+  Fable. (t3code: `docs/internals/04_environment-auth.md`, `apps/server/src/vcs/GitVcsDriver.ts`.)
+- **M0.11 [Opus, M; You build]** Sending a message is safe to retry. `POST /api/conversations/:id/messages`
+  takes no key, so a resend after a lost reply (cellular, Tailscale) starts a second run: model time, cloud
+  spend, a second card. Clients send a `clientMessageId` and keep it through retries; a unique
+  `(conversation_id, client_message_id)` on `runs` answers a repeat with the first run's id. The same for
+  confirmation answers if they are not already. Web, Mac and iPhone together. Touches `src/server.ts`, so it
+  never runs beside another task that does. (t3code: `apps/server/src/orchestration-v2/CommandReceiptStore.ts`;
+  "reconnection never auto-replays mutations".)
+- **M0.12 [Opus, S; Fable adds the fixture to `PROTECTED_PATHS`]** A byte budget on what every turn pays for:
+  `test/context-budget.test.mjs` registers the real tools and measures the tool list and the system block in
+  each `TOOL_DOCS_MODE`, against `test/fixtures/context-budget.json`; it fails when the file and the measurement
+  differ either way, and raising a number needs a sentence in the commit. The prompt snapshot uses stand-in
+  tools on purpose, so today real descriptions grow unseen, and prefill is the Mini's cost. Gives LP6 the
+  numbers it waits on. (t3code: `apps/server/src/provider/agentContextBudget.json` and its test.)
+- **M0.13 [Sonnet, S]** Tripwires for habits that bite, in a new `test/tripwires.test.mjs` (not the
+  architecture test, whose pins are Fable's): every `fetch(` in `src/` carries a timeout signal; no bare
+  `setTimeout`/`setInterval` waits in tests; no `.only`/`.skip`; every lint suppression gives a reason. Each
+  starts with an allowlist of today's hits that may only shrink, as the personal tripwire does. (t3code:
+  `oxlint-plugin-t3code/rules`.)
+- **M0.14 [Sonnet, S]** Two scripts, plain node. `scripts/prove.mjs <test> --base <ref>`: the test must fail
+  on a temporary worktree of the base and pass on the head, with t3code's separate exit codes for "did not
+  prove", "could not start" and "failed before the assertion"; the builder's check can require it for a commit
+  that claims a fix. `scripts/check-changed.mjs`: the suites for files changed since the merge base, falling
+  back to `npm run check`. Neither replaces the full check before a commit. (t3code:
+  `docs/internals/15_testing.md`, `scripts/check-changed.ts`.)
+- **M0.15 [Sonnet, S]** CLAUDE.md gains what to protect, not only what to run: never kill a process by name
+  or pattern (the dashboard's LaunchAgent and dev sessions share the Mini), never open the live `spine.db`,
+  "hit every surface" (web, Mac, iPhone, the voice table) and "every way in needs a way out". (t3code:
+  `AGENTS.md`, "The three ways to hurt yourself".)
 
 ### M1. Models: several providers in order, privacy by class (solo; needs nothing else)
 
@@ -1656,6 +1697,27 @@ This comes first because it stands alone and gives you the cloud harness soonest
   - **C10** heads-up travel and flight watchers send calendar addresses and flight numbers to TomTom and
     AeroDataBox outside the rail, by design. Recommend: record it in `docs/ROLLOUT-heads-up.md` as such.
 
+- **M1.16 [Opus, M]** Evals for the local model's own prompts: tool choice, dictation, meeting extraction,
+  the check-in and the judge. Each case is a real incident with its source, added before the fix and failing
+  on the old wording, beside a control. Each runs N samples and fails when half fail; a run is compared with
+  a same-model `--baseline`, never an absolute score; `--case` and `--samples`; a `regrade` re-grades saved
+  rows without calling the model. A partial-argument matcher for tool calls (substring, regex, `<=N`, a
+  missing key, dotted paths, any-of), and a "guard" case that passes only when the model does nothing and
+  says so, for "stay quiet" judgments. Each eval imports the real prompt builder, never a copy. Graders have
+  their own tests in `npm test`; model runs stay out of it and can run nightly at no cost, since the model is
+  on the LAN. Reuses `src/eval/injection.ts`'s throwaway install. M1.14's cases can move onto it. (t3code:
+  `evals/README.md`, `evals/mcp-tool-use`, `evals/test-signal/grade.ts`.)
+- **M1.17 [Opus, S; Fable reads the dry-run boundary]** After M1.16: an authoring eval. The local model writes a
+  recipe or a schedule from a plain-English task, and the grader loads its answer through the real validator
+  on the dry-run broker; nothing is judged by reading it. Each case keeps a reference answer the graders' test
+  requires to pass. (t3code: `evals/workflow-authoring`.)
+- **M1.18 [Opus, S; You run it on the Mini]** `scripts/ab.mjs`: alternate two prompt variants or settings over
+  a fixed workload (A, B, B, A), with an A/A run for each metric's noise floor, reporting median time to first
+  token. For the LP6 and `TOOL_DOCS_MODE` decisions. (t3code: `docs/internals/16_performance-regressions.md`.)
+- **M1.19 [Opus, S]** Compaction per provider: `COMPACT_AT_TOKENS` is one global number, though providers'
+  windows differ by an order of magnitude. A provider row gains a window, and compaction reads the one the
+  run is on.
+
 ### M2. Homes: everything one person owns, under one folder
 
 - **M2.1 [Fable, L]** The paths gate and the environment. One module derives every path from
@@ -1821,7 +1883,12 @@ This comes first because it stands alone and gives you the cloud harness soonest
   12 read Duet; neither has been read yet.
 - **M5.2 [Fable designs, Opus builds, L; You build]** Device pairing: a short code and a QR on the web, a
   pairing screen on iPhone, Mac and the share extension in place of typing the token, scoped tokens,
-  revoking one device. The offline cache is keyed by server and account.
+  revoking one device. The offline cache is keyed by server and account. From t3code (`docs/internals/05_remote.md`, `apps/web/src/hostedPairing.ts`,
+  `packages/tailscale`): the pairing secret travels in the URL fragment, never reaching a server or proxy log,
+  and is stripped from history; the app checks the address answers as this install before sending a token; a
+  token paired over HTTPS is never sent to a plain HTTP address; a device unused 30 days pairs again; a failed
+  renewal does not drop a working event stream; the QR address comes from `tailscale status --json`, with a
+  check that `tailscale serve` is on.
 - **M5.3 [Opus, XL; You build]** Build what M5.1 finds, all three clients, with the `ui-component-libraries`
   skill and AgentSpine's own look: the chat-first layout, Stop, the collapsed steps of a run, slash
   commands, shortcuts where there is a keyboard. The opening screen becomes a per-person setting (D16).
@@ -1836,7 +1903,7 @@ This comes first because it stands alone and gives you the cloud harness soonest
   nothing private.
 - **M5.7 [Opus, M]** The desk device pairs as a device with a narrow scope; firmware and server together.
 - **M5.8 [Fable, M]** Security read of M5: cookie flags, what a QR code contains, deep links, where each
-  client keeps its token.
+  client keeps its token, and each of M5.2's t3code points (fragment, address check, no downgrade, expiry).
 
 ### M6. Something people can download
 
@@ -1921,11 +1988,41 @@ Nothing above depends on these.
 - **L4 [Fable designs, Opus builds, L]** Connectors that need a sign-in (D17), after M1.3.
 - **L5 [Fable, M]** Passkeys and one-time codes.
 
+- **L6 [Fable designs, Opus builds, L]** One git worktree per build run, in a managed folder, so `git_write`'s
+  `branch` never switches the branch under your own checkout and two runs on one repo cannot collide;
+  `findRepo`, `fs-scope` and `run_command` treat the worktree as the declared repo. With it, each run's files
+  are snapshotted as hidden refs (`refs/agentspine/runs/<id>/{start,end}`, untracked files included, never a
+  commit on your branch), giving the build view an exact diff and undo a "restore before run N", queued as
+  irreversible. (t3code: `apps/server/src/worktreesDirectory.ts`, `checkpointing/CheckpointStore.ts`.)
+- **L7 [Fable designs, Opus builds, M; You build]** A secret given in chat that no model sees: a tool queues a
+  private card, you answer it on a device, the value goes under `SECRETS_DIR` and the model gets only a
+  reference, which configuration fields accept. Optionally an `op://` reader that shells out to 1Password's
+  `op`. Today a token pasted into chat would reach the model and the transcript. (t3code:
+  `packages/secret-provider-core`.)
+- **L8 [You decide; then Fable designs, Opus builds, L]** AgentSpine as a read-only MCP server for an outside
+  agent (Claude Code on your laptop), the caller counted as `cloud` under the rail with its own revocable
+  token, each tool's access level in code and checked by a test, nothing writable at first. A smaller first
+  step **[Opus, S]**: `npm run ask -- --wait` with exit codes for failed and needs-input. `docs/MCP.md` today
+  says AgentSpine is a client only, which describes, not decides. (t3code: `docs/user/outside-agents.md`,
+  `apps/server/src/mcp/McpToolAccess.ts`.)
+- **L9 [Sonnet ports, Opus wires, M]** Dictation cleanup in code, no model call: a filler-word stripper and a
+  fuzzy match to your own terms (soundex plus edit distance), under "a formatter never adds a word" and a
+  deadline after which the raw text stands. Cases go into M1.16. No ONNX tagger, which would be a dependency
+  and a 27 MB download. (t3code: `apps/server/src/speech/fillerWords.ts`, `customWords.ts`.)
+- **L10 [Opus, M; Fable reads where audio goes; You build]** On-device transcription on iPhone with iOS 26's
+  `SpeechTranscriber`, so dictated audio need not cross the LAN, with Whisper on the server as the fallback.
+  Needs the deployment target checked. (t3code:
+  `apps/mobile/modules/t3-voice-transcription/ios/AppleSpeechEngine.swift`.)
+
 ### Order, and where it can stop
 
 M0, M1, M2, M3, M4, M5, M6, M7, in that order, and M8 after the first version. M1 touches the model layer and M2 the paths, so the two can
 alternate task by task once M0 is done, but never two tasks on `src/config.ts` at once. M5.1 (the audit) can
 be done any time. M6.1, M6.5 and M6.7 can start once M3 is steady.
+The t3code items: M0.10 and M0.11 first, since they close gaps in what ships today (M0.11 edits
+`src/server.ts`, so not beside another task that does). M0.12 to M0.15 are independent of each other and can
+run side by side. M1.16 comes before the next prompt change it would cover, M1.17 and M1.18 after it. L6 to
+L10 wait with the rest of Later.
 
 Places it can stop and still be better than today:
 - **After M0**: the remaining guards on your own install are closed, and the parity test exists.
