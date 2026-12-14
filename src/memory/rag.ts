@@ -100,6 +100,12 @@ export interface MemorySource {
    * Stored only on a row that is not cloud-safe, and only when every entry is a known kind (`memoryKinds`).
    */
   kinds?: null | readonly string[];
+  /**
+   * For a writer with no run (a conversation summary): whether what it read was sealed, from code's record of it (the
+   * thread's pin). Only `false` unseals; anything else stores the row sealed, as every run-less private row was before.
+   * Ignored when `runId` is set, where the run's own pin decides.
+   */
+  neverLeaves?: boolean;
   origin: Origin;
   /** The run that wrote it, when there is one. Many writers (a summary, a dismissal) have none. */
   runId?: null | number;
@@ -411,7 +417,7 @@ export const remember = async (text: string, kind = "note", source?: MemorySourc
   const { origin, runId } = sourceColumns(source);
   rawDb
     .prepare("INSERT INTO memories (ts, kind, text, embedding, origin, run_id, cloud_safe, sealed, kinds) VALUES (?,?,?,?,?,?,?,?,?)")
-    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null, source?.cloudSafe === true ? 0 : memorySealed(runId), kindsColumn(source));
+    .run(now(), kind, trimmed, vec ? toBlob(vec) : null, origin, runId, source?.cloudSafe === true ? 1 : null, source?.cloudSafe === true ? 0 : runId == null && source?.neverLeaves === false ? 0 : memorySealed(runId), kindsColumn(source));
   return true;
 };
 

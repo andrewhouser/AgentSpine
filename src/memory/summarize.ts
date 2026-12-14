@@ -121,7 +121,16 @@ export const summarizeConversation = async (
     // Prefix the title so recall surfaces WHICH conversation this was, and so two threads on
     // different subjects don't dedupe against each other on a generic opening clause.
     const text2 = convo.title ? `Conversation "${convo.title}": ${summary}` : summary;
-    const stored = await remember(text2, CONVERSATION_KIND, { origin: "conversation" });
+    // The summary holds what the thread held (2026-12-14): its pin, merged across every run, gives the kinds and the
+    // seal, so a summary of a chat that read only the profile recalls as `profile`, not as work context, and its later
+    // drafts can go to Gmail. A thread with no pin, or an old one whose pin says nothing, stores no kinds and stays
+    // sealed: unknown reads as work, as every summary did before.
+    const threadPin = store.conversationPin(conversationId);
+    const stored = await remember(text2, CONVERSATION_KIND, {
+      kinds: threadPin?.kinds ?? null,
+      neverLeaves: threadPin ? threadPin.neverLeaves : true,
+      origin: "conversation",
+    });
     store.markConversationSummarized(conversationId);
 
     if (stored) {

@@ -222,6 +222,36 @@ console.log("\nan ordinary run's memory stays cloud-safe with no kinds");
   check("cloud-safe, no kinds", memory("FINCH-FACT-1"), { cloudSafe: 1, kinds: null, sealed: 0 });
 }
 
+console.log("\na conversation summary holds what its thread held");
+{
+  const { summarizeConversation } = await import("../src/memory/summarize.ts");
+  const summaryOf = (cid) => {
+    const title = store.getConversation(cid).title;
+    return rawDb.prepare("SELECT cloud_safe AS cloudSafe, kinds, sealed FROM memories WHERE kind = 'conversation' AND text LIKE ?").get(`Conversation "${title}"%`);
+  };
+  profileOn();
+  const a = await turn("plover summary thread");
+  profileOff();
+  check("the thread was pinned with profile alone", a.pin, { kinds: ["profile"], neverLeaves: false });
+  await summarizeConversation(a.cid, { force: true });
+  check("its summary is private, unsealed, with kinds [profile]", summaryOf(a.cid), { cloudSafe: null, kinds: '["profile"]', sealed: 0 });
+
+  const b = await turn("dunlin summary thread");
+  store.setConversationLocalOnly(b.cid, { kinds: ["mail"], neverLeaves: false });
+  await summarizeConversation(b.cid, { force: true });
+  check("a thread that read mail gives its summary [mail]", summaryOf(b.cid)?.kinds, '["mail"]');
+
+  const c = await turn("knot summary thread");
+  store.setConversationLocalOnly(c.cid, { kinds: ["meetings", "sources"], neverLeaves: true });
+  await summarizeConversation(c.cid, { force: true });
+  check("a sealed thread's summary stays sealed", summaryOf(c.cid), { cloudSafe: null, kinds: '["meetings","sources"]', sealed: null });
+
+  const d = await turn("stint summary thread");
+  check("an unpinned thread", d.pin, null);
+  await summarizeConversation(d.cid, { force: true });
+  check("gives a summary with no kinds, sealed, as before", summaryOf(d.cid), { cloudSafe: null, kinds: null, sealed: null });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 localServer.close();
 cloudServer.close();

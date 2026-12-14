@@ -1644,8 +1644,10 @@ This comes first because it stands alone and gives you the cloud harness soonest
     being one, now records the kinds its run held (`kinds` on `memories` and `lesson_proposals`, written by reflection,
     critique and the review path). Recall pins with those kinds instead of `memories`, and marks the run work-private
     only when one carries work context: no kinds recorded, or any kind but `profile` and `pictures`
-    (`PERSONAL_KINDS`, `isWorkContext` in `src/source-kinds.ts`). Old rows, `memory_save`, thread summaries and the
-    other writers record none, so they behave as before; a person's fix or "never use for the cloud" drops the record
+    (`PERSONAL_KINDS`, `isWorkContext` in `src/source-kinds.ts`). A thread summary takes its thread's pin (kinds and seal, merged
+    across every run; `src/memory/summarize.ts`), so a chat that held only the profile is summarized as `profile`,
+    unsealed; a thread with no pin stays as before. Old rows, `memory_save` and the other writers record none, so they
+    behave as before; a person's fix or "never use for the cloud" drops the record
     (`test/memory-kinds.test.mjs`).*
   - **C8** private calls with no kinds (coach, whisper, thread summary, styles, profile) can never be opened by
     acceptance. Fails closed; recommend tagging their kinds when a person wants them in the cloud.
