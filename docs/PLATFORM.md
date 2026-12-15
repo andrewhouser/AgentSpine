@@ -428,7 +428,13 @@ down the list when one is at its limit, until the higher one is usable again.
   provider, so a switch does not rewrite the prefix; a provider whose context is too small for the thread
   is skipped, not squeezed into. And a run holds one model lease at a time: it gives up the one it has
   before asking for the next, so it cannot hold a cloud lease while waiting on the local one. A thread's
-  next run starts from the top of the list again.
+  next run starts from the top of the list again. *Built (M1.9, 2026-12-15): a run that moved to the cloud
+  and starts its next step there gives the model host's slot up at that step boundary (`stepAside`,
+  `src/queue.ts`); anything that then reaches the host (a pin bringing it home, a fall-through, a subagent)
+  takes it back in the router first, waiting as a paused run does (`holdModelHost`). Only the run the slot
+  was granted to gives it up; a nested call never takes a second one; the wait is paused time to the stall
+  watchdog; an abandoned run never takes a slot again (`test/queue-handoff.test.mjs`). The lease decides
+  when a call may start, never where it goes: the rail is checked for each leg after any wait.*
 - **It is visible.** Each answer records which provider served it (`llm_calls` already has the row). The
   thread says so in one quiet line when it was not the first choice ("Answered by B. A is at its limit until
   3:10 pm"), and Settings shows each provider's state. No push for an ordinary fall-through; one push when

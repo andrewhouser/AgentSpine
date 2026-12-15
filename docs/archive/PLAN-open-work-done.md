@@ -2220,6 +2220,14 @@ What is left is in `PLAN-open-work.md` section 20.
 
 ## 22. Several people, any model, a small core with add-ons
 
+- **M1.9 [Opus, M] A provider's slot, given up when a run moves. Done 2026-12-14 (first half 2026-12-13).**
+  A run that moved to the cloud (`stayOn`) and starts its next step there gives up the model-host slot at the step
+  boundary beside `yieldToPerson` (`stepAside` in `src/queue.ts`); anything that later needs the host takes it back
+  first (`holdModelHost`, called by the agent loop and by the router's `send`), waiting as a returning run (head of
+  the person lane, or `resumes`) and reported to `onPauseChange` so the watchdog does not count a stall. A nested
+  call never re-acquires; abandon or stop during the wait never releases another run's slot, and the wait settles
+  `false` when its run ends. The provider walk, the rail check and the cloud cap are unchanged: only when a call
+  may start moves. `test/queue-handoff.test.mjs` (58 checks, written before the code).
 - **M1.16 [Opus, M] Evals for the local model's own prompts. Done 2026-12-14.** `npm run eval:prompts`
   (`src/eval/prompts.ts`, cases in `prompt-cases.ts`, graders in `prompt-grade.ts`, `docs/EVALS.md`) runs each
   case in the injection eval's throwaway install (`isolate()`, now shared) through the real builders: `runAgent`,

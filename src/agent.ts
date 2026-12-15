@@ -11,7 +11,7 @@ import { AGENT_STEP_MAX_TOKENS, COMPACT_KEEP_RECENT, COMPACT_TO, LOCAL_DEEP_MAX_
 import { compactMessages, estimateTokens } from "./compact.ts";
 import { addRunNote, markReadOutside, usageForRuns } from "./memory/store.ts";
 import { holdText } from "./stash.ts";
-import { canCarry, compactAtFor, route } from "./router.ts";
+import { canCarry, compactAtFor, route, startsOffHost } from "./router.ts";
 import type { RouteOpts, RouteResult } from "./router.ts";
 import type { Tier } from "./tiers.ts";
 import { resolveTier, tierConfig } from "./tiers.ts";
@@ -31,7 +31,7 @@ import type { HarnessContext } from "./harness.ts";
 import { askedForPush } from "./tools/notify.ts";
 import { frictionBlock } from "./learn/friction.ts";
 import { fullDoc, fullyShown, toolDocs, toolDocsMode } from "./tool-docs.ts";
-import { yieldToPerson } from "./queue.ts";
+import { holdModelHost, stepAside, yieldToPerson } from "./queue.ts";
 import { linkRun, throwIfStopped } from "./stop.ts";
 import type { BrokerStatus, Policy, Tool, ToolCall } from "./types.ts";
 
@@ -866,6 +866,19 @@ const runAgentLoop = async (
       publish(runId, { type: "paused_for_person", waitedMs });
       addRunNote(runId, "paused_for_person", { waitedMs });
       throwIfStopped(rootId);
+    }
+    // The model host's slot (M1.9, src/queue.ts), at the same boundary. A run that moved to the cloud and starts this
+    // step there gives the slot up, so the jobs behind it are not held for a host it no longer asks; `stepAside` lets
+    // only the run the slot was granted to do that, never a subagent's loop. A run that gave it up and now starts on the
+    // host (a pin brought it home, or the cloud is cooling) takes it back here, waiting behind whoever has it, so the
+    // wait is paused time, not budget. Anything that reaches the host mid-step takes it back in the router instead.
+    if (startsOffHost({ tier, ...sens(), stayOn })) stepAside(runId);
+    else {
+      const backFrom = Date.now();
+      if (await holdModelHost()) {
+        pausedMs += Date.now() - backFrom;
+        throwIfStopped(rootId);
+      }
     }
 
     // The budget (LP3). Over it, the run is closed out with what it gathered, as the step ceiling always did. Near

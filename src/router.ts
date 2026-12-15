@@ -27,13 +27,14 @@ import { CloudCapError, guardCloudCall } from "./cloud-cap.ts";
 import { apiKindOf, classify } from "./limit-table.ts";
 import { availability, claim, noteAnswered, noteBroken, noteLimited, settle } from "./provider-state.ts";
 import { mayCarry, RailRefusal } from "./providers.ts";
-import type { Carrying } from "./providers.ts";
+import type { Carrying, Lease, ProviderId } from "./providers.ts";
 import { compactPoint } from "./compact.ts";
 import { CONTEXT_RESERVE_TOKENS, LLM_RETRIES, LLM_RETRY_BASE_MS } from "./config.ts";
 import { chatReply, clientFor, LLMError } from "./llm.ts";
 import type { ChatOpts, Msg } from "./llm.ts";
 import * as store from "./memory/store.ts";
-import { StoppedError } from "./stop.ts";
+import { holdModelHost } from "./queue.ts";
+import { StoppedError, throwIfStopped } from "./stop.ts";
 import { PROVIDERS, resolveTier, tierConfig } from "./tiers.ts";
 import type { Tier, TierConfig } from "./tiers.ts";
 
@@ -123,6 +124,24 @@ const send = async (
   sensitivity: Carrying | Sensitivity,
   firstChoice?: FirstChoice,
 ): Promise<RouteResult> => {
+  // The model host's slot (M1.9, src/queue.ts). A run that gave it up because it stays on the cloud takes it back here,
+  // before anything is sent to the host: here and not only at the agent's step boundary because a step's walk wraps
+  // round to the host when the cloud fails, and a subagent or a closing answer starts at the top of its own list. A
+  // no-op for a run that holds it, which is every run that never moved. First, before the rail and the cap, so both
+  // are asked after any wait. It decides only when the call may start, never where it goes: the leg, the messages and
+  // the rail's input were fixed before it, and the wait changes none of them. The wait fails only when the stall
+  // watchdog abandons the run, which it does after asking it to stop, so it ends as a stop: never as a failed leg
+  // that would send the walk on to the next provider.
+  if (leaseOf(config.provider) !== null) {
+    let waited: boolean;
+    try {
+      waited = await holdModelHost();
+    } catch {
+      throw new StoppedError();
+    }
+    // A stop asked for during the wait lands here, as it lands on resume after `yieldToPerson`.
+    if (waited) throwIfStopped(opts.runId);
+  }
   // The rail, again. `resolveTier` and `fallbacksFor` already kept private content off any
   // provider that may not carry it; this is the one place every leg passes, so a future caller
   // that builds its own list cannot get round it. Unreachable today, and a refusal if reached.
@@ -433,20 +452,53 @@ const railInput = ({ kinds, neverLeaves, sensitivity: level = "normal" }: Pick<R
  * messages sized for the first, and if they overflow its window that is an ordinary failed call (docs/MODELS.md, "no
  * row matches"), never a broken mark. A step that lands elsewhere moves the run, so its next step compacts there.
  */
-export const compactAtFor = (opts: Pick<RouteOpts, "kinds" | "neverLeaves" | "sensitivity" | "stayOn" | "tier">, ceiling: number): number => {
+type StepOpts = Pick<RouteOpts, "kinds" | "neverLeaves" | "sensitivity" | "stayOn" | "tier">;
+
+/** The provider a step's request goes to first, picked as `walkProviders` picks it, without sending; null when the rail lets nothing carry it. */
+const firstProviderFor = (opts: StepOpts): null | ProviderId => {
   const sensitivity = railInput(opts);
   let legs: Leg[];
   try {
     legs = orderFor(opts.tier ?? "standard", sensitivity).filter((l) => mayCarry(l.config, sensitivity));
   } catch (err) {
-    if (err instanceof RailRefusal) return ceiling;
+    if (err instanceof RailRefusal) return null;
     throw err;
   }
-  if (!legs.length) return ceiling;
+  if (!legs.length) return null;
   const start = startAt(legs, opts.stayOn);
   const first = [...legs.slice(start), ...legs.slice(0, start)].find((l) => !l.note && (!l.config.configured || availability(l.config.provider).ok));
-  const id = (first ?? legs[0]).config.provider;
+  return (first ?? legs[0]).config.provider;
+};
+
+export const compactAtFor = (opts: StepOpts, ceiling: number): number => {
+  const id = firstProviderFor(opts);
+  if (id == null) return ceiling;
   return compactPoint(PROVIDERS.find((p) => p.id === id)?.contextWindow, ceiling, CONTEXT_RESERVE_TOKENS);
+};
+
+/**
+ * What a provider asks a run to hold (src/providers.ts). A provider this `.env` does not declare counts as the model
+ * host's: an empty role carries standard's address, so when in doubt the slot is taken, which costs a run that already
+ * holds it nothing.
+ */
+const leaseOf = (id: ProviderId): Lease | null => {
+  const p = PROVIDERS.find((x) => x.id === id) ?? PROVIDERS.find((x) => x.id === "local");
+  return p ? p.lease : null;
+};
+
+/**
+ * Whether a run that moved (`stayOn`) will start its next step on a provider that needs no lease, so it can give the
+ * model host's slot up at the step boundary (M1.9, `stepAside` in src/queue.ts). Only a run that moved and stays moved:
+ * a run on its first provider is where it always was, and keeps what it holds. Advisory, never a choice of provider:
+ * the step itself is routed as ever, under the rail as it is then, and if it lands on the host after all the router
+ * takes the slot back first (`send`). Picked as `compactAtFor` picks it, so a run that has just read private material
+ * is told no here, since the provider it moved to may not carry the next request.
+ */
+export const startsOffHost = (opts: StepOpts): boolean => {
+  if (!opts.stayOn) return false;
+  const id = firstProviderFor(opts);
+  if (id == null) return false;
+  return PROVIDERS.find((x) => x.id === id)?.lease === null;
 };
 
 export const route = async (messages: Msg[], opts: RouteOpts = {}): Promise<RouteResult> => {

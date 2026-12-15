@@ -182,6 +182,7 @@
   "test/weather-card.test.mjs",
   "test/stop-run.test.mjs",
   "test/queue-lanes.test.mjs",
+  "test/queue-handoff.test.mjs",
   "test/run-budget.test.mjs",
   "test/report-problem.test.mjs",
   "test/run-notes.test.mjs",

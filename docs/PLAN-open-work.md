@@ -1565,21 +1565,12 @@ This comes first because it stands alone and gives you the cloud harness soonest
 - **M1.8 [Opus, L]** The Anthropic adapter (D10 decides SDK or `fetch`): streaming, the stable system block
   as a cached prefix, per-turn context after the history, cache reads and writes recorded in `llm_calls`, a
   refusal treated as an answer. Tools stay JSON in the text. Tested against a recorded stream.
-- **M1.9 [Opus, M]** `src/queue.ts`: a provider has a slot count and says whether a run holds it between
-  steps; a run holds one lease at a time and gives it up before asking for another. Your local provider is
-  one slot, held: today. *First half built 2026-12-13: each provider carries a `lease` (`src/providers.ts`):
-  every local provider `.env` declares shares one pool, `MODEL_HOST_POOL` in `src/queue.ts`, one slot, held for
-  a run (they run on the same host, and today's one queue keeps them from running at once; a slot each would let
-  `fast` run beside `standard`), and the cloud's lease is null: granted freely, never waited for. The queue grants
-  exactly what it did; `queue-lanes`, `stall-watchdog`, `stop-run`, `subagent-budget` and `provider-stay` pass
-  unedited. Settings → Models shows "one run at a time". Second half, not built: a run that moves to the cloud
-  for the rest of its run (`stayOn`, M1.5) gives up the model-host slot at the step boundary beside
-  `yieldToPerson`, and waits as a resume if it comes back. Before it: a nested call inside a holder (subagent,
-  judge, compaction) must never re-acquire, a returning run's wait must reach `onPauseChange` so the watchdog
-  does not count it as a stall, and a stop or `abandon` during that wait must never release another run's slot;
-  tests for those three first. Holding the slot during a single fall-through call is harmless (the rule forbids
-  holding one lease while waiting for another, and a free lease never waits), so only a run that stays moved
-  frees anything.*
+- **M1.9, continuing** Built 2026-12-14 (archive, same label). Left: a run whose first provider is already the
+  cloud (a `deep` run) still holds the model-host slot for its whole run, since only a run that moved frees it;
+  `depth` still counts a run that gave its slot up and `paused` leaves out person-lane returns; embeddings and
+  image generation run without the slot after a give-up, so they can overlap another run's model call; a wait
+  inside the router mid-step counts against the time budget, and the boundary take-back that keeps it out is not
+  proven by a test; this changes live behaviour on a host with a cloud key, with no switch.
 - **M1.11 [Opus, M; You build]** The list on screen, all three clients: order the providers, see each one's
   state and when it comes back, accept or withdraw a provider per kind of content, and the one quiet line
   in a thread when the first choice did not answer. *Started 2026-12-13: `GET /api/providers` and
