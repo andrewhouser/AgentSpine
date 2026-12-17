@@ -155,6 +155,8 @@ export const OUTGOING: Readonly<Record<string, OutgoingDecl>> = {
   meeting_tag: none(LOCAL_DB),
   memory_recall: none("searches the local store; its embedding call is under the endpoint rail (guardEndpoint)"),
   memory_save: none("stores locally; its embedding call is under the endpoint rail (guardEndpoint)"),
+  // No arguments; it asks huggingface.co for public listings and for LOCAL_MODEL's repo, which is config, not run text.
+  mlx_fit_models: none("takes no arguments: public model listings for the configured LOCAL_MODEL"),
   move_file: none(LOCAL_DISK),
   notify: {
     exempt: "the owner accepts that a push carries its text to the phone's push service (M1.15 B6, 2026-12-14)",

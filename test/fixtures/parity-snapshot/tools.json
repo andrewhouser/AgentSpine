@@ -245,6 +245,13 @@
     "privateOutput": "false"
   },
   {
+    "argsSchema": "44136fa355b3678a",
+    "confirmWhenUnattended": "no",
+    "description": "New mlx-community MoE models that would fit the model host, measured in code against LOCAL_MODEL. Report exactly what this returns. Output ends with a 'fingerprint:' line (the newest fit, or NONE) to store with state_set and compare against.",
+    "name": "mlx_fit_models",
+    "privateOutput": "false"
+  },
+  {
     "argsSchema": "1aeaf4ef73dd500b",
     "confirmWhenUnattended": "no",
     "description": "Read-only status of a local git repository: current branch, uncommitted changes, and recent commits. Use it to answer what you were last working on, or what's left dirty in a project. Cannot modify anything.",

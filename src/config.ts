@@ -531,6 +531,34 @@ export const WEATHER_ALERTS = {
   windDays: Number(env.WEATHER_ALERT_WIND_DAYS ?? "2"),
 };
 
+/**
+ * What a new `standard`-tier model must be to fit the model host, for `mlx_fit_models`.
+ *
+ * Plain constants, not `.env`: they describe the model host (docs/MODELS.md), not a preference, and the
+ * prompt-only watcher they replace got both wrong. On 2026-12-17 it reported a 31.3 GB model as fitting
+ * "≤20 GB" because it guessed the size from "35B, 4-bit". So the size here is measured (the sum of every
+ * file Hugging Face lists for the repo), never inferred.
+ *
+ * - `maxBytes`: 20 GB, decimal (Hugging Face's "GB"). The host is a 32 GB M4 Mac Mini with
+ *   `iogpu.wired_limit_mb` 28672 (28 GiB); the fast and vision models take about 5 GB of that, and the
+ *   KV cache needs room beside the weights.
+ * - `activeB`: "about 3B active", the MoE size that runs at usable speed on ~120 GB/s. Read from the
+ *   `A<n>B` in the repo name (Qwen's `35B-A3B`), the only place the listing states it.
+ * - `minBitsPerParam`: a repo whose files add up to less than 2 bits for each of the total parameters its name
+ *   states (`35B` in `35B-A3B`) is not the model: on 2026-12-17 `Qwen3.6-35B-A3B-MTP-4bit` measured 0.49 GB,
+ *   a multi-token-prediction head published on its own.
+ * - `maxPages` / `maxDetails`: bounds on one run's Hugging Face calls (1000 releases a page, one call per
+ *   candidate that passes the name filter). Hitting either is said in the output, never silent.
+ */
+export const MLX_FIT = {
+  author: "mlx-community",
+  maxBytes: 20e9,
+  activeB: { min: 2.5, max: 3.5 },
+  minBitsPerParam: 2,
+  maxPages: 5,
+  maxDetails: 80,
+};
+
 // When the agent asks for a priority 4-5 notification (one that overrides Do Not Disturb),
 // second-guess it with a cloud-preferring judgment call first. Off by default: it costs a
 // model round-trip per urgent notification, and only earns that once the agent runs

@@ -345,6 +345,14 @@ another model name, and why it is not a rung on the same ladder as the other two
 `/Library/LaunchDaemons/com.agentspine.wiredlimit.plist`, the only daemon setting it as of
 2026-09-12.
 
+**What a replacement for `standard` must be** lives in `MLX_FIT` (`src/config.ts`): MoE with 2.5-3.5B
+active parameters and at most 20 GB of weights, measured as the sum of the repo's files (decimal GB, as
+Hugging Face states it; the model in use measures 20.68 GB). The `model-releases` watcher runs
+`mlx_fit_models` every 6 hours against `LOCAL_MODEL` and notifies when the newest mlx-community release
+that fits changes. Active parameters are read from the `A<n>B` in the repo name; a name that does not
+state them is not considered. A repo under 2 bits for each of the total parameters its name states is not
+the model (a standalone MTP head measured 0.49 GB on 2026-12-17).
+
 **There is less headroom than that arithmetic suggests.** Measured on the host with both
 servers warm and nothing else running: 31GB used, under 1GB free, ~2.3GB already in swap.
 MLX's allocations are *pageable*, not wired, so anything else wanting a few GB does not fail

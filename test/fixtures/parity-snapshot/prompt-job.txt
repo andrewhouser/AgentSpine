@@ -81,6 +81,8 @@ Available tools:
     args: { "location"?: string, "days"?: 1-7 }
 - weather_alerts: Check the forecast for genuinely notable weather and report only what crosses a threshold: dangerous heat or cold, a sharp cold snap, heavy snow, thunderstorms, or damaging wind gusts. The thresholds are applied in code, so report exactly what this returns and do not add or filter events by your own judgement. Output ends with a 'fingerprint:' line — the value to store with state_set and compare against — and a 'severity:' line of 'severe', 'notable', or 'none', which sets notification priority.
     args: { "location"?: string }
+- mlx_fit_models: New mlx-community MoE models that would fit the model host, measured in code against LOCAL_MODEL. Report exactly what this returns. Output ends with a 'fingerprint:' line (the newest fit, or NONE) to store with state_set and compare against.
+    args: {}
 - git_status: Read-only status of a local git repository: current branch, uncommitted changes, and recent commits. Use it to answer what you were last working on, or what's left dirty in a project. Cannot modify anything.
     args: { "path": string, "commits"?: number }
 - git_write: Work with git in a declared repo: add, branch, commit, diff, push, restore, stash, switch. "branch" starts a new agentspine/… branch to work on — do that FIRST, before editing, so your work can be reviewed as a diff and undone in one step. "commit" runs without asking while you are on a branch you created, and waits for approval anywhere else. "diff" shows what you changed. Cannot reset, clean, rebase, merge, or force anything.

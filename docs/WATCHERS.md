@@ -76,7 +76,9 @@ npm run watcher template                 # print the template, for writing your 
 ```
 
 Starters included: `weather-alerts` (dangerous heat/cold, cold snaps, 4″+ snow, storms,
-damaging gusts), `model-releases` (new MLX releases of the model family you run),
+damaging gusts), `model-releases` (new mlx-community MoE models that would fit the model host:
+`mlx_fit_models` measures each one's size and compares against `LOCAL_MODEL`; the limits are `MLX_FIT`
+in `src/config.ts`, see `MODELS.md`),
 `calendar-tomorrow` (tomorrow's schedule changed since the last check), `inbox-urgent` (a
 genuinely new urgent message appeared), `horizon` (weekdays at 8 am and noon: a quiet look-forward
 brief, "Phase 4.3" in `LEARNING.md`, which the heartbeat can run instead under `HEARTBEAT_HORIZON`),
@@ -144,6 +146,11 @@ anything: `weather_alerts` applies every threshold in code and hands back a read
 `fingerprint:` line, so the task is *call this, compare two strings, relay the lines
 verbatim*. That division is the point — the tool does the arithmetic, the model does the
 prose, and neither is asked to do the other's job.
+
+`model-releases` follows it too, since 2026-12-17. Its first version asked the model to find a
+model "about 20 GB or less" and to keep its own fingerprint; it reported a 31.3 GB release as fitting,
+because it guessed the size from "35B, 4-bit", and it compared against a model the host had stopped
+running in September. Sizes and the baseline are now `mlx_fit_models`'s, in code.
 
 It also shows two refinements the bare template doesn't cover:
 

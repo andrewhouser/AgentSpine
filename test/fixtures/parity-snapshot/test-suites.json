@@ -1,5 +1,6 @@
 [
   "test/weather-alerts.test.mjs",
+  "test/mlx-fit.test.mjs",
   "test/dispatch.test.mjs",
   "test/vision.test.mjs",
   "test/narrow-policy.test.mjs",

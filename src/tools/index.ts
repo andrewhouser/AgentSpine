@@ -27,6 +27,7 @@ import { reportProblem } from "./report-problem.ts";
 import { scheduleCreate, scheduleDelete, scheduleList, scheduleUpdate } from "./schedule.ts";
 import { weather } from "./weather.ts";
 import { weatherAlerts } from "./weather-alerts.ts";
+import { mlxFitModels } from "./mlx-fit.ts";
 import { gitStatus } from "./git-status.ts";
 import { gitWrite } from "./git-write.ts";
 import { commandsList, runCommand } from "./run-command.ts";
@@ -91,6 +92,7 @@ export const tools: Tool[] = [
   scheduleDelete,
   weather,
   weatherAlerts,
+  mlxFitModels,
   gitStatus,
   gitWrite,
   commandsList,
