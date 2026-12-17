@@ -427,7 +427,9 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
 
   // Created BEFORE the queue, so the caller gets an id it can stream against immediately
   // rather than after the model frees up. Sits in 'queued' until the queue reaches it.
-  const row = { conversationId, kind, scheduleId: opts.scheduleId ?? null, task };
+  // The unit's name too: an approved proposal's builder run had none until 2026-12-16, so a count of which units
+  // get used (SPEC §12) missed every one.
+  const row = { agent: opts.unit ?? null, conversationId, kind, scheduleId: opts.scheduleId ?? null, task };
   const started = opts.clientMessageId
     ? store.startRunOnce(row, opts.clientMessageId)
     : { id: store.startRun(row), repeat: false };

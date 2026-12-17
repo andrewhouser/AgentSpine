@@ -336,7 +336,7 @@ Four tiers, each a **separate always-warm endpoint**:
 
 | tier | what runs there | what it's for |
 |---|---|---|
-| `fast` | a small local model on its own port | `tracker` / `runner` / `inspector` units — reached by declaring it, never by auto-routing |
+| `fast` | a small local model on its own port | small fixed jobs: the escalation check, the check-in's mail sorting, the meeting whisper — reached by declaring it, never by auto-routing |
 | `standard` | your main local model | everything with tools in it — the default |
 | `deep` | the cloud model | the rare genuine judgment call |
 | `vision` | a local model that can see | reached by attaching an image, never by sizing a task |
@@ -373,9 +373,9 @@ contain no pronoun. Telling those apart from general knowledge is a semantic jud
 classifier to make it costs more than the ~190ms it protects — so the rule is gone rather than
 patched, and `standard` is the floor for every task.
 
-The tier itself is untouched, and that distinction is the point: `runner`, `inspector` and
-`tracker` still declare `tier: fast`, and the escalation classifier still runs there. Every
-remaining use is narrow, mechanical and **opted into by a file someone wrote**. The failure
+The tier itself is untouched, and that distinction is the point: the escalation classifier,
+the check-in's mail sorting and the meeting whisper still run there, and an agent file may declare
+`tier: fast`. Every remaining use is narrow, mechanical and **opted into on purpose**. The failure
 was never "a 3B is bad" — it was handing one an open-ended turn with the entire tool registry
 and your profile in context, which no declared-tier caller does.
 
@@ -840,11 +840,13 @@ Requires `brew install whisper-cpp ffmpeg` and two model files; see `.env.exampl
 
 | unit | tier | for |
 |---|---|---|
-| `tracker` | fast | pure lookup — where does X live |
-| `runner` | fast | fully-specified, no-judgment work |
-| `inspector` | fast | checking finished work against its brief |
-| `hauler` | standard | a normal job with a workable brief |
+| `researcher` | standard | a question across several sources, returned as a cited, saved report |
+| `inspector` | standard | checking finished work against its brief |
 | `chief` | deep | the call that's genuinely close |
+| `builder` | deep | changing a declared repo until it builds and its tests pass |
+
+Each does something the assistant's own loop can't. For a procedure rather than a separate worker,
+save a named recipe instead.
 
 Enable with `"subagents": { "enabled": true }` in `policy.json`. The assistant then has a
 `subagent` tool, and delegated units render as collapsible cards nested under the turn that

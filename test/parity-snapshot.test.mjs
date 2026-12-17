@@ -35,18 +35,26 @@ const REPO = path.dirname(import.meta.dirname);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentspine-parity-"));
 process.env.SPINE_DB_PATH = path.join(root, "t.db");
 process.env.EMBEDDINGS_URL = "";
-// Everything that can change a description or the prompt is fixed here, because config.ts loads .env and a value
-// already in the environment wins: one machine's .env must not change what this pins. The settings and secrets
-// folders do not exist, so no person's file reaches a description either.
+// Everything that can change a description or the prompt is fixed here: one machine's setup must not change what this
+// pins. The settings and secrets folders do not exist, so no person's file reaches a description either.
 Object.assign(process.env, {
+  // generate_image describes the backends it has, so both are named here. Nothing is called.
+  COMFY_URL: "http://127.0.0.1:9",
+  IMAGE_URL: "http://127.0.0.1:9",
   LOCAL_DEEP_THINKING: "false",
   SECRETS_DIR: path.join(root, "no-secrets"),
   SETTINGS_DIR: path.join(root, "no-settings"),
   TOOL_DOCS_MODE: "all",
 });
 
+// config.ts loads `.env` from the working folder when it is first imported, and from an empty folder there is none
+// (the same step as context-budget.test.mjs). Naming each setting above instead missed the weather tool, whose
+// description carries the home town from `.env`: it failed the suite, and UPDATE_SNAPSHOT would have committed the town.
+const cwd = process.cwd();
+process.chdir(root);
 const { tools } = await import("../src/tools/index.ts");
 const { __test } = await import("../src/agent.ts");
+process.chdir(cwd);
 const { NAV_ITEMS, SETTINGS_ITEM } = await import("../web/src/lib/navLayout.ts");
 
 let passed = 0;

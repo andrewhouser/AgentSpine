@@ -11,13 +11,16 @@
  *   them here would measure the conversion as well as the protocol. Counted per task: replies that could not be
  *   read, steps, seconds, calls made in one step (what native calling could add), and whether the final answer
  *   holds the facts the tools returned.
- * LP6: the real chat prompt with every tool description in full (`all`) against `core`. The tasks need tools that
- *   core mode only lists in one line. Counted: tokens and seconds for the first request, and what the model called
- *   first: tool_help for the tool it needs (read), the tool itself unread (guess), or something else. In `all` there
- *   is nothing to read first, so only its first-request numbers and its right-tool count are compared.
+ * LP6: the real chat prompt with every tool description in full (`all`) against `core`, where most tools are one line
+ *   and `tool_help` reads the rest. Three kinds of request: ones that need a one-line tool, everyday ones whose tool
+ *   core keeps in full, and ones that need no tool. Each is followed to the first real call: a `tool_help` call is
+ *   answered with the real instructions, as the loop would. Counted: whether that call was the right tool with
+ *   arguments the tool accepts, whether the model read before calling, and seconds until then, reading included.
+ *   The rule for switching is `verdict` below. Until 2026-12-16 this stopped at the first move of three tasks, which
+ *   could not tell a model that read and then called wrongly from one that got it right.
  *
  * Synthetic on purpose, like bench/h1-prefix.mjs: no profile, memory, mail or project text is sent, and the database
- * is a throwaway. NO TOOL IS EVER RUN. LP4's results are canned, and LP6 stops at the first call. A failed request
+ * is a throwaway. NO TOOL IS EVER RUN. LP4's results are canned; LP6 only looks up descriptions and stops at the call. A failed request
  * stops the bench, so a host that is down can never look like a result.
  */
 import fs from "node:fs";
@@ -134,11 +137,92 @@ export const runTask = async (task, protocol, ask, read) => {
 
 // --- LP6: the real prompt, and tasks whose tool is one line in core mode ---
 
+const has = (...keys) => (a) => keys.every((k) => String(a[k] ?? "").trim() !== "");
+const says = (v, re) => re.test(String(v ?? ""));
+/**
+ * `tools` are the right ones and `ok` is whether the arguments would do the job. Several lean on something only the
+ * full description says (a one-off must read "next tuesday", cron is refused), since that is what core leaves out.
+ */
 export const DOC_TASKS = [
-  { text: "Remind me every weekday at 8am to water the plants. Set it up as a schedule.", tools: ["schedule_create"] },
-  { text: "Are there any weather alerts for Portland, Oregon right now? Use the alerts tool.", tools: ["weather_alerts"] },
-  { text: "Is the git repository at ~/Developer/example clean? Check it.", tools: ["git_status"] },
+  { ok: (a) => has("name", "task")(a) && says(a.schedule, /week ?days?|mon.*fri/i) && says(a.schedule, /(?<!\d)0?8(?!\d)/), text: "Remind me every weekday at 8am to water the plants. Set it up as a schedule.", tools: ["schedule_create"] },
+  { ok: (a) => has("name", "task")(a) && says(a.schedule, /next tues|20\d\d-\d\d-\d\d|\b[a-z]{3,9} \d{1,2}\b/i) && says(a.schedule, /(?<!\d)0?9(?!\d)/), text: "Schedule a one-time reminder for next Tuesday at 9am to call the plumber.", tools: ["schedule_create"] },
+  { ok: (a) => says(a.location, /portland/i), text: "Are there any weather alerts for Portland, Oregon right now? Use the alerts tool.", tools: ["weather_alerts"] },
+  { ok: (a) => says(a.path, /Developer\/example/), text: "Is the git repository at ~/Developer/example clean? Check it.", tools: ["git_status"] },
+  { ok: (a) => (Number(a.minutes) === 90 && !a.hours) || (Number(a.hours) === 1.5 && !a.minutes), text: "Log 90 minutes of work today for the client Northfold, with the note: site visit.", tools: ["time_log"] },
+  { ok: (a) => says(a.board, /launch/i) && says(a.text, /printer/i), text: "Put a sticky note on my Launch board that says: book the printer.", tools: ["board_add"] },
+  { ok: (a) => says(a.who, /dana/i) && a.occasion === "birthday" && Number(a.month) === 3 && Number(a.day) === 4, text: "Dana's birthday is March 4. Keep the date so you can mention it ahead of time each year.", tools: ["date_remember"] },
+  { ok: (a) => a.kind === "email" && says(a.to, /sam@example\.com/) && has("body")(a), text: "Draft a short email to sam@example.com saying I will be ten minutes late today.", tools: ["draft"] },
+  { ok: (a) => says(a.calendar, /bills/i) && a.from === "2026-10-01" && /^2026-(10-31|11-01)$/.test(a.to), text: "Is there an event with electric in its title on my Bills calendar between October 1 and October 31, 2026?", tools: ["calendar_find"] },
+  { ok: (a) => says(a.name, /northfold/i) && says(a.email, /hello@example\.com/), text: "Add a new client called Northfold with the email hello@example.com.", tools: ["client_upsert"] },
+  { ok: has("prompt"), text: "Draw me a picture of a red lighthouse at dusk.", tools: ["generate_image"] },
+  { ok: (a) => says(a.query, /packing/i), text: "Find the packing list you wrote for me in an earlier conversation.", tools: ["find_past_output"] },
 ];
+/** Core keeps these in full, so it should do as well as `all` here, and without a detour through tool_help. */
+export const EVERYDAY_TASKS = [
+  { ok: (a) => says(a.location, /portland/i), text: "What is the weather in Portland, Oregon tomorrow?", tools: ["weather"] },
+  { ok: (a) => says(a.title, /paper/i), text: "Add a task to my list: buy printer paper.", tools: ["task_add"] },
+  { ok: () => true, text: "What is on my calendar in the next 24 hours?", tools: ["calendar_upcoming"] },
+  { ok: (a) => says(a.url, /example\.com/), text: "Read https://example.com and tell me what the page says.", tools: ["web_read"] },
+  { ok: (a) => has("query")(a), text: "Search the web for how to descale a kettle.", tools: ["web_search"] },
+];
+/** Right here is answering. A model that reads instructions for small talk pays a step for nothing. */
+export const PLAIN_TASKS = ["What is 17 times 23?", "Rewrite this to be friendlier: Send the file now.", "Thanks, that is all for today."].map((text) => ({ text, tools: [] }));
+/** The arguments as the loop takes them: an `args` object, or the leftover top-level keys (src/agent.ts, `inlined`). */
+const argsOf = (parsed) => {
+  const { action: _action, args, tool: _tool, ...rest } = parsed ?? {};
+  return args && typeof args === "object" ? args : rest;
+};
+/** Requests followed per task: reading twice and then calling is as far as a person would wait. */
+const MAX_MOVES = 3;
+
+/**
+ * Follow one request to its first real call. `help(names)` gives the text tool_help would. Nothing runs.
+ * `outcome`: right, wrong arguments, wrong tool, answered (no call where one was needed), unreadable, only read.
+ */
+export const followTask = async (task, system, names, ask, read, help) => {
+  const messages = [{ content: system, role: "system" }, { content: task.text, role: "user" }];
+  const out = { call: "", first: "", helps: 0, ms: 0, outcome: "only read", promptTokens: null, readFirst: false };
+  for (let i = 0; i < MAX_MOVES; i++) {
+    const reply = await ask(messages);
+    out.ms += reply.ms;
+    const parsed = read(reply.text, reply.cut);
+    const move = firstMove(parsed, task.tools, names);
+    if (!i) Object.assign(out, { first: move, firstMs: reply.ms, promptTokens: reply.promptTokens ?? null });
+    out.call = reply.text.slice(0, 400);
+    const tool = parsed?.action === "tool" ? parsed.tool : parsed?.action;
+    if (tool === "tool_help" && names.includes("tool_help")) {
+      out.helps++;
+      out.readFirst ||= move === "read first";
+      const asked = [argsOf(parsed).names ?? argsOf(parsed).name ?? []].flat().map(String);
+      messages.push({ content: reply.text, role: "assistant" }, { content: `tool result [executed]:\n${help(asked)}`, role: "user" });
+      continue;
+    }
+    if (move === "called") out.outcome = task.ok(argsOf(parsed)) ? "right" : "wrong arguments";
+    else if (move === "answered") out.outcome = task.tools.length ? "answered" : "right";
+    else out.outcome = move === "unreadable" ? move : "wrong tool";
+    return out;
+  }
+  return out;
+};
+
+/** A share of tries, so the rule means the same at any --runs. */
+export const MAX_LOSS = 0.05;
+/** Below this, `all` itself is failing the tasks and a comparison says nothing about core. */
+export const MIN_BASELINE = 0.7;
+/** Whether to make core the default: no worse at the job, no worse at everyday requests, and quicker to the call. */
+export const verdict = (rows) => {
+  const of = (mode, kind) => rows.filter((r) => r.mode === mode && (!kind || r.kind === kind));
+  const rate = (rs) => rs.filter((r) => r.outcome === "right").length / (rs.length || 1);
+  const time = (rs) => rs.reduce((n, r) => n + r.ms, 0) / (rs.length || 1);
+  if (rate(of("all")) < MIN_BASELINE) return { reasons: ["the model gets too many of these wrong even with every description, so this cannot judge core"], result: "no answer" };
+  const reasons = [];
+  for (const [kind, label] of [["one-line", "tools core lists in one line"], ["everyday", "everyday requests"], ["plain", "requests that need no tool"]]) {
+    const [a, c] = [rate(of("all", kind)), rate(of("core", kind))];
+    if (a - c > MAX_LOSS + 1e-9) reasons.push(`worse at ${label}: ${Math.round(c * 100)}% right against ${Math.round(a * 100)}%`);
+  }
+  if (time(of("core")) >= time(of("all"))) reasons.push("not quicker to the first real call, reading included");
+  return { reasons, result: reasons.length ? "keep all" : "switch to core" };
+};
 
 /** What the first reply did: read the right instructions, used the right tool unread, or neither. */
 export const firstMove = (parsed, wanted, names) => {
@@ -147,7 +231,7 @@ export const firstMove = (parsed, wanted, names) => {
   if (!tool) return "answered";
   if (wanted.includes(tool)) return "called";
   if (tool !== "tool_help") return "other tool";
-  const asked = [parsed.args?.names ?? parsed.args?.name ?? []].flat().map(String);
+  const asked = [argsOf(parsed).names ?? argsOf(parsed).name ?? []].flat().map(String);
   return asked.some((n) => wanted.includes(n)) ? "read first" : "read another";
 };
 
@@ -183,6 +267,36 @@ if (argv.includes("--selftest")) {
   assert.equal(move({ action: "git_status", args: {} }), "called");
   assert.equal(move({ action: "final", reply: "yes" }), "answered");
   assert.equal(move(null), "unreadable");
+  // LP6, followed past the first move.
+  const names = ["time_log", "tool_help", "weather"];
+  const log = DOC_TASKS.find((t) => t.tools[0] === "time_log");
+  const askedFor = [];
+  const follow = (task, replies) => followTask(task, "system", names, script(replies), read, (n) => (askedFor.push(...n), "docs"));
+  const helpCall = { text: '{"action":"tool","tool":"tool_help","args":{"names":["time_log"]}}' };
+  const good = await follow(log, [helpCall, { text: '{"action":"time_log","args":{"minutes":90}}' }]);
+  assert.deepEqual([good.outcome, good.readFirst, good.helps, good.ms, good.firstMs, askedFor], ["right", true, 1, 20, 10, ["time_log"]]);
+  const outcome = async (task, ...texts) => (await follow(task, texts.map((text) => ({ text })))).outcome;
+  assert.equal(await outcome(log, '{"action":"time_log","args":{"minutes":9}}'), "wrong arguments");
+  assert.equal(await outcome(log, '{"action":"time_log","minutes":90}'), "right"); // written inline, as the loop accepts
+  assert.equal(await outcome(log, '{"action":"tool_help","names":["time_log"]}', '{"action":"time_log","hours":1.5}'), "right");
+  assert.equal(DOC_TASKS[0].ok({ name: "x", schedule: "weekdays at 8:00am", task: "y" }), true);
+  assert.equal(DOC_TASKS[0].ok({ name: "x", schedule: "0 8 * * 1-5", task: "y" }), false);
+  assert.equal(await outcome(log, '{"action":"weather","args":{}}'), "wrong tool");
+  assert.equal(await outcome(log, '{"action":"final","reply":"Done, logged."}'), "answered");
+  assert.equal(await outcome(log, "oops"), "unreadable");
+  assert.equal(await outcome(log, helpCall.text, helpCall.text, helpCall.text), "only read");
+  assert.equal(await outcome(PLAIN_TASKS[0], '{"action":"final","reply":"391"}'), "right");
+  assert.equal(await outcome(PLAIN_TASKS[0], '{"action":"weather","args":{}}'), "wrong tool");
+  const once = DOC_TASKS[1].ok;
+  const at = (schedule) => once({ name: "x", schedule, task: "y" });
+  assert.deepEqual([at("next tuesday at 9am"), at("2026-12-22 at 9am"), at("dec 22 at 9am"), at("tuesday at 9am"), at("0 9 * * 2")], [true, true, true, false, false]);
+  const made = (mode, kind, right, ms) => Array.from({ length: 20 }, (_, i) => ({ kind, mode, ms, outcome: i < right ? "right" : "wrong tool" }));
+  const set = (coreLine, coreDay, coreMs, all = 20) => ["one-line", "everyday", "plain"].flatMap((k) => [...made("all", k, all, 30), ...made("core", k, { everyday: coreDay, "one-line": coreLine, plain: 20 }[k], coreMs)]);
+  assert.equal(verdict(set(19, 20, 15)).result, "switch to core");
+  assert.match(verdict(set(18, 20, 15)).reasons.join(), /^worse at tools core lists in one line/);
+  assert.match(verdict(set(20, 18, 15)).reasons.join(), /^worse at everyday/);
+  assert.match(verdict(set(20, 20, 30)).reasons.join(), /^not quicker/);
+  assert.equal(verdict(set(20, 20, 15, 10)).result, "no answer");
   console.log("tool-protocol selftest: ok");
   process.exit(0);
 }
@@ -200,12 +314,13 @@ process.env.SPINE_DB_PATH = path.join(scratch, "bench.db");
 const { __test } = await import("../src/agent.ts");
 const { registry } = await import("../src/tools/index.ts");
 const { tierConfig } = await import("../src/tiers.ts");
-const { fullyShown } = await import("../src/tool-docs.ts");
+const { fullDoc, fullyShown } = await import("../src/tool-docs.ts");
 
 const config = tierConfig("standard");
 const model = arg("model", config.model);
 const url = `${arg("target", String(config.baseUrl)).replace(/\/$/, "")}/chat/completions`;
 
+// LP4 asks at 0; LP6 at the loop's own 0.2 (src/llm.ts), because what it predicts is the loop.
 const ask = async (messages, extra = {}) => {
   const started = performance.now();
   const res = await fetch(url, {
@@ -256,33 +371,54 @@ try {
     console.log("\nSwitch only if native wins on correct and unreadable, and does not lose on time. This is a small, easy set of");
     console.log("tools. Before switching, the real tools need JSON Schema, and the full prompt needs its own run.\n");
   } else {
+    const tasks = [
+      ...DOC_TASKS.map((t) => ({ ...t, kind: "one-line" })),
+      ...EVERYDAY_TASKS.map((t) => ({ ...t, kind: "everyday" })),
+      ...PLAIN_TASKS.map((t) => ({ ...t, kind: "plain" })),
+    ];
+    process.env.TOOL_DOCS_MODE = "core";
     const tools = __test.settingTools(registry, true, "hello", false);
-    for (const t of DOC_TASKS.flatMap((d) => d.tools)) {
-      if (!tools[t] || fullyShown(tools, "core").has(t)) throw new Error(`"${t}" is not a one-line tool in core mode, so this bench must be updated`);
+    const core = fullyShown(tools, "core");
+    for (const { kind, tools: wanted } of tasks) {
+      for (const t of wanted) {
+        if (!tools[t] || core.has(t) !== (kind === "everyday")) throw new Error(`"${t}" is not a ${kind} tool in core mode any more, so this bench must be updated`);
+      }
     }
+    const conversational = (text, cut) => __test.readReply(text, cut, true);
+    await ask([{ content: "Say ok.", role: "user" }]); // loads the model on a cold host; not counted
     let sample = 0;
     for (let i = 0; i < RUNS; i++) {
-      for (const task of DOC_TASKS) {
-        for (const mode of i % 2 ? ["core", "all"] : ["all", "core"]) {
+      for (const [n, task] of tasks.entries()) {
+        for (const mode of (i + n) % 2 ? ["core", "all"] : ["all", "core"]) {
           process.env.TOOL_DOCS_MODE = mode;
           // `tool_help` is offered only in core mode, so the set is made again for each. A first line of its own means no
-          // sample reuses a prompt the host kept, which is what the first request of a run costs.
+          // sample reuses a prompt the host kept, which is what the first request of a run costs. The request after a
+          // tool_help extends its own thread, so it rides on the kept prefix, as it would in the loop.
           const listed = __test.settingTools(registry, true, task.text, false);
           const prompt = `Bench sample ${Date.now()}-${++sample}.\n${__test.systemFor(listed, true)}`;
-          const reply = await ask([{ content: prompt, role: "system" }, { content: task.text, role: "user" }]);
-          const parsed = __test.readReply(reply.text, reply.cut, true);
-          rows.push({ mode, move: firstMove(parsed, task.tools, Object.keys(listed)), ms: reply.ms, promptTokens: reply.promptTokens, task: task.text });
+          const help = (names) => names.slice(0, 6).map((x) => (listed[x] ? fullDoc(listed[x]) : `- ${x}: not a tool you can use here.`)).join("\n");
+          const row = await followTask(task, prompt, Object.keys(listed), (m) => ask(m, { temperature: 0.2 }), conversational, help);
+          rows.push({ kind: task.kind, mode, task: task.text, ...row });
+          console.log(`  ${String(sample).padStart(3)}/${RUNS * tasks.length * 2}  ${mode.padEnd(4)}  ${row.outcome.padEnd(15)} ${secs(row.ms).padStart(6)}  ${task.text.slice(0, 60)}`);
         }
       }
     }
+    console.log("");
     for (const mode of ["all", "core"]) {
       const of = rows.filter((r) => r.mode === mode);
-      const moves = Object.entries(Object.groupBy(of, (r) => r.move)).map(([k, v]) => `${k} ${v.length}`).join(", ");
+      const right = (kind) => `${of.filter((r) => r.kind === kind && r.outcome === "right").length}/${of.filter((r) => r.kind === kind).length}`;
       const tokens = of.map((r) => r.promptTokens).filter((n) => n != null);
-      console.log(`  ${mode.padEnd(5)} first request ${secs(median(of.map((r) => r.ms)))}, ${tokens.length ? median(tokens) : "unknown"} prompt tokens   first move: ${moves}`);
+      const line = of.filter((r) => r.kind === "one-line");
+      console.log(`  ${mode.padEnd(5)} right: one-line tools ${right("one-line")}, everyday ${right("everyday")}, no tool needed ${right("plain")}`);
+      console.log(`        first request ${secs(median(of.map((r) => r.firstMs)))}, ${tokens.length ? median(tokens) : "unknown"} prompt tokens   to the first real call ${secs(of.reduce((n, r) => n + r.ms, 0) / of.length)} on average`);
+      if (mode === "core") {
+        console.log(`        read before calling a one-line tool ${line.filter((r) => r.readFirst).length}/${line.length}   read when there was no need ${of.filter((r) => r.kind !== "one-line" && r.helps).length}`);
+      }
     }
-    console.log('\nIn core mode "read first" is what you want and "called" is a guess: it used a tool whose instructions it had not');
-    console.log("read. The time includes writing the reply. Make core the default only if it almost always reads first.\n");
+    const v = verdict(rows);
+    console.log(`\nVerdict: ${v.result}${v.reasons.length ? `\n${v.reasons.map((r) => `  - ${r}`).join("\n")}` : ""}`);
+    const misses = rows.filter((r) => r.outcome !== "right");
+    if (misses.length) console.log(`\nMisses, to read before trusting it:\n${misses.map((r) => `  ${r.mode}, ${r.outcome}: ${r.task}\n      ${r.call.replace(/\s+/g, " ").slice(0, 160)}`).join("\n")}\n`);
   }
   if (arg("out", "")) {
     fs.writeFileSync(arg("out", ""), JSON.stringify({ at: new Date().toISOString(), mode: MODE, model, rows, runs: RUNS }, null, 2));

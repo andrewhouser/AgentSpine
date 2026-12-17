@@ -713,7 +713,7 @@ const runIndexTriggerSql = `
 
 // --- runs ---
 export interface StartRunOpts {
-  /** Which agent definition ran this, when it was a subagent. */
+  /** Which agent definition ran this: a subagent, or a run started as a unit (an approved proposal's builder). */
   agent?: null | string;
   conversationId?: number | null;
   kind?: string; // "do" | "chat" | "heartbeat" | "schedule" | "subagent"

@@ -34,8 +34,8 @@ console.log("\nNOTHING IS AUTO-ROUTED DOWN — `standard` is the floor for every
 // No regex replaced it, and these cases are the reason: separating "answerable from the
 // model's own weights" from "answerable only from your profile" is a semantic judgment, and
 // paying a classifier to make it costs more than the ~190ms it would protect. The fast tier
-// is still there — runner, inspector and tracker declare it — but it is opted into, never
-// assigned by pattern.
+// is still there — the escalation classifier, the check-in's sorter and the meeting whisper use
+// it — but it is opted into, never assigned by pattern.
 await sizes("capital city", "What is the capital of France?", "standard");
 await sizes("authorship", "Who wrote Moby Dick?", "standard");
 await sizes("simple count", "How many days are in February?", "standard");
@@ -80,18 +80,19 @@ console.log("\nOVERRIDE — an explicit choice always wins");
 check("explicit deep", (await sizeTask("What is 2+2?", "deep")).tier, "deep");
 check("explicit fast on tool task", (await sizeTask("Search my inbox", "fast")).tier, "fast");
 
-console.log("\nTHE FAST TIER IS ALIVE — opted into by a file, never assigned by a pattern");
-// Removing the auto-route-down rule is not the same as retiring the tier, and the difference
-// is easy to lose in a later tidy-up. These units are its real consumers: narrow, mechanical,
-// single-purpose work, declared deliberately — the opposite of an open-ended chat turn with
-// the whole tool registry and the user's profile in context, which is what actually failed.
+console.log("\nTHE UNITS — each on the tier its job needs");
+// The general-purpose units (hauler, runner, tracker) were removed on 2026-12-16: three
+// delegations in about three months, and two of the units ran a weaker model than their caller
+// (SPEC §12). What is left does something the caller's own loop cannot. `inspector` is on
+// standard because a 4B model should not sign off a 35B's work. The fast tier itself stays:
+// "explicit fast" above is how its callers in code reach it.
 {
   const { loadAgents } = await import("../src/agents.ts");
   const agents = loadAgents();
-  check("runner declares fast", agents.runner?.tier, "fast");
-  check("inspector declares fast", agents.inspector?.tier, "fast");
-  check("tracker declares fast", agents.tracker?.tier, "fast");
-  check("hauler stays standard", agents.hauler?.tier, "standard");
+  check("the units are the four that earn their place", Object.keys(agents).sort().join(", "), "builder, chief, inspector, researcher");
+  check("inspector is on standard", agents.inspector?.tier, "standard");
+  check("researcher is on standard", agents.researcher?.tier, "standard");
+  check("builder is on deep", agents.builder?.tier, "deep");
   check("chief stays deep", agents.chief?.tier, "deep");
 }
 

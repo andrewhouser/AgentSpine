@@ -46,11 +46,12 @@
  * classifier to make it costs more than the ~190ms it would protect.
  *
  * So the branch is gone rather than patched. **Nothing is auto-routed to `fast`.** The tier
- * is very much alive — `agents/runner.md`, `inspector.md` and `tracker.md` declare it, and
- * the escalation classifier below runs on it — but every remaining use is *opted into* by a
- * file someone wrote, and is narrow, mechanical and single-purpose. The failure mode was
- * never "3B is bad"; it was handing one an open-ended turn with the whole tool registry and
- * the user's profile in context, which no declared-tier caller does.
+ * is very much alive — the escalation classifier below, the check-in's sorter and the meeting
+ * whisper run on it, and an `agents/*.md` file may declare it (none has since 2026-12-16) — but
+ * every remaining use is *opted into*, in code or by a file someone wrote, and is narrow,
+ * mechanical and single-purpose. The failure mode was never "3B is bad"; it was handing one an
+ * open-ended turn with the whole tool registry and the user's profile in context, which no
+ * declared-tier caller does.
  *
  * ## Images are not sized here at all
  *

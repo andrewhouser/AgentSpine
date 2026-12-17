@@ -68,6 +68,9 @@ process.env.FAST_LLM_URL = "";
 process.env.OPENAI_API_KEY = "";
 process.env.LLM_RETRIES = "0";
 process.env.EMBEDDINGS_URL = "";
+// The old turn above is dated 2026-01-01, and the server prunes old runs as it starts: at the default 90 days it
+// deletes the row this suite checks, unless the machine's .env keeps runs longer. 0 keeps them forever.
+process.env.RUN_RETENTION_DAYS = "0";
 process.env.NOTIFY_ON_CONFIRMATION = "false";
 process.env.NOTIFY_ON_FAILURE = "false"; // a real push from a test would land on this Mac
 process.env.CHAT_AUTO_TITLE = "false";

@@ -181,7 +181,7 @@ for (const name of ["policy.json", "profile.md", "goals.md", "meeting-moves.md"]
   check(`${name} is refused`, writeFile.checkPolicy(ownPolicy, { content: "x", path: path.join(BASE, name) }).allowed, false);
   check(`${name} is refused for edit too`, editFile.checkPolicy(ownPolicy, { find: "a", path: path.join(BASE, name), replace: "b" }).allowed, false);
 }
-check("an agent definition is refused", writeFile.checkPolicy(ownPolicy, { content: "x", path: path.join(BASE, "agents", "hauler.md") }).allowed, false);
+check("an agent definition is refused", writeFile.checkPolicy(ownPolicy, { content: "x", path: path.join(BASE, "agents", "researcher.md") }).allowed, false);
 check("a NEW agent definition is refused", writeFile.checkPolicy(ownPolicy, { content: "x", path: path.join(BASE, "agents", "evil.md") }).allowed, false);
 check("moving onto policy.json is refused", moveFile.checkPolicy(ownPolicy, { from: path.join(BASE, "docs", "x.json"), to: path.join(BASE, "policy.json") }).allowed, false);
 check("the refusal explains who may change them", /dashboard, by a person/.test(writeFile.checkPolicy(ownPolicy, { content: "x", path: path.join(BASE, "policy.json") }).reason), true);

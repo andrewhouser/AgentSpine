@@ -444,9 +444,10 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
 - **LP5 Chat goes ahead of scheduled work (built 2026-11-25).** Not checked: how long a chat waits in practice on
   the Mini (one step of a job, which is one model call; measure it with a watcher running).
 - **LP6 Load tool descriptions on demand (built 2026-11-25, off by default until measured; `TOOL_DOCS_MODE=core`).**
-  You: run `node bench/tool-protocol.mjs lp6` on the model host (bench written 2026-11-29, never run on a real
-  model). It shows the first request's tokens and seconds in each mode, and whether the model reads a tool's
-  instructions before using it. Then decide whether to switch the default.
+  You: run `node bench/tool-protocol.mjs lp6 --runs 2` against the model host (bench written 2026-11-29, widened
+  2026-12-16 from three first moves to 20 requests followed to the first real call; never run on a real model). It
+  ends with a verdict: switch only if `core` loses no more than 5 points on any kind of request and is quicker to the
+  call. Read the misses, then decide whether to switch the default.
 
 ### CP. Capabilities (each waits on a decision below)
 

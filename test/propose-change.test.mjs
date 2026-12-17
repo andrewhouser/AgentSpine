@@ -162,6 +162,7 @@ console.log("\nAPPROVING STARTS THE BUILDER, AS A RUN OF ITS OWN");
   for (let i = 0; i < 100 && !store.getRun(runId)?.finished; i++) await new Promise((r) => setTimeout(r, 50));
   const row = store.getRun(runId);
   check("it is a new run of kind build", [before.has(runId), row?.kind], [false, "build"]);
+  check("and it says which unit ran it, so a usage count finds it", row?.agent, "builder");
   check("its task names the clone, the branch rule and no push", [row.task.includes(clone), /Branch to agentspine\//.test(row.task), /Do not push/.test(row.task)], [true, true, true]);
   const sent = prompts.find((p) => p.includes("BUILDER-INSTRUCTIONS")) ?? "";
   check("the unit's own instructions were in its context", sent.length > 0, true);

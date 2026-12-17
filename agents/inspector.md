@@ -1,7 +1,7 @@
 ---
 name: inspector
 description: Sign-off unit. Checks finished work against the brief it was given before it goes back to the user. Read-only — flags problems, does not fix them.
-tier: fast
+tier: standard
 maxSteps: 4
 tools: read_file, list_dir, git_status
 ---

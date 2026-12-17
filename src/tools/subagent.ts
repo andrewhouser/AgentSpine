@@ -1,9 +1,10 @@
 /**
  * `subagent` — delegate a self-contained job to a unit defined in `agents/*.md`.
  *
- * This is the Dispatch board made real: `runner` and `tracker` on the fast tier, `hauler`
- * on standard, `chief` on the cloud. The parent sizes the job and sends the smallest unit
- * that can close it.
+ * A unit exists only where it does something the caller's own loop cannot: `researcher` keeps
+ * fetched pages out of the thread, `inspector` checks work it did not write, `chief` reaches the
+ * cloud, and `builder` has its own tool ceiling and step cap. The general-purpose units (`hauler`,
+ * `runner`, `tracker`) went on 2026-12-16 after three delegations in about three months (SPEC §12).
  *
  * ## Why delegation is worth anything at all
  *

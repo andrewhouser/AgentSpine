@@ -18,7 +18,7 @@ measurement behind it, kept as the worked example.
 | role | what it is for | how it is reached |
 |---|---|---|
 | `standard` | everything with tools in it; the default | the default |
-| `fast` | trivial lookups and the `tracker`, `runner` and `inspector` units | an agent file declaring `tier: fast`, or an explicit override; never by a pattern |
+| `fast` | small fixed jobs: the escalation check, the check-in's mail sorting, the meeting whisper | code that asks for it, an agent file declaring `tier: fast` (none does since 2026-12-16), or an explicit override; never by a pattern |
 | `deep` | the rare call that needs judgment | the cloud provider, when there is one; also a task sized `deep` |
 | `vision` | reading an image | an attachment, never a sizing decision, and never a fallback (see below) |
 
@@ -234,7 +234,9 @@ with no results file, and the results go to the temp folder unless `--out` says 
 can also be any other setting src/ reads (`--a KEY=VALUE`, repeatable; not the database, profile,
 policy, settings or secrets paths) or a system block from a file (`--b-system file`). TTFT alone
 does not settle LP6: `core` makes the model call `tool_help` before an unfamiliar tool, and
-`node bench/tool-protocol.mjs lp6` measures that round trip.
+`node bench/tool-protocol.mjs lp6 --runs 2` measures that: 20 requests in each mode, followed through
+`tool_help` to the first real call, scored on the right tool with usable arguments. It ends with a
+verdict (switch, keep, or no answer) and lists every miss. No tool is run.
 
 ### Context windows
 
@@ -334,7 +336,7 @@ servers" below.
 | port | model | size | role |
 |---|---|---|---|
 | 8080 | `mlx-community/Qwen3.6-35B-A3B-4bit-DWQ` | ~21GB | `standard` — the default. Provider `LOCAL_LLM_URL`, class `local` |
-| 8081 | `mlx-community/Qwen3-4B-Instruct-2507-4bit` | ~2.3GB | `fast` (`FAST_LLM_URL`, `local`) — lookups, `tracker`/`runner`/`inspector` (Llama-3.2-3B until 2026-12-10; see "The fast tier" below) |
+| 8081 | `mlx-community/Qwen3-4B-Instruct-2507-4bit` | ~2.3GB | `fast` (`FAST_LLM_URL`, `local`) — the escalation check, check-in sorting, the meeting whisper (Llama-3.2-3B until 2026-12-10; see "The fast tier" below) |
 | 8082 | `mlx-community/Qwen3-VL-4B-Instruct-4bit` | ~2.9GB | `vision` (`VISION_LLM_URL`, `local`) — reads images attached to a message |
 
 The first two run `mlx_lm.server`; the third runs **`mlx_vlm.server`**, which is a different

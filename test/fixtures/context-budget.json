@@ -2,23 +2,23 @@
   "all": {
     "chat": {
       "tools": 88,
-      "toolDocsBytes": 41128,
-      "toolDocsTokensEst": 10259,
-      "promptBytes": 47353,
+      "toolDocsBytes": 40818,
+      "toolDocsTokensEst": 10183,
+      "promptBytes": 47043,
       "envelopeBytes": 1175,
       "profileBytes": 500,
-      "systemBlockBytes": 49028,
-      "systemBlockTokensEst": 12229
+      "systemBlockBytes": 48718,
+      "systemBlockTokensEst": 12153
     },
     "job": {
       "tools": 90,
-      "toolDocsBytes": 42448,
-      "toolDocsTokensEst": 10589,
-      "promptBytes": 47240,
+      "toolDocsBytes": 42138,
+      "toolDocsTokensEst": 10513,
+      "promptBytes": 46930,
       "envelopeBytes": 1459,
       "profileBytes": 500,
-      "systemBlockBytes": 49199,
-      "systemBlockTokensEst": 12274
+      "systemBlockBytes": 48889,
+      "systemBlockTokensEst": 12198
     }
   },
   "core": {

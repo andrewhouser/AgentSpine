@@ -771,6 +771,19 @@ npm run tick | loop    # legacy single-goal heartbeat
 > - **`Object.entries` order made the deliberative check unreachable** for question-shaped
 >   trade-offs; see the dispatch test above.
 >
+> ### Units cut to four, 2026-12-16
+>
+> `hauler`, `runner` and `tracker` were removed. The live ledger held three delegations in about three
+> months, all to `runner`, the last on 2026-11-19. `hauler` was the caller's own model with general
+> working habits for instructions; `runner` and `tracker` handed work to a weaker model to save the
+> ~0.2s measured above, at the price of extra model calls. The four left each do something the caller's
+> loop cannot: `researcher` (fetched pages stay out of the thread), `inspector` (an independent check, moved
+> from `fast` to `standard` because a 4B model should not sign off a 35B's work), `chief` (the cloud) and
+> `builder` (its own tool ceiling, step cap and approval path). They were not turned into skills: there was
+> no procedure in them to move, and named recipes (LEARNING §3.3) already load one on demand.
+> Look again around 2027-03-16; a unit still at zero then should go too. An approved proposal's
+> `builder` run records its `agent` from the same day; an earlier one has only `kind = 'build'`.
+>
 > **Verified end to end** against the real MLX server: delegation with no deadlock (parent
 > standard → tracker on fast → `git_status` → UNTRUSTED summary back); budgets exhausted by
 > a parent correctly deny the child, and the old billing would have reset them; project
