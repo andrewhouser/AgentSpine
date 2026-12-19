@@ -13,8 +13,8 @@
 #include "esp_system.h"
 
 #define SLOTS     3
-#define TILES     (SLOTS + 2)
-// Five tiles of 130 on a ring of 155 sit 182 apart and reach 220 from the middle, inside
+#define TILES     (SLOTS + 3)
+// Six tiles of 130 on a ring of 155 sit 155 apart and reach 220 from the middle, inside
 // the 233 the round panel shows.
 #define TILE_SIZE 130
 #define RING      155
@@ -55,6 +55,8 @@ static void find_apps(void) {
     strcpy(s_tiles[s_count++].name, "Clock");
     s_tiles[s_count].show = stopwatch_show;
     strcpy(s_tiles[s_count++].name, "Stopwatch");
+    s_tiles[s_count].show = settings_show;
+    strcpy(s_tiles[s_count++].name, "Settings");
 }
 
 static void start_chosen(lv_timer_t *t) {

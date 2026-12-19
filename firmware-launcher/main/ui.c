@@ -41,8 +41,8 @@ lv_obj_t *ui_button(lv_obj_t *parent, const char *label, int width, lv_event_cb_
 
 static void on_back(lv_event_t *e) { home_show(); }
 
-lv_obj_t *ui_back(lv_obj_t *screen, int y) {
-    lv_obj_t *b = ui_button(screen, LV_SYMBOL_LEFT, 52, on_back);
+lv_obj_t *ui_back(lv_obj_t *screen, int y, lv_event_cb_t to) {
+    lv_obj_t *b = ui_button(screen, LV_SYMBOL_LEFT, 52, to ? to : on_back);
     lv_obj_align(b, LV_ALIGN_TOP_MID, 0, y);
     return b;
 }

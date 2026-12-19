@@ -1334,7 +1334,10 @@ the private-material rules and the approval queue apply unchanged. It cannot app
   the radio in incompatible ways. The launcher also holds a clock and a stopwatch. On the board since
   2026-12-19 with Sweep in slot 0; its log shows it starting, listing Sweep and keeping the time through a
   restart. **Not yet confirmed by a person:** starting an app from a tile, the way back, and the clock,
-  set-time and stopwatch screens. No clock chip answers on this board, so the time is lost with the power. This firmware (ED1) has still never run on the board and needs `secrets.h` filled in first.
+  set-time and stopwatch screens. No clock chip answers on this board, so the time is lost with the power.
+  A Settings screen was added the same day: Wi-Fi and Bluetooth switches, a network picker with a password
+  keyboard, and brightness, saved where every firmware reads them at start (`settings.c`, the same file in
+  each). The scan behind it ran on the board; joining a network by hand has not been tried. This firmware (ED1) has still never run on the board and needs `secrets.h` filled in first.
   Also unsettled: the board reports 32 MB of flash, which Waveshare's notes give to the 1.75C variant, whose
   display reset, touch reset and audio clock pins differ from the ones `firmware/` uses. The screen and touch
   work with the plain board's pins in Sweep, but the audio clock pin (42 or 16) is untested and matters for ED1.

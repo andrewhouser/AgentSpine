@@ -20,6 +20,7 @@
 #include "freertos/task.h"
 #include "nvs_flash.h"
 
+settings_t g_settings;
 static bool s_dimmed;
 
 // An AMOLED panel draws power per lit pixel, so an untouched screen dims.
@@ -27,7 +28,7 @@ static void dim(lv_timer_t *t) {
     bool idle = lv_display_get_inactive_time(NULL) > IDLE_DIM_MS;
     if (idle == s_dimmed) return;
     s_dimmed = idle;
-    display_brightness(idle ? BRIGHT_IDLE : BRIGHT_ACTIVE);
+    display_brightness(idle ? BRIGHT_IDLE : g_settings.brightness);
 }
 
 void app_main(void) {
@@ -39,13 +40,14 @@ void app_main(void) {
     }
     ESP_ERROR_CHECK(err);
 
+    settings_read(&g_settings);
     display_start();
     clock_start();
     display_lock();
     home_show();
     lv_timer_create(dim, 500, NULL);
     display_unlock();
-    display_brightness(BRIGHT_ACTIVE);
+    display_brightness(g_settings.brightness);
 
     // BOOT is "home" here, as holding it is inside an app.
     gpio_config_t boot = {.pin_bit_mask = 1ULL << PIN_BOOT, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};

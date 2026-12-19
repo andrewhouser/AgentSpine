@@ -1,4 +1,5 @@
-// Wi-Fi station: join the network in secrets.h and keep rejoining for as long as the device is on.
+// Wi-Fi station: join the network chosen in the launcher's Settings (settings.c), or the one in
+// secrets.h when none was chosen there, and keep rejoining for as long as the device is on.
 #include "net.h"
 
 #include "esp_event.h"
@@ -8,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "secrets.h"
+#include "settings.h"
 #include <string.h>
 
 static const char *TAG = "net";
@@ -29,8 +31,20 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
+bool net_allowed(void)
+{
+    settings_t set;
+    settings_read(&set);
+    return set.wifi_on;
+}
+
 void net_start(void)
 {
+    settings_t set;
+    settings_read(&set);
+    const char *ssid = set.ssid[0] ? set.ssid : SPINE_WIFI_SSID;
+    const char *password = set.ssid[0] ? set.password : SPINE_WIFI_PASSWORD;
+    ESP_LOGI(TAG, "network from %s", set.ssid[0] ? "Settings" : "secrets.h");
     s_events = xEventGroupCreate();
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
@@ -42,8 +56,8 @@ void net_start(void)
     ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL, NULL));
 
     wifi_config_t cfg = {0};
-    strlcpy((char *)cfg.sta.ssid, SPINE_WIFI_SSID, sizeof cfg.sta.ssid);
-    strlcpy((char *)cfg.sta.password, SPINE_WIFI_PASSWORD, sizeof cfg.sta.password);
+    strlcpy((char *)cfg.sta.ssid, ssid, sizeof cfg.sta.ssid);
+    strlcpy((char *)cfg.sta.password, password, sizeof cfg.sta.password);
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());

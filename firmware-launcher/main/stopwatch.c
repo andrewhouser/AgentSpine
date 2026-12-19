@@ -45,7 +45,7 @@ static void on_reset(lv_event_t *e) {
 
 static void build(void) {
     s_scr = ui_screen();
-    ui_back(s_scr, 44);
+    ui_back(s_scr, 44, NULL);
     // Left-aligned in a fixed place: the digits differ in width, and a centred label
     // would shake sideways every tenth of a second.
     s_time = ui_text(s_scr, &lv_font_montserrat_48, C_TEXT, "00:00.0");

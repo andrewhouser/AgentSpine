@@ -20,8 +20,9 @@
 #define LCD_CLOCK_HZ   (80 * 1000 * 1000)
 #define BAND_ROWS      32
 #define TE_WAIT_MS     20
-#define BRIGHT_ACTIVE  80      // percent
-#define BRIGHT_IDLE    12
+#define BRIGHT_IDLE    12      // percent; the lit level is a setting
 #define IDLE_DIM_MS    30000
 // How long "Starting ..." stays up before the restart, so the frame reaches the panel.
 #define LAUNCH_DELAY_MS 150
+// A join that has not finished by now is called failed. Home routers answer in 2 to 5 s.
+#define JOIN_WAIT_MS   20000

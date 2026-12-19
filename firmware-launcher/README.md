@@ -2,13 +2,15 @@
 
 The home screen of the Waveshare ESP32-S3-Touch-AMOLED-1.75: the time in the middle and a
 ring of round tiles, one for each firmware installed on the board (green rim) and one each
-for the clock and stopwatch built into the launcher. Tap an app to start it; hold BOOT for
+for the clock, stopwatch and settings built into the launcher. Tap an app to start it; hold BOOT for
 a second and a half inside an app to come back. In the launcher, BOOT or the round arrow
 button goes back to the home screen.
 
 **Status: on the board since 2026-12-19.** Seen in the board's log: the launcher starts,
 finds Sweep in slot 0, and keeps the time through a restart. Not yet confirmed by a person:
-starting an app from a tile, the way back, and the clock, set-time and stopwatch screens.
+starting an app from a tile, the way back, and the clock, set-time, stopwatch and settings
+screens. The Wi-Fi scan behind Settings ran on the board (10 networks found); joining a
+network from the keyboard has not been tried.
 
 ## How it works
 
@@ -67,9 +69,10 @@ replaces the launcher and everything else.
 
 ## Adding an app
 
-1. Copy `launcher.c` and `launcher.h` from `../firmware/main/` into the app, add them to
+1. Copy `launcher.c`, `launcher.h`, `settings.c` and `settings.h` from `../firmware/main/` into the app, add them to
    its `CMakeLists.txt` with `app_update` and `esp_partition`, and call `launcher_init()`
-   first in `app_main`.
+   first in `app_main`. Read the settings with `settings_read()` and obey the two radio
+   switches and the brightness.
 2. Keep its image under 4 MB and install it into a free slot.
 3. For a friendly name on its tile, add its project name to `KNOWN` in `main/main.c`.
    Without that the tile shows the project name.
@@ -83,10 +86,27 @@ replaces the launcher and everything else.
 - **Stopwatch:** Start, Stop, Reset, to a tenth of a second. It keeps counting while the
   home screen or clock is up, but starting an app restarts the board and loses it.
 
+## Settings
+
+Saved in the flash area all the firmwares share (`settings.c`, the same file in each), and
+read by an app when it starts, so a change applies the next time an app is opened.
+
+- **Wi-Fi switch:** off means Sweep does not listen to Wi-Fi and AgentSpine says it cannot
+  work. **Bluetooth switch:** off means Sweep does not listen to Bluetooth. A radio that is
+  off is never started.
+- **Network:** lists the networks in range, asks for the password on a small keyboard, and
+  joins once to prove it. Only a network that was joined is saved. AgentSpine uses it in
+  place of the one in `secrets.h`. The launcher's own radio is on only while these two
+  screens are up.
+- **Brightness:** 20 to 100 percent, used by the launcher and both apps.
+
+The password is stored unencrypted, as the one in `secrets.h` already was.
+
 ## Not done
 
 - No laps on the stopwatch, no date, no battery level or settings.
-- The time is not fetched from anywhere: the launcher has no radio on.
+- The time is not fetched from the network, though Settings can now join one.
+- No hidden networks, no forgetting a network, and one saved network only.
 - The display driver (`main/display.c`) is a copy of Sweep's. A fix in one belongs in both.
 - Waveshare's factory demo is not installed. Whether it runs from a slot is untested.
 - Three app slots use 14 of the board's 32 MB. More slots mean a new layout and a re-flash

@@ -9,6 +9,7 @@
 //
 // Tap-to-talk, not a wake word, for the first version: it needs no always-on microphone
 // (battery), no on-device speech model, and no echo cancelling.
+#include "settings.h"
 #include "launcher.h"
 #include "api.h"
 #include "audio.h"
@@ -132,8 +133,20 @@ static void turn(void)
     if (!spoken) problem(api_error());
 }
 
+// The lit brightness, from the launcher's Settings.
+static int s_bright = BRIGHTNESS_ACTIVE;
+
 static void session(void *arg)
 {
+    settings_t set;
+    settings_read(&set);
+    s_bright = set.brightness;
+    ui_brightness(s_bright);
+    if (!net_allowed()) {
+        // Nothing here works without the network. Holding BOOT goes back to the launcher.
+        ui_show(UI_PROBLEM, "Wi-Fi is off. Turn it on in Settings.");
+        vTaskDelete(NULL);
+    }
     ui_show(UI_STARTING, "Joining Wi-Fi");
     net_start();
     while (!net_wait(10000)) ui_show(UI_STARTING, "Still looking for the Wi-Fi network");
@@ -148,13 +161,13 @@ static void session(void *arg)
 
     for (;;) {
         ui_show(UI_IDLE, NULL);
-        ui_brightness(BRIGHTNESS_ACTIVE);
+        ui_brightness(s_bright);
         xQueueReset(s_events);
         event_t e;
         if (!xQueueReceive(s_events, &e, pdMS_TO_TICKS(IDLE_DIM_SECONDS * 1000))) {
             ui_brightness(BRIGHTNESS_IDLE);
             xQueueReceive(s_events, &e, portMAX_DELAY);
-            ui_brightness(BRIGHTNESS_ACTIVE);
+            ui_brightness(s_bright);
         }
         if (e == EV_NEW_THREAD) {
             s_conversation = 0;

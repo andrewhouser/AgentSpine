@@ -67,7 +67,7 @@ static void on_set(lv_event_t *e) {
         for (int h = 0; h < 24; h++) p += sprintf(p, "%d %s%s", h % 12 ? h % 12 : 12, h < 12 ? "AM" : "PM", h < 23 ? "\n" : "");
         p = minutes;
         for (int m = 0; m < 60; m++) p += sprintf(p, "%02d%s", m, m < 59 ? "\n" : "");
-        ui_back(s_set_scr, 34);
+        ui_back(s_set_scr, 34, NULL);
         s_hours = roller(s_set_scr, hours, 150);
         lv_obj_align(s_hours, LV_ALIGN_CENTER, -50, 0);
         s_minutes = roller(s_set_scr, minutes, 90);
@@ -91,7 +91,7 @@ static void build(void) {
                 MID + (int)(cosf(a) * inner), MID + (int)(sinf(a) * inner), MID + (int)(cosf(a) * 224), MID + (int)(sinf(a) * 224));
     }
     // The buttons sit inside the ring of marks, under the hands.
-    ui_back(s_scr, 62);
+    ui_back(s_scr, 62, NULL);
     s_digital = ui_text(s_scr, &lv_font_montserrat_20, C_DIM, "");
     lv_obj_align(s_digital, LV_ALIGN_CENTER, 0, 62);
     lv_obj_align(ui_button(s_scr, "Set", 100, on_set), LV_ALIGN_CENTER, 0, 122);
