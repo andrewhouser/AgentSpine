@@ -9,6 +9,7 @@
 //
 // Tap-to-talk, not a wake word, for the first version: it needs no always-on microphone
 // (battery), no on-device speech model, and no echo cancelling.
+#include "launcher.h"
 #include "api.h"
 #include "audio.h"
 #include "config.h"
@@ -167,6 +168,7 @@ static void session(void *arg)
 
 void app_main(void)
 {
+    launcher_init();
     esp_err_t err = nvs_flash_init(); // Wi-Fi keeps its calibration here
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());

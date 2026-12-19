@@ -1326,6 +1326,18 @@ the private-material rules and the approval queue apply unchanged. It cannot app
   training or a stock substitute, and an always-on microphone costs battery. It also needs the speaker's signal as
   an echo reference, which the published board package (3.0.2) does not expose; the newer board code in
   Waveshare's own repo does (a four-slot microphone stream). Tap-to-talk may be enough.
+- **ED5 (Code, then You): a launcher, so the board holds more than one firmware.** Asked for on 2026-12-19, once
+  the board arrived and the Sweep detector (its own repo) was running on it. `firmware-launcher/` is the home
+  screen: each app is a whole firmware in its own 4 MB slot, tapping a tile restarts into it, and every app's
+  first act (`launcher.c`, the same file in each) marks the launcher to start next, so holding BOOT, a crash or
+  a power cycle all come back to the list. Restarting and not one merged firmware is on purpose: the apps want
+  the radio in incompatible ways. The launcher also holds a clock and a stopwatch. On the board since
+  2026-12-19 with Sweep in slot 0; its log shows it starting, listing Sweep and keeping the time through a
+  restart. **Not yet confirmed by a person:** starting an app from a tile, the way back, and the clock,
+  set-time and stopwatch screens. No clock chip answers on this board, so the time is lost with the power. This firmware (ED1) has still never run on the board and needs `secrets.h` filled in first.
+  Also unsettled: the board reports 32 MB of flash, which Waveshare's notes give to the 1.75C variant, whose
+  display reset, touch reset and audio clock pins differ from the ones `firmware/` uses. The screen and touch
+  work with the plain board's pins in Sweep, but the audio clock pin (42 or 16) is untested and matters for ED1.
 
 ---
 

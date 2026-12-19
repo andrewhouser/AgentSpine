@@ -101,3 +101,9 @@ firmware/build/
 firmware/managed_components/
 firmware/sdkconfig
 firmware/sdkconfig.old
+
+# ESP32 launcher firmware build output
+firmware-launcher/build/
+firmware-launcher/managed_components/
+firmware-launcher/sdkconfig
+firmware-launcher/sdkconfig.old
