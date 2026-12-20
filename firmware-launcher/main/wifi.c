@@ -81,6 +81,9 @@ void wifi_join(const char *ssid, const char *password) {
     wifi_config_t cfg = {0};
     strlcpy((char *)cfg.sta.ssid, ssid, sizeof cfg.sta.ssid);
     strlcpy((char *)cfg.sta.password, password, sizeof cfg.sta.password);
+    // The strongest access point of the network, not the first one heard (see firmware/main/net.c).
+    cfg.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    cfg.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     s_state = WIFI_IDLE;        // so the disconnect below is not counted as a failed try
     esp_wifi_scan_stop();
     esp_wifi_disconnect();

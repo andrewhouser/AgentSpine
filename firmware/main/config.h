@@ -20,6 +20,8 @@
 #define LISTEN_TIMEOUT_MS 90000
 #define SPEAK_TIMEOUT_MS 65000 // the server gives the speech service 60 s
 #define REQUEST_TIMEOUT_MS 15000
+// How long the first "are you there" waits for the home address before the public one is tried.
+#define HOME_PROBE_MS 3000
 // A local-model cycle can take minutes; after this the device stops waiting (the run carries on).
 #define RUN_MAX_SECONDS 600
 // The run stream sends a keepalive every 20 s. Quiet for this long means the connection is dead.

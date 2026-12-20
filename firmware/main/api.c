@@ -40,14 +40,35 @@ static int64_t now_ms(void)
 
 // --- one HTTP exchange, in the three steps the streaming calls need: open, write, read ---
 
+// A secrets.h written before these two existed still builds: home address and full token only.
+#ifndef SPINE_PUBLIC_URL
+#define SPINE_PUBLIC_URL ""
+#endif
+#ifndef SPINE_DEVICE_TOKEN
+#define SPINE_DEVICE_TOKEN ""
+#endif
+#define HAS_PUBLIC (sizeof(SPINE_PUBLIC_URL) > 1)
+#define HAS_DEVICE_TOKEN (sizeof(SPINE_DEVICE_TOKEN) > 1)
+
+// Which address is in use: the one at home, or the public one (the server's device door behind
+// Tailscale Funnel) for when the device is on some other network. Chosen at start by
+// api_voice_status, which tries home and then the public one.
+static bool s_public;
+
 static esp_http_client_handle_t req_open(esp_http_client_method_t method, const char *path, const char *type, size_t body_len, int timeout_ms)
 {
     char url[256];
-    snprintf(url, sizeof url, "%s%s", SPINE_SERVER_URL, path);
+    // The full dashboard token is never sent to the public address: only the narrow device
+    // token may leave the house.
+    if (s_public && !HAS_DEVICE_TOKEN) {
+        fail("The public address needs a device token");
+        return NULL;
+    }
+    snprintf(url, sizeof url, "%s%s", s_public ? SPINE_PUBLIC_URL : SPINE_SERVER_URL, path);
     esp_http_client_config_t cfg = {
         .buffer_size = 4096,
-        // Only used for an https:// server URL, and then only a publicly trusted certificate
-        // passes. A self-signed one on the LAN will not; use http:// there.
+        // Only used for an https:// address (the public one always is), and then only a publicly
+        // trusted certificate passes. A self-signed one on the LAN will not; use http:// there.
         .crt_bundle_attach = esp_crt_bundle_attach,
         .method = method,
         .timeout_ms = timeout_ms,
@@ -55,7 +76,9 @@ static esp_http_client_handle_t req_open(esp_http_client_method_t method, const 
     };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     if (!c) return NULL;
-    if (sizeof(SPINE_DASHBOARD_TOKEN) > 1) esp_http_client_set_header(c, "X-Dashboard-Token", SPINE_DASHBOARD_TOKEN);
+    // With a device token the dashboard token is not sent at all, at home or away.
+    if (HAS_DEVICE_TOKEN) esp_http_client_set_header(c, "X-Device-Token", SPINE_DEVICE_TOKEN);
+    else if (sizeof(SPINE_DASHBOARD_TOKEN) > 1) esp_http_client_set_header(c, "X-Dashboard-Token", SPINE_DASHBOARD_TOKEN);
     if (type) esp_http_client_set_header(c, "Content-Type", type);
     if (esp_http_client_open(c, (int)body_len) != ESP_OK) {
         esp_http_client_cleanup(c);
@@ -165,8 +188,17 @@ static void copy_string(char *to, size_t size, const cJSON *from)
 
 bool api_voice_status(voice_status_t *out)
 {
-    cJSON *j = call(HTTP_METHOD_GET, "/api/voice", NULL, REQUEST_TIMEOUT_MS, NULL);
+    // Home answers in well under a second when the device is at home, so it gets a short wait;
+    // away, that wait is all the fallback costs. The public address goes through a TLS
+    // handshake, often over a phone's hotspot, and gets the full one.
+    s_public = false;
+    cJSON *j = call(HTTP_METHOD_GET, "/api/voice", NULL, HOME_PROBE_MS, NULL);
+    if (!j && HAS_PUBLIC) {
+        s_public = true;
+        j = call(HTTP_METHOD_GET, "/api/voice", NULL, REQUEST_TIMEOUT_MS, NULL);
+    }
     if (!j) return false;
+    ESP_LOGI(TAG, "using the %s address with the %s token", s_public ? "public" : "home", HAS_DEVICE_TOKEN ? "device" : "dashboard");
     out->listen_ready = cJSON_IsTrue(cJSON_GetObjectItem(j, "listenReady"));
     out->speak_ready = cJSON_IsTrue(cJSON_GetObjectItem(j, "speakReady"));
     copy_string(out->reason, sizeof out->reason, cJSON_GetObjectItem(j, out->listen_ready ? "speakReason" : "listenReason"));

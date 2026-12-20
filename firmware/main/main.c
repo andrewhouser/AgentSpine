@@ -149,7 +149,7 @@ static void session(void *arg)
     }
     ui_show(UI_STARTING, "Joining Wi-Fi");
     net_start();
-    while (!net_wait(10000)) ui_show(UI_STARTING, "Still looking for the Wi-Fi network");
+    while (!net_wait(10000)) ui_show(UI_STARTING, net_problem());
 
     ui_show(UI_STARTING, "Finding AgentSpine");
     while (!api_voice_status(&s_voice)) {

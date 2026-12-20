@@ -2218,6 +2218,21 @@ tier writes both kinds of line. What is left is in `PLAN-open-work.md` section 1
   also caught a stale bundle sending the old DELETE path. Both apps build; the native screens are not seen running.
 What is left is in `PLAN-open-work.md` section 20.
 
+## 21. A desk device: AgentSpine on a small round screen (added 2026-12-10)
+
+- **ED2 (Decision, then Code): what the device holds.** It carries the full `DASHBOARD_TOKEN`, which opens every
+  route, in its flash, unencrypted. Fine on your desk; not fine in a bag. Before it leaves the house, either give
+  devices a narrow token of their own (voice and meeting upload only) or turn on flash encryption. Not designed.
+  **Built 2026-12-19: a narrow token, at your word, so the device can be used away from home.** `DEVICE_TOKEN`
+  opens eight routes (voice status, listen, plan, speak, start a thread, speak in and hear a thread it
+  started, stop such a turn) and `DEVICE_PORT` is a loopback listener that takes only that token, the one
+  thing allowed behind Tailscale Funnel (SPEC section 3, amendment of the same day). Thread ownership is kept
+  in memory, so a restart costs the device one new thread. The firmware sends `X-Device-Token` when it has
+  one, tries the LAN address for 3 s and then the public one, and never sends the dashboard token to the
+  public address. `src/device-door.ts`, `test/device-door.test.mjs` (65 checks). Flash encryption was not done.
+
+---
+
 ## 22. Several people, any model, a small core with add-ons
 
 - **M1.9 [Opus, M] A provider's slot, given up when a run moves. Done 2026-12-14 (first half 2026-12-13).**

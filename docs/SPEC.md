@@ -267,6 +267,12 @@ fuzzy semantic guessing (today's model-release watcher approximates this via `re
 >   `NOTIFY_ON_CONFIRMATION`, `NOTIFY_ON_FAILURE`, `NOTIFY_ON_SCHEDULE`.
 > - Still on you: the transport. `DASHBOARD_PUBLIC_URL` must be a Tailscale/LAN address.
 >   Do not port-forward 8787.
+> - **Amendment, 2026-12-19 (your decision, for the handheld voice device):** one port may face the
+>   public internet through Tailscale Funnel, and it is not 8787. `DEVICE_PORT` is a second listener,
+>   loopback only, that takes only `DEVICE_TOKEN` and only the eight routes a voice turn needs
+>   (`src/device-door.ts`). The dashboard token is not accepted there, the dashboard is not served
+>   there, and the firmware never sends the dashboard token to its public address. The rule above is
+>   otherwise unchanged: the dashboard itself stays on Tailscale or the LAN.
 >
 > **Added 2026-11-07 — the confirmation watchdog.** The push above fires once, at queue
 > time. A question nobody answered then waited forever, nudged only by a `console.log` on

@@ -152,6 +152,7 @@ import { prefsForClient } from "./headsup/prefs-view.ts";
 import { enableWatch } from "./headsup/watch/enable.ts";
 import { withdrawReminders } from "./headsup/reminders-store.ts";
 import { startSequence } from "./headsup/sequence.ts";
+import { createDeviceThreads, deviceRoute, deviceTokenProblem } from "./device-door.ts";
 import { crossSiteRefusal, isOwnOrigin } from "./http-guard.ts";
 import { sweepDueCards } from "./study/sweep.ts";
 import { clientView, outreachTask, parsePastedList, rankProspects } from "./clients/prospects.ts";
@@ -179,6 +180,15 @@ const TOKEN = process.env.DASHBOARD_TOKEN ?? "";
 // length check before it would say how long the token is. Hashed once here, the offered one per request.
 const TOKEN_DIGEST = createHash("sha256").update(TOKEN).digest();
 const tokenMatches = (offered: string): boolean => timingSafeEqual(createHash("sha256").update(offered).digest(), TOKEN_DIGEST);
+// The narrow key a voice device carries, and the loopback port that takes nothing else (src/device-door.ts).
+const DEVICE_TOKEN_RAW = process.env.DEVICE_TOKEN ?? "";
+const DEVICE_TOKEN_PROBLEM = deviceTokenProblem(DEVICE_TOKEN_RAW, TOKEN);
+const DEVICE_TOKEN = DEVICE_TOKEN_PROBLEM ? "" : DEVICE_TOKEN_RAW;
+const DEVICE_TOKEN_DIGEST = createHash("sha256").update(DEVICE_TOKEN).digest();
+const deviceTokenMatches = (offered: string): boolean =>
+  DEVICE_TOKEN !== "" && timingSafeEqual(createHash("sha256").update(offered).digest(), DEVICE_TOKEN_DIGEST);
+const DEVICE_PORT = Number(process.env.DEVICE_PORT ?? 0);
+const deviceThreads = createDeviceThreads();
 
 /**
  * The GET routes that take the token as `?token=` (M0.3). Each is one the browser fetches by itself,
@@ -215,6 +225,10 @@ type Res = http.ServerResponse;
  */
 const RATE_LIMITS = {
   api: { max: 240, windowMs: 60_000 },
+  // Everything that offers a device token or comes in by the device door. Its own bucket because behind
+  // Funnel every caller arrives from 127.0.0.1: sharing "api" would let a stranger's flood lock the
+  // dashboard on this machine out. A voice turn is about six requests.
+  device: { max: 120, windowMs: 60_000 },
   approval: { max: 20, windowMs: 60_000 },
 };
 const buckets = new Map<string, { count: number; resetAt: number }>();
@@ -503,7 +517,7 @@ const streamMeetings = (req: http.IncomingMessage, res: Res, after: number): voi
 };
 
 // --- router ---
-const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
+const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "main" = "main"): Promise<void> => {
   cors(req, res);
   if (req.method === "OPTIONS") return void res.writeHead(204).end();
 
@@ -511,6 +525,22 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
   const p = url.pathname;
   const seg = p.split("/").filter(Boolean); // e.g. ["api","runs","3"]
   const m = req.method ?? "GET";
+
+  // The device token (src/device-door.ts). Offering one, or arriving by the device door, means being
+  // held to its routes: a dashboard token sent alongside does not widen it, and the door takes no other key.
+  const deviceHeader = req.headers["x-device-token"];
+  const viaDevice = door === "device" || deviceHeader !== undefined;
+  if (viaDevice) {
+    if (!rateOk(clientIp(req), "device")) return sendJson(res, 429, { error: "rate limited" });
+    if (typeof deviceHeader !== "string" || !deviceTokenMatches(deviceHeader))
+      return sendJson(res, 401, { error: "unauthorized: missing or invalid device token" });
+    const kind = deviceRoute(m, seg);
+    if (!kind) return sendJson(res, 403, { error: "the device token opens the voice routes only" });
+    // Another thread or run answers exactly as a missing one does.
+    if (kind === "message" && !deviceThreads.has(Number(seg[2]))) return sendJson(res, 404, { error: "no such conversation" });
+    if (kind === "run" && !deviceThreads.has(store.getRun(Number(seg[2]))?.conversation_id))
+      return sendJson(res, 404, { error: "no such run" });
+  }
 
   // Generated images, served from IMAGES_DIR (outside PUBLIC_DIR). No token: same posture
   // as the static shell, and the guard inside serveImage is what keeps this to real files
@@ -534,10 +564,11 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
   }
 
   const ip = clientIp(req);
-  if (!rateOk(ip, "api")) return sendJson(res, 429, { error: "rate limited" });
+  if (!viaDevice && !rateOk(ip, "api")) return sendJson(res, 429, { error: "rate limited" });
 
   // With no token, a browser page on another site must not reach the API (src/http-guard.ts says why).
-  const refusal = crossSiteRefusal({
+  // Not for a device: it has already shown a key no web page can know, and behind Funnel its Host is a public name.
+  const refusal = viaDevice ? null : crossSiteRefusal({
     host: req.headers.host,
     method: m,
     origin: req.headers.origin,
@@ -586,7 +617,7 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
     if (!authedByApproval) return sendJson(res, 401, { error: "invalid, already-used, or expired answer token" });
   }
 
-  if (TOKEN && !authedByApproval) {
+  if (TOKEN && !authedByApproval && !viaDevice) {
     // The header when there is one (a wrong header is not rescued by a right query); the query only where allowed.
     const header = req.headers["x-dashboard-token"];
     const provided = typeof header === "string" ? header : queryTokenAllowed(m, seg) ? url.searchParams.get("token") : null;
@@ -653,7 +684,9 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
 
       if (m === "POST" && seg.length === 2) {
         const b = await readBody(req);
-        const id = store.createConversation(b.title ?? null, b.projectId ?? null);
+        // A device's thread is never inside a project: a project opens that project's sources to the run.
+        const id = store.createConversation(viaDevice ? null : (b.title ?? null), viaDevice ? null : (b.projectId ?? null));
+        if (viaDevice) deviceThreads.add(id);
         return sendJson(res, 200, store.getConversation(id));
       }
 
@@ -797,7 +830,8 @@ const handle = async (req: http.IncomingMessage, res: Res): Promise<void> => {
       if (m === "POST" && seg.length === 4 && seg[3] === "messages") {
         const b = await readBody(req);
         const task = String(b.task ?? "").trim();
-        const attachmentIds = Array.isArray(b.attachmentIds)
+        // A device sends words only: an attachment id could name a picture from someone else's thread.
+        const attachmentIds = Array.isArray(b.attachmentIds) && !viaDevice
           ? b.attachmentIds.map(Number).filter((n: number) => Number.isInteger(n) && n > 0)
           : [];
         // A message may be an image with no words — "what is this?" is often the picture
@@ -3088,6 +3122,15 @@ const refreshMcp = async (): Promise<string[]> => {
 };
 const mcpStatus = await refreshMcp();
 setInterval(() => void refreshMcp(), 3_600_000).unref();
+if (DEVICE_TOKEN_PROBLEM) console.error(`  device token: ${DEVICE_TOKEN_PROBLEM}`);
+if (DEVICE_TOKEN && DEVICE_PORT) {
+  // Loopback always: the thing in front of this port (Tailscale Funnel) runs on this machine.
+  http
+    .createServer((req, res) => handle(req, res, "device"))
+    // A taken port must not take the dashboard down with it.
+    .on("error", (err) => console.error(`  device door: not open (${err.message})`))
+    .listen(DEVICE_PORT, "127.0.0.1", () => console.log(`  device door: http://127.0.0.1:${DEVICE_PORT} (device token only, voice routes only)`));
+}
 http.createServer(handle).listen(PORT, HOST, () => {
   console.log(`agentspine dashboard API on http://${HOST}:${PORT}`);
   if (mcpStatus.length) console.log(`  mcp: ${mcpStatus.join("; ")}`);

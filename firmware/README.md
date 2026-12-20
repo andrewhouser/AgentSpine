@@ -31,6 +31,10 @@ power-on to power-off.
 
 - To listen beyond localhost (`DASHBOARD_HOST`) with `DASHBOARD_TOKEN` set, on the same LAN.
   The ESP32-S3 is 2.4 GHz only.
+- A `DEVICE_TOKEN` in the server's `.env` (32 characters or more), the same value as
+  `SPINE_DEVICE_TOKEN` in `secrets.h`. The device then never holds the dashboard token.
+- For use away from home: `DEVICE_PORT=8788` in `.env`, and `tailscale funnel --bg 8788` on the
+  server. The address Funnel prints goes in `SPINE_PUBLIC_URL`. See README, "device door".
 - `DICTATION_ENABLED=true` and the speech service running (`docs/VOICE.md`). If either is
   missing the device shows the server's own reason at start.
 
@@ -45,7 +49,9 @@ In each new terminal, load it:
 ```
 
 Settings: copy `main/secrets.example.h` to `main/secrets.h` (gitignored) and fill in the
-Wi-Fi name and password, the server's LAN address and the dashboard token.
+Wi-Fi name and password (the launcher's Settings screen can override these), the server's
+LAN address, the device token and, for use away from home, the public address. At start the
+device tries the LAN address for 3 seconds, then the public one.
 
 Then, with the board plugged in over USB-C:
 
@@ -75,8 +81,11 @@ If the board does not appear as a serial port, hold BOOT while plugging it in.
 
 ## Known limits
 
-- The device holds the full dashboard token in unencrypted flash. Keep it at home until
-  `PLAN-open-work.md` section 21 ED2 is decided.
+- The device token sits in unencrypted flash. It opens only the voice routes, but whoever holds
+  the device can talk to the agent until `DEVICE_TOKEN` is changed on the server. Do not put the
+  dashboard token in `secrets.h` once the device token works.
+- The public address and device token were built on 2026-12-19 and tested on the server side only
+  (`test/device-door.test.mjs`). The device has not yet made a turn through Funnel.
 - An `https://` server URL only works with a publicly trusted certificate.
 - The screen font is ASCII only; curly quotes and dashes are mapped, accents and emoji are
   dropped from the screen (the spoken reply is unaffected).

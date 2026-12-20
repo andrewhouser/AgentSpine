@@ -1314,9 +1314,11 @@ the private-material rules and the approval queue apply unchanged. It cannot app
   `firmware/main/audio.c` and the starting numbers in `firmware/main/config.h` (microphone gain, speaker volume,
   which microphone slot is used, whether opening one codec disturbs the other). The server must listen beyond
   localhost with `DASHBOARD_TOKEN` set.
-- **ED2 (Decision, then Code): what the device holds.** It carries the full `DASHBOARD_TOKEN`, which opens every
-  route, in its flash, unencrypted. Fine on your desk; not fine in a bag. Before it leaves the house, either give
-  devices a narrow token of their own (voice and meeting upload only) or turn on flash encryption. Not designed.
+- **ED2, what is left (You): switch the device to its own token.** The narrow token and the device door are
+  built (2026-12-19, see the archive). Still to do by hand: set `DEVICE_TOKEN` and `DEVICE_PORT` on the server
+  and restart it, run `tailscale funnel --bg 8788` there, put the token and the Funnel address in
+  `firmware/main/secrets.h`, empty the dashboard token there, and rebuild. Then one real turn at home and one
+  from a phone hotspot: neither has been made. Flash encryption is not on; the device token is what a thief gets.
 - **ED3 (Code, after ED1 works): record a meeting.** Two routes exist already. Live: `POST /api/meetings/remote`
   with a source named in `policy.audio.remoteSources`, then 16 kHz mono PCM to `/api/meetings/:id/chunks`, numbered,
   resumable (the device records at 24 kHz, so it resamples 3 to 2). Away from the LAN: record to the card and send

@@ -233,6 +233,7 @@
   "test/watch-list.test.mjs",
   "test/web-url-scheme.test.mjs",
   "test/dashboard-auth.test.mjs",
+  "test/device-door.test.mjs",
   "test/headsup-sequence.test.mjs",
   "test/inbox-buckets.test.mjs",
   "test/carousel.test.mjs",

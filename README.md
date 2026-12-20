@@ -1598,6 +1598,22 @@ click does not open AgentSpine.
 
 Do not port-forward the dashboard to the public internet. Tailscale or the LAN, per SPEC §3.
 
+One thing may face the public internet, and it is not the dashboard: the **device door**, for the
+handheld voice device (`firmware/`) when it is away from home. Set `DEVICE_TOKEN` (32 characters or
+more, not the dashboard token) and `DEVICE_PORT` in `.env` and restart; the server then also listens
+on that port, on this machine only, and that port takes the device token and nothing else. The token
+opens the voice routes and the threads the device itself starts: it cannot approve, read another
+thread, or load the dashboard (`src/device-door.ts` has the list, `test/device-door.test.mjs` proves
+it). Put only that port behind Tailscale Funnel:
+
+```bash
+tailscale funnel --bg 8788
+```
+
+To close it: `tailscale funnel reset`, or remove `DEVICE_PORT` and restart. To kill a lost device's
+key: change `DEVICE_TOKEN` and restart. A stolen device token can still talk to the agent and hear
+its answers, which is why the key is separate and easy to change.
+
 ### The weekly review — what it sent you, and what you thought
 
 Every message AgentSpine tries to send you is recorded in the outbox (`npm run digest` has a
