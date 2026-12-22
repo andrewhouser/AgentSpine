@@ -1316,7 +1316,7 @@ the private-material rules and the approval queue apply unchanged. It cannot app
   localhost with `DASHBOARD_TOKEN` set.
 - **ED2, what is left (You): switch the device to its own token.** The narrow token and the device door are
   built (2026-12-19, see the archive). Still to do by hand: set `DEVICE_TOKEN` and `DEVICE_PORT` on the server
-  and restart it, run `tailscale funnel --bg 8788` there, put the token and the Funnel address in
+  and restart it, run `tailscale funnel --bg --https=10000 8788` there, put the token and the Funnel address in
   `firmware/main/secrets.h`, empty the dashboard token there, and rebuild. Then one real turn at home and one
   from a phone hotspot: neither has been made. Flash encryption is not on; the device token is what a thief gets.
 - **ED3 (Code, after ED1 works): record a meeting.** Two routes exist already. Live: `POST /api/meetings/remote`

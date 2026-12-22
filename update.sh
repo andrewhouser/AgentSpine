@@ -58,7 +58,14 @@ launchctl bootstrap "gui/$UID" "$AGENT_PLIST"
 DASHBOARD_PORT=${DASHBOARD_PORT:-8787}
 TS=$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale)
 echo "Ensuring Tailscale HTTPS proxy..."
-if [[ -x "$TS" ]] && "$TS" serve --bg --https=443 "http://127.0.0.1:${DASHBOARD_PORT}" >/dev/null 2>&1; then
+# Never point a port that Funnel has open at the dashboard: that would put the dashboard on the
+# public internet. On 2026-12-19 `tailscale funnel --bg 8788` took 443 for the device door, and this
+# line would have swapped the dashboard in behind it. Only AllowFunnel has a `:443": true` entry.
+if [[ -x "$TS" ]] && "$TS" serve status --json 2>/dev/null | grep -Eq ':443": *true'; then
+  echo "WARNING: Tailscale Funnel is open on port 443, so the dashboard was not served there."
+  echo "  Move the Funnel to its own port: tailscale funnel --https=443 off, then"
+  echo "  tailscale funnel --bg --https=10000 <device port>, and run this again."
+elif [[ -x "$TS" ]] && "$TS" serve --bg --https=443 "http://127.0.0.1:${DASHBOARD_PORT}" >/dev/null 2>&1; then
   TS_HOST=$("$TS" status --self --json 2>/dev/null | /usr/bin/sed -n 's/.*"DNSName": *"\([^"]*\)\.".*/\1/p' | head -1)
   echo "Dashboard on the tailnet: https://${TS_HOST:-<this machine>.ts.net}"
 else

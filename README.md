@@ -1604,13 +1604,19 @@ more, not the dashboard token) and `DEVICE_PORT` in `.env` and restart; the serv
 on that port, on this machine only, and that port takes the device token and nothing else. The token
 opens the voice routes and the threads the device itself starts: it cannot approve, read another
 thread, or load the dashboard (`src/device-door.ts` has the list, `test/device-door.test.mjs` proves
-it). Put only that port behind Tailscale Funnel:
+it). Put only that port behind Tailscale Funnel, on a public port of its own:
 
 ```bash
-tailscale funnel --bg 8788
+tailscale funnel --bg --https=10000 8788
 ```
 
-To close it: `tailscale funnel reset`, or remove `DEVICE_PORT` and restart. To kill a lost device's
+Name the port. Without `--https`, Funnel takes 443, which is where `update.sh` serves the dashboard
+to the tailnet: the device door then answers at the dashboard's address, and every browser and app
+gets "missing or invalid device token" (this happened on 2026-12-19). The device's public address is
+the one Funnel prints, port included.
+
+To close it: `tailscale funnel --https=10000 off`, or remove `DEVICE_PORT` and restart. Not
+`tailscale funnel reset`, which also takes the dashboard's own HTTPS address away. To kill a lost device's
 key: change `DEVICE_TOKEN` and restart. A stolen device token can still talk to the agent and hear
 its answers, which is why the key is separate and easy to change.
 

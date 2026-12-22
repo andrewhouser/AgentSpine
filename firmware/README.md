@@ -33,8 +33,9 @@ power-on to power-off.
   The ESP32-S3 is 2.4 GHz only.
 - A `DEVICE_TOKEN` in the server's `.env` (32 characters or more), the same value as
   `SPINE_DEVICE_TOKEN` in `secrets.h`. The device then never holds the dashboard token.
-- For use away from home: `DEVICE_PORT=8788` in `.env`, and `tailscale funnel --bg 8788` on the
-  server. The address Funnel prints goes in `SPINE_PUBLIC_URL`. See README, "device door".
+- For use away from home: `DEVICE_PORT=8788` in `.env`, and `tailscale funnel --bg --https=10000 8788` on
+  the server. The address Funnel prints, port included, goes in `SPINE_PUBLIC_URL`. See README,
+  "device door".
 - `DICTATION_ENABLED=true` and the speech service running (`docs/VOICE.md`). If either is
   missing the device shows the server's own reason at start.
 

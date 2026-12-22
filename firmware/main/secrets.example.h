@@ -19,6 +19,6 @@
 #define SPINE_DEVICE_TOKEN ""
 
 // Optional, for use away from home: the server's device door behind Tailscale Funnel
-// (DEVICE_PORT in the server's .env), e.g. "https://mini.your-tailnet.ts.net". https only,
+// (DEVICE_PORT in the server's .env), e.g. "https://mini.your-tailnet.ts.net:10000". https only,
 // no trailing slash. Tried when the home address above does not answer. Needs a device token.
 #define SPINE_PUBLIC_URL ""
