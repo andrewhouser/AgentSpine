@@ -22,8 +22,8 @@ saw it. So:
   missing key included, reports what would be posted and posts nothing. The global
   `autoExecute.dryRun` overrides it.
 - **A person approves the exact post.** Approval is bound to a digest of the account, surface,
-  caption, image URL, image bytes and timing. Re-seed with an edited caption or a re-rendered
-  image and the approval is void.
+  caption, image URL, image bytes and timing, and of a Reel's cover when it has one. Re-seed with
+  an edited caption or a re-rendered image and the approval is void.
 - **The model chooses no content.** The tools take a row id. No argument carries a caption, a
   URL or a time.
 - **Approving and publishing are irreversible-tier and queue even from a scheduled run**
@@ -162,12 +162,58 @@ found again after a lost answer in `GET /{ig-id}/media` like any feed post.
   rate, width and aspect are left to Meta, as for a Story.
 - **The kit names it as `video`**, used in place of `image` on Instagram only. Bluesky and Threads
   still read `image`, so one post can be a Reel here and a picture there.
-- **No cover is chosen.** Meta uses the first frame (`thumb_offset` 0). `cover_url` and
-  `thumb_offset` are not sent.
+- **No cover was chosen at first.** Meta used the first frame (`thumb_offset` 0). A cover can be
+  chosen since later the same day; see the next decision.
 - **Larger caps follow.** A feed address or upload may now be up to 300 MB, since it may be a Reel;
   an image is still refused past 8 MB by the checks after the fetch. Fetches allow 5 minutes,
   uploads to the host 10. The screens say "Reel" for one, and the calendar of queued posts calls its
   event "Instagram Reel".
+
+### 2026-12-22: a Reel can have a chosen cover
+
+Built at the owner's request, the last of the video work listed for Instagram. A Reel's first frame
+is often black or mid-motion, and it is what the grid and the Reels tab show. A Reel can now carry a
+cover: a JPEG at a public address, sent as `cover_url` on the same `createContainer` call. It is a
+parameter of the existing write, not a new one.
+
+- **A picture, not a frame.** Meta offers two ways to set a cover: `cover_url` (an image) and
+  `thumb_offset` (a moment in the video, in milliseconds). Only the first is built. A picture can be
+  pinned by its sha256 and shown byte for byte on all three screens, so what is approved is what
+  was read. A frame offset would be shown by each screen's own decoder seeking to that moment,
+  which is only close to the frame Meta picks. `thumb_offset` is never sent. To use a frame of the
+  video, export that frame as a JPEG and choose it.
+- **The cover is part of what is approved, but only when there is one.** Its address and bytes
+  (`cover_url`, `cover_sha256`) are appended to the content hash when a cover is set. A row
+  without one hashes exactly as before, so no standing approval was voided by adding covers, and
+  choosing, changing or removing one ends an approval. `test/instagram-cover.test.mjs` pins the
+  old hash as a literal.
+- **Only a video on the feed takes one.** The kit's `cover` is ignored for a post's Story and for
+  a feed post that is a picture. The editor refuses a cover on either, and a Reel whose file is
+  changed to a picture loses its cover with the video. `createContainer` refuses a cover on
+  anything but a Reel, so a mistake upstream cannot reach Meta as a request nobody approved.
+- **The kit names it as `cover`**, a JPEG beside the post's `video`. It is never taken from
+  `image`: a feed picture is 4:5 at its tallest and Meta would cut it to its middle 9:16, and
+  defaulting it would have voided every approved Reel on the next seed.
+- **Its own check** (`coverFactsOf`; the numbers are in `rules.ts`): a JPEG of at most 8 MB, from
+  the reference's cover specification. Any shape is taken, because Meta takes any and uses the
+  "middle most 9:16 rectangle"; a cover more than 0.01 off 9:16 gets a note on the row saying so.
+  The feed's image check would have refused a 9:16 picture and a Story's would have allowed a
+  video, which is why a cover has neither.
+- **The runner checks the hosted cover before the container is made**, as it does the video:
+  served as `image/jpeg`, at most 8 MB, the same sha256. It is checked first, because it is the
+  small fetch. A cover that was swapped, removed or mis-served holds the post with a reason that
+  says "cover". The Reel never goes out without a cover that was approved with it.
+- **A way out.** An empty cover address in the editor takes the cover off (web, iPhone, Mac), and
+  removing `cover` from the kit does the same at the next seed. Either ends the approval. The
+  three columns are added by `ALTER TABLE` and an older database keeps every row and approval.
+- **The editor and the picker take one**, on web, iPhone and Mac, shown only while the post is a
+  Reel. The upload route has a third kind, `surface=cover`, read with the 8 MB cap. The card
+  shows the cover as the video's poster and says "Cover chosen"; the iPhone and Mac page shows
+  the cover as a picture under the video, and a list row shows it in place of the video tile.
+- **Not verified live.** `cover_url` has only run against a stand-in, like the rest of a Reel.
+  Not known: whether Meta refuses a cover it dislikes at container creation or shows the
+  container as `ERROR` later (either is handled as any container failure is), and whether the
+  feed grid really shows the cover's middle square as the reference says.
 
 ## How it works
 
@@ -197,7 +243,8 @@ sent and its outcome is not recorded), `published`, `skipped`, `failed`.
 Seeding reads the kit's `instagram-posts.json` and a plan of dated occurrences
 (`instagram-plan.json`, next to it). Every row arrives unapproved: the `approved` field in the
 kit's JSON is ignored. Seeding checks each image (JPEG, under 8 MB, feed aspect 4:5 to 1.91:1),
-each Story video (MP4 or MOV, 3 to 60 seconds, under 100 MB, Stories only)
+each Story video (MP4 or MOV, 3 to 60 seconds, under 100 MB, Stories only),
+each Reel and its cover if the post names one (a JPEG under 8 MB),
 and each caption (2200 characters, 30 hashtags, 20 mentions), and a row with a problem cannot be
 approved. Seeding never rewrites a row that has left `pending`.
 
@@ -362,7 +409,7 @@ npm run instagram -- list | show <id> | approve <id...> | revoke <id...> | skip 
 npm run instagram -- remove <id...> | remove --before YYYY-MM-DD   (queue rows only, never a post)
 npm run instagram -- token      (reads the token from stdin)
 npm run instagram -- verify
-node test/instagram-api.test.mjs      (also -queue, -edit, -runner, -insights, -tool)
+node test/instagram-api.test.mjs      (also -queue, -edit, -runner, -insights, -tool, -video, -cover)
 ```
 
 ## What Meta's documentation said (read 2026-11-22, Unified Login pages 2026-12-11)
@@ -386,6 +433,10 @@ Things to know:
   2026-12-22, not yet confirmed by a publish). A feed video is a Reel (`media_type: REELS`): 3
   seconds to 15 minutes, 300 MB, the moov atom at the front, `share_to_feed` with no stated default.
   A published Reel reads back as `media_type` VIDEO; `media_product_type` says it is a Reel.
+- A Reel's cover (read 2026-12-22): `cover_url` is "For Reels only", must be on a public server,
+  and wins over `thumb_offset` when both are given. The cover is a JPEG, "8MB maximum", 9:16
+  recommended; another shape is cropped to its middle 9:16, and the feed shows its middle square.
+  No minimum size is listed. Neither parameter is documented for a Story's video.
 - Stories cannot carry link, poll or location stickers through the API. The calendar's "Live now
   with a link sticker" therefore stays a by-hand post unless you accept it without the sticker.
 - The docs disagree with themselves on the publishing limit (50 in three places, 100 in one). The
@@ -405,7 +456,8 @@ fields, and insights for a feed post and for a Story with the metric lists in `r
 Not verified, because nothing has been published through the API yet:
 
 - Creating a container, reading its status, and publishing it. A video Story (2026-12-22) has
-  only run against a mock, including how long Meta takes to transcode one.
+  only run against a mock, including how long Meta takes to transcode one. So has a Reel's
+  `cover_url`.
 - The error codes the runner treats specially (container not ready, container gone, quota).
 - Whether `GET /{ig-id}/media` honours `since`, which is only used to find a post after a publish
   whose answer was lost. That path fails safe: the post is still recorded as published, without
@@ -418,8 +470,13 @@ Not verified, because nothing has been published through the API yet:
 - Pictures hosted from the editor are never cleaned up. A post that is deleted, or a picture that is replaced
   before saving, leaves its object in the bucket.
 - The image host was written for and tested against Cloudflare R2 only (region `auto`, path-style address).
-- No video on Bluesky or Threads yet. A video's codec and frame rate are not checked before approval, and a Reel
-  gets no chosen cover (the first frame). A long Reel is held in memory whole while it is hashed (up to 300 MB). A list row on iPhone and Mac shows a video as a tile, not a frame of it.
+- A video's codec and frame rate are not checked before approval. A Reel's cover is a picture only:
+  a frame of the video cannot be chosen by its time (`thumb_offset` is not built), and a cover's
+  colour space is left to Meta, which converts it. A long Reel is held in memory whole while it is
+  hashed (up to 300 MB). A list row on iPhone and Mac shows a video as a tile, not a frame of it,
+  unless the Reel has a cover. A kit cover whose file was never found has no address, so the
+  editor's cover field shows empty for it; seed again with the file in place, or drop `cover`
+  from the kit.
 
 - The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, by a held button,
   with the hash of the post on screen. Since 2026-12-11 they show what the dashboard's cards show (picture, title,

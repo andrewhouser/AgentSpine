@@ -345,7 +345,10 @@
       "updated TEXT NOT NULL",
       "title TEXT",
       "edited_at TEXT",
-      "media_type TEXT NOT NULL DEFAULT 'image'"
+      "media_type TEXT NOT NULL DEFAULT 'image'",
+      "cover_path TEXT NOT NULL DEFAULT ''",
+      "cover_url TEXT",
+      "cover_sha256 TEXT"
     ],
     "kn_claims": [
       "id INTEGER PK1",

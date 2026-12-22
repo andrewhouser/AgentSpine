@@ -24,6 +24,10 @@ const isClosed = (r: InstagramQueueRow): boolean => r.status === "published" || 
 const thumbSrc = (r: InstagramQueueRow): string =>
   r.imageUrl && r.imageSha256 ? `${r.imageUrl}${r.imageUrl.includes("?") ? "&" : "?"}v=${r.imageSha256.slice(0, 12)}` : (r.imageUrl ?? "");
 
+/** A Reel's cover, asked for by fingerprint for the same reason. */
+const coverSrc = (r: InstagramQueueRow): string | undefined =>
+  r.coverUrl ? (r.coverSha256 ? `${r.coverUrl}${r.coverUrl.includes("?") ? "&" : "?"}v=${r.coverSha256.slice(0, 12)}` : r.coverUrl) : undefined;
+
 /** An address that names an MP4 or MOV: what an upload or the kit gives a Story's video. Only for the editor's preview. */
 const looksLikeVideo = (url: string): boolean => /\.(mp4|mov)($|[?#])/i.test(url.trim());
 
@@ -47,7 +51,7 @@ interface EditorProps {
 
 /**
  * The form for a new post or a change to a waiting one. Only what changed is sent, and the server decides the rest
- * (account, zone, window). Saving a change to the caption, image, time or live gate ends the post's approval, so the
+ * (account, zone, window). Saving a change to the caption, image, cover, time or live gate ends the post's approval, so the
  * card has to be read and approved again: what is approved is always the exact content.
  */
 const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
@@ -56,19 +60,26 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
   const [when, setWhen] = useState(row ? row.publishLocal.replace(" ", "T") : "");
   const [caption, setCaption] = useState(row?.caption ?? "");
   const [imageUrl, setImageUrl] = useState(row?.imageUrl ?? "");
+  const [coverUrl, setCoverUrl] = useState(row?.coverUrl ?? "");
   const [requireLive, setRequireLive] = useState(row?.requireLive ?? false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState("");
   const story = surface === "story";
+  // The server reads what a file is off its bytes. Here it is only a guess from the address, to choose the preview and
+  // whether to offer a cover; the server refuses a cover on anything that turns out not to be a Reel.
+  const video = looksLikeVideo(imageUrl) || (row?.mediaType === "video" && imageUrl.trim() === row.imageUrl);
+  const reel = !story && video;
 
   // The picture is hosted first and the post is saved second, so a failed save leaves the address in the field.
-  const upload = async (file: File | undefined): Promise<void> => {
+  const upload = async (file: File | undefined, cover = false): Promise<void> => {
     if (!file) return;
     setUploading(true);
     setProblem("");
     try {
-      setImageUrl((await api.uploadInstagramImage(file, surface)).url);
+      const { url } = await api.uploadInstagramImage(file, cover ? "cover" : surface);
+      if (cover) setCoverUrl(url);
+      else setImageUrl(url);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : String(err));
     } finally {
@@ -86,10 +97,12 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
         if (when !== row.publishLocal.replace(" ", "T")) fields.publishLocal = when;
         if (!story && caption !== row.caption) fields.caption = caption;
         if (imageUrl.trim() !== (row.imageUrl ?? "")) fields.imageUrl = imageUrl.trim();
+        // Only a Reel has a cover. When the post stops being one, the server drops the cover with the video.
+        if (reel && coverUrl.trim() !== (row.coverUrl ?? "")) fields.coverUrl = coverUrl.trim();
         if (requireLive !== row.requireLive) fields.requireLive = requireLive;
         if (Object.keys(fields).length) await api.editInstagram(row.id, fields);
       } else {
-        await api.createInstagram({ caption: story ? "" : caption, imageUrl: imageUrl.trim(), publishLocal: when, requireLive, surface, title });
+        await api.createInstagram({ caption: story ? "" : caption, ...(reel && coverUrl.trim() ? { coverUrl: coverUrl.trim() } : {}), imageUrl: imageUrl.trim(), publishLocal: when, requireLive, surface, title });
       }
       onSaved();
       onClose();
@@ -140,7 +153,7 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
         </label>
       )}
       <label className={own.field}>
-        <span className={own.label}>"Image or video address (a public https link to a JPEG, or an MP4 or MOV)"</span>
+        <span className={own.label}>{"Image or video address (a public https link to a JPEG, or an MP4 or MOV)"}</span>
         <input
           className={`${styles.input} ${styles.fullWidth}`}
           onChange={(e) => setImageUrl(e.target.value)}
@@ -156,7 +169,7 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
             : "A video on the feed goes out as a Reel: 3 seconds to 15 minutes, at most 300 MB, saved with “fast start” so its header is at the front."}
         </span>
         {/^https:\/\//.test(imageUrl.trim()) &&
-          (looksLikeVideo(imageUrl) || (row?.mediaType === "video" && imageUrl.trim() === row.imageUrl) ? (
+          (video ? (
             <video className={own.preview} controls muted playsInline preload="metadata" src={imageUrl.trim()} />
           ) : (
             <img alt="" className={own.preview} src={imageUrl.trim()} />
@@ -164,11 +177,33 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
       </label>
       {canUpload && (
         <label className={own.field}>
-          <span className={own.label}>"Or choose a JPEG or a video from this computer"</span>
+          <span className={own.label}>Or choose a JPEG or a video from this computer</span>
           <input accept="image/jpeg,video/mp4,video/quicktime" className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0])} type="file" />
           <span className={own.hint}>
             {uploading ? "Uploading…" : "It is uploaded to your image host and its address is filled in above. The file is public as soon as it uploads."}
           </span>
+        </label>
+      )}
+      {reel && (
+        <label className={own.field}>
+          <span className={own.label}>{"Cover (optional: a public https link to a JPEG)"}</span>
+          <input
+            className={`${styles.input} ${styles.fullWidth}`}
+            onChange={(e) => setCoverUrl(e.target.value)}
+            placeholder="https://cdn.example.com/posts/my-reel-cover.jpg"
+            type="url"
+            value={coverUrl}
+          />
+          <span className={own.hint}>
+            {"Without a cover, Instagram shows the video’s first frame. A 9:16 picture fits best; any other shape is cut to its middle. Leave this empty for the first frame."}
+          </span>
+          {/^https:\/\//.test(coverUrl.trim()) && <img alt="" className={own.preview} src={coverUrl.trim()} />}
+        </label>
+      )}
+      {reel && canUpload && (
+        <label className={own.field}>
+          <span className={own.label}>{"Or choose a JPEG for the cover from this computer"}</span>
+          <input accept="image/jpeg" className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0], true)} type="file" />
         </label>
       )}
       <label className={own.checkRow}>
@@ -204,7 +239,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
       {r.imageUrl ? (
         <a className={`${own.thumb} ${story || video ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title={r.mediaType === "video" ? "Open the video" : "Open the full picture"}>
           {r.mediaType === "video" ? (
-            <video aria-label={`The video for ${r.title}`} muted playsInline preload="metadata" src={thumbSrc(r)} />
+            <video aria-label={`The video for ${r.title}`} muted playsInline poster={coverSrc(r)} preload="metadata" src={thumbSrc(r)} />
           ) : (
             <img alt={`The picture for ${r.title}`} loading="lazy" src={thumbSrc(r)} />
           )}
@@ -216,6 +251,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
         <div className={own.chips}>
           <span className={own.chip}>{story ? "Story" : video ? "Reel" : "Feed post"}</span>
           {story && video && <span className={own.chip}>Video</span>}
+          {r.coverUrl && <span className={own.chip}>Cover chosen</span>}
           <span className={own.chip}>{STATUS_WORDS[r.status] ?? r.status}</span>
           {waiting && (
             <span className={`${own.chip} ${r.approved ? own.ok : own.warn}`}>
@@ -299,6 +335,24 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
           <dd>{r.imageFile ?? "(set by address, not from the kit)"}</dd>
           <dt>Picture fingerprint</dt>
           <dd>{r.imageSha256 ?? "(none)"}</dd>
+          {(r.coverUrl || r.coverFile) && (
+            <>
+              <dt>Cover address</dt>
+              <dd>
+                {r.coverUrl ? (
+                  <a href={r.coverUrl} rel="noreferrer" target="_blank">
+                    {r.coverUrl}
+                  </a>
+                ) : (
+                  "(none yet)"
+                )}
+              </dd>
+              <dt>Cover kit file</dt>
+              <dd>{r.coverFile ?? "(set by address, not from the kit)"}</dd>
+              <dt>Cover fingerprint</dt>
+              <dd>{r.coverSha256 ?? "(none)"}</dd>
+            </>
+          )}
           <dt>Source</dt>
           <dd>{r.edited ? "changed or written here, so an import leaves it alone" : "the marketing kit"}</dd>
         </dl>

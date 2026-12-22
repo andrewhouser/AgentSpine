@@ -1172,6 +1172,10 @@ export interface InstagramQueueRow {
   /** The post as the CLI and the approval card print it. */
   card: string;
   condition: null | string;
+  /** A Reel's chosen cover (2026-12-22): the kit file it came from, its fingerprint and its public address. Null on any other post, and on a Reel that shows its first frame. */
+  coverFile: null | string;
+  coverSha256: null | string;
+  coverUrl: null | string;
   /** When it is due, written out in the row's own zone. */
   dueLabel: string;
   /** Changed or made by hand on this screen, so a seed leaves it alone. */
@@ -1188,7 +1192,7 @@ export interface InstagramQueueRow {
   imageUrl: null | string;
   kind: string;
   lastError: null | string;
-  /** What the file at `imageUrl` is, read off its bytes. A video is only ever a Story. */
+  /** What the file at `imageUrl` is, read off its bytes. A video is a Story's, or on the feed a Reel. */
   mediaType: "image" | "video";
   note: null | string;
   permalink: null | string;
@@ -1255,6 +1259,8 @@ export interface SocialQueue {
 /** What the queue screen may send when it changes a post or writes a new one (src/instagram/edit.ts). */
 export interface InstagramPostFields {
   caption?: string;
+  /** A Reel's cover: a public https link to a JPEG. "" takes the cover off. */
+  coverUrl?: string;
   imageUrl?: string;
   publishLocal?: string;
   requireLive?: boolean;

@@ -797,8 +797,11 @@ export const api = {
       method: "POST",
     });
   },
-  /** Host a JPEG, or for a Story an MP4, chosen in the post editor and get back its public address (src/instagram/media.ts). */
-  uploadInstagramImage: (file: Blob, surface: "feed" | "story") =>
+  /**
+   * Host a JPEG, or an MP4 or MOV, chosen in the post editor and get back its public address (src/instagram/media.ts).
+   * "cover" is a Reel's cover, which has its own check: a JPEG of any shape.
+   */
+  uploadInstagramImage: (file: Blob, surface: "cover" | "feed" | "story") =>
     request<{ sha256: string; url: string }>(`/api/instagram/upload?${new URLSearchParams({ surface })}`, {
       body: file,
       // The server reads what the file is off its bytes; the type is only a label here.

@@ -103,6 +103,14 @@ Nothing below has run against real systems yet. F3 and F4 from section 0 are fix
    Bluesky sends the file to its video service and embeds the processed blob in the one claimed post. Both start
    ten minutes before the slot and publish at it. Web, iPhone and Mac show the video. `test/social-video.test.mjs`.
 
+6. A chosen Reel cover (built 2026-12-22, `docs/INSTAGRAM.md`, "a Reel can have a chosen cover"). The one thing
+   item 6 still listed to build. A Reel can carry a JPEG cover, sent as `cover_url` on the existing create call:
+   the kit names it as `cover`, the editor takes an address or an upload on web, iPhone and Mac, and an empty
+   address takes it off. The cover's address and bytes are part of what is approved, counted only when a cover is
+   set so no earlier approval was voided, and the runner checks the hosted copy before the container is made. A
+   frame chosen by its time (`thumb_offset`) was left out on purpose. `test/instagram-cover.test.mjs`. Not run
+   against Meta.
+
 ---
 
 ## 2. Outbox (`docs/archive/PLAN-outbox.md` has the design)

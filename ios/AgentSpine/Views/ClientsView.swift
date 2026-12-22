@@ -446,7 +446,8 @@ struct InstagramView: View {
 
     private func row(_ post: InstagramPost) -> some View {
         HStack(alignment: .top, spacing: Spine.Space.md) {
-            InstagramPicture(link: post.imageLink, video: post.isVideo)
+            // A Reel with a chosen cover shows the cover, which is what the grid will show.
+            InstagramPicture(link: post.coverLink ?? post.imageLink, video: post.coverLink == nil && post.isVideo)
                 .frame(width: 56, height: post.isStory || post.isVideo ? 100 : 70)
             VStack(alignment: .leading, spacing: 4) {
                 InstagramChips(post: post)
@@ -548,6 +549,7 @@ private struct InstagramChips: View {
         FlowLayout(spacing: 4) {
             StatusChip(text: post.isStory ? InstagramWords.story : post.isReel ? InstagramWords.reel : InstagramWords.feed)
             if post.isStory && post.isVideo { StatusChip(text: InstagramWords.video) }
+            if post.coverUrl != nil { StatusChip(text: InstagramWords.coverChosen) }
             StatusChip(text: InstagramWords.status(post.status))
             if post.status == "pending" {
                 StatusChip(
@@ -660,6 +662,15 @@ struct InstagramPostView: View {
         }
         InstagramPicture(link: post.imageLink, video: post.isVideo, playable: true)
             .frame(maxWidth: 420, minHeight: post.isVideo ? 320 : 120, maxHeight: 420, alignment: .leading)
+        // The cover is part of what is approved, so it is shown as a picture beside the video, not only named.
+        if let cover = post.coverLink {
+            VStack(alignment: .leading, spacing: 4) {
+                quiet(InstagramWords.coverChosen)
+                InstagramPicture(link: cover)
+                    .frame(maxWidth: 160, minHeight: 120, maxHeight: 284, alignment: .leading)
+                    .accessibilityLabel("The cover chosen for this Reel")
+            }
+        }
         VStack(alignment: .leading, spacing: 4) {
             Text(post.title)
                 .font(SpineFont.sans(Spine.TypeSize.title3, relativeTo: .title3).weight(.semibold))
@@ -731,6 +742,11 @@ struct InstagramPostView: View {
                 fact("Picture address", post.imageUrl ?? "(none yet)")
                 fact("Kit file", post.imageFile ?? "(set by address, not from the kit)")
                 fact("Picture fingerprint", post.imageSha256 ?? "(none)")
+                if post.coverUrl != nil || post.coverFile != nil {
+                    fact("Cover address", post.coverUrl ?? "(none yet)")
+                    fact("Cover kit file", post.coverFile ?? "(set by address, not from the kit)")
+                    fact("Cover fingerprint", post.coverSha256 ?? "(none)")
+                }
                 fact("Source", post.edited ? "changed or written here, so an import leaves it alone" : "the marketing kit")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -884,7 +900,7 @@ private enum InstagramJPEG {
 
 /// The form for a new post or a change to a waiting one, as the web's editor. Only what changed is
 /// sent, and the server decides the rest (account, zone, window). Saving a change to the caption,
-/// image, time or live gate ends the post's approval, so it has to be read and approved again on
+/// image, cover, time or live gate ends the post's approval, so it has to be read and approved again on
 /// its page: what is approved is always the exact content.
 private struct InstagramEditor: View {
     @Environment(\.dismiss) private var dismiss
@@ -901,8 +917,10 @@ private struct InstagramEditor: View {
     @State private var problem: String?
     #if os(iOS)
     @State private var picked: PhotosPickerItem?
+    @State private var pickedCover: PhotosPickerItem?
     #else
     @State private var choosing = false
+    @State private var choosingCover = false
     #endif
 
     init(post: InstagramPost?, canUpload: Bool, saved: @escaping () async -> Void) {
@@ -966,7 +984,7 @@ private struct InstagramEditor: View {
                         .keyboardType(.URL)
                         #endif
                     if let link = InstagramWords.pictureLink(draft.imageUrl) {
-                        let video = InstagramWords.looksLikeVideo(draft.imageUrl) || (post?.isVideo == true && draft.imageUrl == post?.imageUrl)
+                        let video = draft.isVideo(was: post)
                         InstagramPicture(link: link, video: video, playable: true)
                             .frame(maxWidth: .infinity, minHeight: video ? 220 : 80, maxHeight: 220)
                     }
@@ -978,6 +996,25 @@ private struct InstagramEditor: View {
                         Text("Instagram fetches the picture from this address itself, so it has to be hosted somewhere public first. Feed pictures must be between 4:5 and 1.91:1.")
                         Text(draft.story ? InstagramWords.storyVideoHint : InstagramWords.reelVideoHint)
                         if canUpload { Text(uploading ? "Uploading…" : InstagramWords.uploadHint) }
+                    }
+                }
+                if draft.isReel(was: post) {
+                    Section {
+                        TextField("Cover address", text: $draft.coverUrl, prompt: Text(verbatim: "https://cdn.example.com/posts/my-reel-cover.jpg"))
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            #endif
+                        if let link = InstagramWords.pictureLink(draft.coverUrl) {
+                            InstagramPicture(link: link)
+                                .frame(maxWidth: .infinity, minHeight: 80, maxHeight: 220)
+                        }
+                        if canUpload { coverPicker }
+                    } header: {
+                        heading(InstagramWords.coverLabel)
+                    } footer: {
+                        Text(InstagramWords.coverHint)
                     }
                 }
                 Section {
@@ -1042,13 +1079,50 @@ private struct InstagramEditor: View {
         #endif
     }
 
-    private func upload(_ read: () async throws -> Data?) async {
+    /// The cover's own picker: a picture only. It is hosted first, as the post's file is.
+    @ViewBuilder private var coverPicker: some View {
+        #if os(iOS)
+        PhotosPicker(selection: $pickedCover, matching: .images) {
+            Label("Or choose a cover from this phone", systemImage: "photo")
+        }
+        .disabled(busy || uploading)
+        .onChange(of: pickedCover) { _, item in
+            guard let item else { return }
+            pickedCover = nil
+            Task { await upload(cover: true) { try await item.loadTransferable(type: Data.self) } }
+        }
+        #else
+        Button("Or choose a cover from this computer…") { choosingCover = true }
+            .disabled(busy || uploading)
+            .fileImporter(isPresented: $choosingCover, allowedContentTypes: [.image]) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    await upload(cover: true) {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        return try Data(contentsOf: url)
+                    }
+                }
+            }
+        #endif
+    }
+
+    private func upload(cover: Bool = false, _ read: () async throws -> Data?) async {
         uploading = true
         problem = nil
         defer { uploading = false }
         do {
             guard let raw = try await read() else {
                 problem = "That file could not be read."
+                return
+            }
+            if cover {
+                // Redrawn as a JPEG when it is anything else, as a post's picture is. A cover is never a video.
+                guard !InstagramJPEG.isMovie(raw), let jpeg = InstagramJPEG.data(from: raw) else {
+                    problem = "A cover has to be a picture."
+                    return
+                }
+                draft.coverUrl = try await APIClient.shared.uploadInstagramImage(jpeg, story: false, cover: true).url
                 return
             }
             // A video goes up byte for byte: the server checks its length and size, and nothing here re-encodes it.

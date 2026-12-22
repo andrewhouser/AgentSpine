@@ -1363,8 +1363,9 @@ final class APIClient {
     /// Host a JPEG, or a video (a Story's, or a Reel), and get its public address back (src/instagram/media.ts).
     /// The file is public as soon as this returns; nothing is queued or approved by it. The server
     /// reads what the file is off its bytes, so the type sent here is only a label.
-    func uploadInstagramImage(_ file: Data, story: Bool, video: Bool = false) async throws -> InstagramUpload {
-        var req = try request("/api/instagram/upload", query: ["surface": story ? "story" : "feed"])
+    func uploadInstagramImage(_ file: Data, story: Bool, video: Bool = false, cover: Bool = false) async throws -> InstagramUpload {
+        // A Reel's cover has its own kind: the server checks it as a cover (a JPEG of any shape), not as a post.
+        var req = try request("/api/instagram/upload", query: ["surface": cover ? "cover" : story ? "story" : "feed"])
         req.httpMethod = "POST"
         req.setValue(video ? "video/mp4" : "image/jpeg", forHTTPHeaderField: "Content-Type")
         req.httpBody = file

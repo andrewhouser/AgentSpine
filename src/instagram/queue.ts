@@ -32,6 +32,9 @@ import {
   CAPTION_MAX_CHARS,
   CAPTION_MAX_HASHTAGS,
   CAPTION_MAX_MENTIONS,
+  COVER_ASPECT,
+  COVER_ASPECT_SLACK,
+  COVER_MAX_BYTES,
   DEFAULT_WINDOW_MINUTES,
   FEED_ASPECT_MAX,
   FEED_ASPECT_MIN,
@@ -128,6 +131,14 @@ export interface QueueRow {
   caption: string;
   container_created_at: null | string;
   container_id: null | string;
+  /**
+   * A Reel's chosen cover (2026-12-22): a JPEG at a public address, sent as `cover_url`. Only a video on the feed has
+   * one; every writer leaves these empty on any other row. `cover_path` is the kit file it came from, "" when it was
+   * set by address. With none, Instagram uses the video's first frame.
+   */
+  cover_path: string;
+  cover_sha256: null | string;
+  cover_url: null | string;
   created: string;
   /** When a person last changed this row on the dashboard, or made it there. A seed leaves such a row alone. */
   edited_at: null | string;
@@ -176,6 +187,11 @@ export interface QueueRow {
   if (!have.has("edited_at")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN edited_at TEXT");
   // Every row before video Stories (2026-12-22) was a JPEG, so the default is the truth for them.
   if (!have.has("media_type")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'");
+  // A Reel's cover (2026-12-22). No row before it had one, and `contentHash` only counts a cover that is set, so these
+  // three void no approval either.
+  if (!have.has("cover_path")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN cover_path TEXT NOT NULL DEFAULT ''");
+  if (!have.has("cover_url")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN cover_url TEXT");
+  if (!have.has("cover_sha256")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN cover_sha256 TEXT");
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -219,11 +235,23 @@ export const knownMediaIds = (): Set<string> =>
 
 // ---- approval ----------------------------------------------------------------------------
 
-/** The digest an approval is bound to. Anything a follower would see, plus when and where. */
-export const contentHash = (r: Pick<QueueRow, "account" | "caption" | "expires_at" | "image_sha256" | "image_url" | "publish_at" | "require_live" | "surface">): string =>
-  createHash("sha256")
-    .update(JSON.stringify([r.account, r.surface, r.caption, r.image_url, r.image_sha256, r.publish_at, r.expires_at, Number(r.require_live)]))
-    .digest("hex");
+/** A video on the feed, which goes out as a Reel: the only kind of row that takes a cover. */
+export const isReel = (r: Pick<QueueRow, "media_type" | "surface">): boolean => r.surface === "feed" && r.media_type === "video";
+
+/**
+ * The digest an approval is bound to. Anything a follower would see, plus when and where.
+ *
+ * A Reel's cover is something a follower sees, so its address and bytes are counted, but only when there is one: a
+ * row without a cover hashes exactly as it did before covers existed (2026-12-22), so no standing approval was voided
+ * by adding them, and choosing or dropping a cover later does void one.
+ */
+export const contentHash = (
+  r: Pick<QueueRow, "account" | "caption" | "cover_sha256" | "cover_url" | "expires_at" | "image_sha256" | "image_url" | "publish_at" | "require_live" | "surface">,
+): string => {
+  const parts: (null | number | string)[] = [r.account, r.surface, r.caption, r.image_url, r.image_sha256, r.publish_at, r.expires_at, Number(r.require_live)];
+  if (r.cover_url || r.cover_sha256) parts.push(r.cover_url ?? null, r.cover_sha256 ?? null);
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+};
 
 export const isApproved = (r: QueueRow): boolean => r.approved === 1 && r.approved_hash != null && r.approved_hash === contentHash(r);
 
@@ -234,6 +262,11 @@ export const blockers = (r: QueueRow): string[] => {
   const what = r.media_type === "video" ? "video" : "image";
   if (!r.image_sha256) out.push(r.image_path ? `the ${what} file was not found when the queue was seeded` : "the row has no image yet");
   if (!r.image_url) out.push(`the ${what} has no public URL yet (seed again with the hosting base URL)`);
+  // A cover that was named must be the one sent: a Reel whose cover is missing waits, it does not go out without it.
+  if (r.cover_path || r.cover_url || r.cover_sha256) {
+    if (!r.cover_sha256) out.push("the cover file was not found when the queue was seeded");
+    if (!r.cover_url) out.push("the cover has no public URL yet (seed again with the hosting base URL)");
+  }
   return out;
 };
 
@@ -356,8 +389,14 @@ export const describeRow = (r: QueueRow): string => {
     `  Window:    not published after ${until}${r.require_live ? "; held until the stream status is live" : ""}`,
     `  ${r.media_type === "video" ? "Video:  " : "Image:  "}   ${r.image_url ?? "(no public URL yet)"}`,
     `             ${r.image_path ? `file ${r.image_path}` : "no kit file (set by URL)"}, sha256 ${r.image_sha256 ?? "(not hashed)"}`,
-    `  Approved:  ${isApproved(r) ? `yes, ${r.approved_at} by ${r.approved_by}` : r.approved ? "NO: the content changed after it was approved" : "no"}`,
   ];
+  if (r.cover_path || r.cover_url || r.cover_sha256) {
+    lines.push(
+      `  Cover:     ${r.cover_url ?? "(no public URL yet)"}`,
+      `             ${r.cover_path ? `file ${r.cover_path}` : "no kit file (set by URL)"}, sha256 ${r.cover_sha256 ?? "(not hashed)"}`,
+    );
+  } else if (isReel(r)) lines.push("  Cover:     (none chosen: Instagram uses the video's first frame)");
+  lines.push(`  Approved:  ${isApproved(r) ? `yes, ${r.approved_at} by ${r.approved_by}` : r.approved ? "NO: the content changed after it was approved" : "no"}`);
   if (r.release_condition) lines.push(`  Condition: ${r.release_condition}`);
   if (r.note) lines.push(`  Note:      ${r.note}`);
   if (stop.length) lines.push(`  Blocked:   ${stop.join("; ")}`);
@@ -382,6 +421,9 @@ export const rowForClient = (r: QueueRow) => ({
   caption: r.caption,
   card: describeRow(r),
   condition: r.release_condition,
+  coverFile: r.cover_path || null,
+  coverSha256: r.cover_sha256,
+  coverUrl: r.cover_url,
   dueLabel: zonedLabel(new Date(r.publish_at), r.tz),
   edited: r.edited_at != null,
   expiresAt: r.expires_at,
@@ -434,6 +476,11 @@ export const approveIfUnchanged = (id: string, seenHash: string, by: string, now
 
 export interface SeedPost {
   caption?: string;
+  /**
+   * A JPEG to show as the Reel's cover, used only when the feed post is a `video`. Named on purpose, never taken from
+   * `image`: a feed picture is 4:5 at its tallest and Instagram would cut it to its middle 9:16.
+   */
+  cover?: null | string;
   id: string;
   image?: null | string;
   kind?: string;
@@ -577,6 +624,30 @@ export const imageFactsOf = (buf: Uint8Array, surface: Surface): { kind: MediaTy
   return { kind: "image", problems, sha256 };
 };
 
+/**
+ * A Reel's cover, checked from its bytes: a JPEG of at most 8 MB. Its shape is not a problem, since Instagram takes
+ * any and uses the middle 9:16, but one that is not 9:16 gets a note so the crop is no surprise. Every problem and the
+ * note start with "the cover" or "cover:", which is how an edit tells them from the video's own.
+ */
+export const coverFactsOf = (buf: Uint8Array): { note: string; problems: string[]; sha256: string } => {
+  const sha256 = createHash("sha256").update(buf).digest("hex");
+  const problems: string[] = [];
+  const size = jpegSize(buf);
+  if (!size) problems.push("the cover is not a JPEG, the one format a Reel's cover takes");
+  if (buf.length > COVER_MAX_BYTES) problems.push(`the cover is ${(buf.length / 1048576).toFixed(1)} MB, over Instagram's ${COVER_MAX_BYTES / 1048576} MB`);
+  const off = size ? Math.abs(size.width / size.height - COVER_ASPECT) > COVER_ASPECT_SLACK : false;
+  return { note: off ? `cover: ${size!.width}x${size!.height} is not 9:16, so Instagram shows its middle 9:16` : "", problems, sha256 };
+};
+
+const coverFacts = (file: string): { note: string; problems: string[]; sha256: null | string } => {
+  try {
+    return coverFactsOf(fs.readFileSync(file));
+  } catch {
+    // `blockers` says the file was not found, as it does for the post's own file.
+    return { note: "", problems: [], sha256: null };
+  }
+};
+
 const publicUrl = (baseUrl: null | string | undefined, imagePath: string): null | string => {
   if (!baseUrl) return null;
   const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
@@ -610,11 +681,11 @@ export const seed = (
   const posts = new Map((file.posts ?? []).map((p) => [p.id, p]));
   const seen = new Set<string>();
   const insert = rawDb.prepare(
-    `INSERT INTO instagram_posts (id, post_id, surface, kind, account, caption, image_path, image_url, image_sha256, media_type, publish_at, publish_local, tz, expires_at, require_live, release_condition, note, problem, created, updated)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO instagram_posts (id, post_id, surface, kind, account, caption, image_path, image_url, image_sha256, media_type, cover_path, cover_url, cover_sha256, publish_at, publish_local, tz, expires_at, require_live, release_condition, note, problem, created, updated)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const update = rawDb.prepare(
-    `UPDATE instagram_posts SET kind = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, media_type = ?, publish_at = ?, publish_local = ?, tz = ?, expires_at = ?, require_live = ?, release_condition = ?, note = ?, problem = ?, approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, updated = ?
+    `UPDATE instagram_posts SET kind = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, media_type = ?, cover_path = ?, cover_url = ?, cover_sha256 = ?, publish_at = ?, publish_local = ?, tz = ?, expires_at = ?, require_live = ?, release_condition = ?, note = ?, problem = ?, approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, updated = ?
      WHERE id = ? AND status = 'pending'`,
   );
 
@@ -653,6 +724,10 @@ export const seed = (
     if (!imagePath) rowProblems.push(surface === "story" ? "the post has no Story image or video" : "the post has no image or video");
     const facts = imagePath ? imageFacts(path.join(o.kitDir, imagePath), surface) : { kind: "image" as const, problems: [], sha256: null };
     rowProblems.push(...facts.problems);
+    // Only a Reel has a cover. A post's `cover` is ignored for its Story and for a feed post that is a picture.
+    const coverPath = surface === "feed" && facts.kind === "video" ? String(post.cover ?? "") : "";
+    const cover = coverPath ? coverFacts(path.join(o.kitDir, coverPath)) : null;
+    if (cover) rowProblems.push(...cover.problems);
     // A Story carries no caption through the API, so none is stored: the row holds what will be sent.
     const caption = surface === "story" ? "" : String(post.caption ?? "");
     const checked = captionCheck(caption);
@@ -662,13 +737,16 @@ export const seed = (
     const next = {
       account,
       caption,
+      cover_path: coverPath,
+      cover_sha256: cover?.sha256 ?? null,
+      cover_url: coverPath ? publicUrl(o.baseUrl, coverPath) : null,
       expires_at: iso(expires),
       image_path: imagePath,
       image_sha256: facts.sha256,
       image_url: imagePath ? publicUrl(o.baseUrl, imagePath) : null,
       kind,
       media_type: facts.kind,
-      note: [occ.note ? String(occ.note) : "", outgoingNote].filter(Boolean).join(" · ") || null,
+      note: [occ.note ? String(occ.note) : "", outgoingNote, cover?.note ?? ""].filter(Boolean).join(" · ") || null,
       problem: rowProblems.length ? rowProblems.join("; ") : null,
       publish_at: iso(at),
       publish_local: occ.at.trim(),
@@ -684,7 +762,7 @@ export const seed = (
         report.past.push(id);
         continue;
       }
-      insert.run(id, occ.post, surface, kind, account, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem, iso(now), iso(now));
+      insert.run(id, occ.post, surface, kind, account, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.cover_path, next.cover_url, next.cover_sha256, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem, iso(now), iso(now));
       report.inserted.push(id);
       continue;
     }
@@ -702,6 +780,7 @@ export const seed = (
       existing.kind === next.kind &&
       existing.image_path === next.image_path &&
       existing.media_type === next.media_type &&
+      existing.cover_path === next.cover_path &&
       (existing.note ?? null) === next.note &&
       (existing.problem ?? null) === next.problem &&
       (existing.release_condition ?? null) === next.release_condition &&
@@ -718,7 +797,7 @@ export const seed = (
     const keep = isApproved(existing) && contentHash(existing) === contentHash({ ...next }) && !next.problem;
     if (isApproved(existing) && !keep) report.voided.push(id);
     update.run(
-      next.kind, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem,
+      next.kind, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.cover_path, next.cover_url, next.cover_sha256, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem,
       keep ? 1 : 0, keep ? existing.approved_hash : null, keep ? existing.approved_at : null, keep ? existing.approved_by : null,
       iso(now), id,
     );

@@ -35,6 +35,8 @@ import * as q from "./queue.ts";
 import type { QueueRow } from "./queue.ts";
 import {
   CONTAINER_LEAD_MS,
+  COVER_FETCH_TIMEOUT_MS,
+  COVER_MAX_BYTES,
   IMAGE_MAX_BYTES,
   MAX_ATTEMPTS,
   MAX_PUBLISHES_PER_DAY,
@@ -186,6 +188,24 @@ const makeContext = (deps: RunnerDeps) => {
         return { ok: false, reason: `the hosted ${what} could not be fetched` };
       }
     },
+    /**
+     * Is the picture at a Reel's cover address the one that was approved? Checked as the image is, and for the same
+     * reason: Meta fetches it itself, so a file swapped at that address after approval would otherwise go out unseen.
+     */
+    cover: async (r: QueueRow): Promise<Check<object>> => {
+      try {
+        const res = await doFetch(r.cover_url!, { signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS) });
+        if (!res.ok) return { ok: false, reason: `the hosted cover answered HTTP ${res.status}` };
+        const type = res.headers?.get("content-type") ?? "";
+        if (type && !/^image\/jpe?g/i.test(type)) return { ok: false, reason: `the hosted cover is served as "${type.slice(0, 40)}", not image/jpeg` };
+        const bytes = new Uint8Array(await res.arrayBuffer!());
+        if (bytes.length > COVER_MAX_BYTES) return { ok: false, reason: `the hosted cover is over ${COVER_MAX_BYTES / 1048576} MB` };
+        const sha = createHash("sha256").update(bytes).digest("hex");
+        return sha === r.cover_sha256 ? { ok: true } : { ok: false, reason: "the hosted cover is not the file that was approved (sha256 differs)" };
+      } catch {
+        return { ok: false, reason: "the hosted cover could not be fetched" };
+      }
+    },
   };
 };
 type Context = ReturnType<typeof makeContext>;
@@ -316,6 +336,13 @@ const makeContainer = async (deps: RunnerDeps, ctx: Context, r: QueueRow, now: D
   if (q.publishedInLastDay(now) >= MAX_PUBLISHES_PER_DAY) return hold(deps, r, `this install's ceiling of ${MAX_PUBLISHES_PER_DAY} posts a day is reached`, now);
   const quota = await ctx.quota(acct.userId);
   if (!quota.ok) return hold(deps, r, quota.reason, now);
+  // Only a Reel has a cover (every writer keeps it off other rows; `isReel` here is the belt to that). It is checked
+  // before the video because it is the small fetch: a wrong cover is found without reading 300 MB first.
+  const coverUrl = q.isReel(r) && r.cover_url ? r.cover_url : undefined;
+  if (coverUrl) {
+    const cover = await ctx.cover(r);
+    if (!cover.ok) return hold(deps, r, cover.reason, now);
+  }
   const image = await ctx.image(r);
   if (!image.ok) return hold(deps, r, image.reason, now);
 
@@ -328,7 +355,7 @@ const makeContainer = async (deps: RunnerDeps, ctx: Context, r: QueueRow, now: D
   try {
     // A video on the feed goes out as a Reel and on a Story as a Story; the API layer decides which from `story`.
     const media = r.media_type === "video" ? { videoUrl: r.image_url! } : { imageUrl: r.image_url! };
-    containerId = await ctx.client.createContainer(acct.userId, { caption: r.caption, ...media, story: r.surface === "story" });
+    containerId = await ctx.client.createContainer(acct.userId, { caption: r.caption, ...(coverUrl ? { coverUrl } : {}), ...media, story: r.surface === "story" });
   } catch (e) {
     // An unpublished container is inert and expires by itself, so making another is always safe.
     const attempts = r.attempts + 1;

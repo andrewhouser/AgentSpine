@@ -3655,6 +3655,11 @@ struct InstagramPost: Codable, Identifiable, Hashable {
     /// The post as the CLI and the approval card print it.
     let card: String
     let condition: String?
+    /// A Reel's chosen cover (2026-12-22): the kit file it came from, its fingerprint and its public
+    /// address. Nil on any other post, on a Reel that shows its first frame, and from an older server.
+    let coverFile: String?
+    let coverSha256: String?
+    let coverUrl: String?
     /// When it is due, written out in the row's own zone.
     let dueLabel: String
     /// Changed or made by hand on a queue screen, so a seed leaves it alone.
@@ -3706,6 +3711,12 @@ struct InstagramPost: Codable, Identifiable, Hashable {
         guard let sha = imageSha256, !sha.isEmpty else { return InstagramWords.pictureLink(address) }
         return InstagramWords.pictureLink("\(address)\(address.contains("?") ? "&" : "?")v=\(sha.prefix(12))")
     }
+    /// The chosen cover, asked for by fingerprint for the same reason.
+    var coverLink: URL? {
+        guard let address = coverUrl else { return nil }
+        guard let sha = coverSha256, !sha.isEmpty else { return InstagramWords.pictureLink(address) }
+        return InstagramWords.pictureLink("\(address)\(address.contains("?") ? "&" : "?")v=\(sha.prefix(12))")
+    }
 }
 
 struct InstagramQueue: Codable, Hashable {
@@ -3726,6 +3737,8 @@ struct InstagramUpload: Codable, Hashable {
 /// edit, and the server decides the rest: the account, the zone and the window.
 struct InstagramDraft: Hashable {
     var caption = ""
+    /// A Reel's cover: a public https link to a JPEG, or empty for the video's first frame.
+    var coverUrl = ""
     var imageUrl = ""
     /// "YYYY-MM-DDTHH:mm", wall-clock time in the queue's zone.
     var publishLocal = ""
@@ -3737,6 +3750,7 @@ struct InstagramDraft: Hashable {
 
     init(_ post: InstagramPost) {
         caption = post.caption
+        coverUrl = post.coverUrl ?? ""
         imageUrl = post.imageUrl ?? ""
         publishLocal = post.publishLocal.replacingOccurrences(of: " ", with: "T")
         requireLive = post.requireLive
@@ -3745,16 +3759,28 @@ struct InstagramDraft: Hashable {
     }
 
     private var image: String { imageUrl.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var cover: String { coverUrl.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Whether the file looks like a video, as the web's editor guesses it: by the address, or because
+    /// it is still the video `post` had. The server reads the bytes and has the last word.
+    func isVideo(was post: InstagramPost?) -> Bool {
+        InstagramWords.looksLikeVideo(image) || (post?.isVideo == true && image == post?.imageUrl)
+    }
+
+    /// A video on the feed: the only post that takes a cover.
+    func isReel(was post: InstagramPost?) -> Bool { !story && isVideo(was: post) }
 
     /// The web's Save is live on the same terms: a time and a picture address.
     var canSave: Bool { !publishLocal.isEmpty && !image.isEmpty }
 
     /// A new post. A Story takes no caption, so none is sent whatever was typed before the switch.
     var created: [String: Any] {
-        [
+        var out: [String: Any] = [
             "caption": story ? "" : caption, "imageUrl": image, "publishLocal": publishLocal,
             "requireLive": requireLive, "surface": story ? "story" : "feed", "title": title,
         ]
+        if isReel(was: nil) && !cover.isEmpty { out["coverUrl"] = cover }
+        return out
     }
 
     /// What differs from `post`. Empty means there is nothing to save.
@@ -3765,6 +3791,8 @@ struct InstagramDraft: Hashable {
         if publishLocal != was.publishLocal { out["publishLocal"] = publishLocal }
         if !story && caption != was.caption { out["caption"] = caption }
         if image != was.image { out["imageUrl"] = image }
+        // Only a Reel has a cover. When the post stops being one, the server drops the cover with the video.
+        if isReel(was: post) && cover != was.cover { out["coverUrl"] = cover }
         if requireLive != was.requireLive { out["requireLive"] = requireLive }
         return out
     }
@@ -3798,6 +3826,9 @@ nonisolated enum InstagramWords {
     static let reelVideoHint = "A video on the feed goes out as a Reel: 3 seconds to 15 minutes, at most 300 MB, saved with “fast start” so its header is at the front."
     static let video = "Video"
     static let reel = "Reel"
+    static let coverLabel = "Cover (optional: a public https link to a JPEG)"
+    static let coverHint = "Without a cover, Instagram shows the video’s first frame. A 9:16 picture fits best; any other shape is cut to its middle. Leave this empty for the first frame."
+    static let coverChosen = "Cover chosen"
     static let uploadHint = "It is uploaded to your image host and its address is filled in above. The file is public as soon as it uploads."
     static let holdForStream = "Hold it until the stream is live"
     static let approvedHint = "This post is approved. Changing anything but the title takes the approval away until you approve it again."

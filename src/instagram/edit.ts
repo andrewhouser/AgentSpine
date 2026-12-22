@@ -22,17 +22,22 @@
  *     back. The runner compares that digest again just before publishing, as it always has.
  *     The address may name an MP4 or MOV instead (2026-12-22): a Story's video, or on the feed a Reel.
  *     Whether it is one is read off the bytes, never the name.
+ *   - **A Reel's cover is a second public URL, held the same way** (2026-12-22): fetched once, checked as a JPEG of at
+ *     most 8 MB, and its digest recorded and counted in what is approved. An empty address takes the cover off again,
+ *     and a row that stops being a Reel loses its cover with the video it was chosen for.
  */
 import { safeGet } from "../headsup/research/net.ts";
 import type { GetOpts, GetResult } from "../headsup/research/net.ts";
 import { rawDb } from "../memory/store.ts";
-import { captionCheck, contentHash, getRow, imageFactsOf, isApproved } from "./queue.ts";
+import { captionCheck, contentHash, coverFactsOf, getRow, imageFactsOf, isApproved, isReel } from "./queue.ts";
 import type { MediaType, Outcome, QueueRow, Surface } from "./queue.ts";
-import { DEFAULT_WINDOW_MINUTES, MAX_BYTES_BY_SURFACE, TITLE_MAX_CHARS, VIDEO_FETCH_TIMEOUT_MS } from "./rules.ts";
+import { COVER_FETCH_TIMEOUT_MS, COVER_MAX_BYTES, DEFAULT_WINDOW_MINUTES, MAX_BYTES_BY_SURFACE, TITLE_MAX_CHARS, VIDEO_FETCH_TIMEOUT_MS } from "./rules.ts";
 import { zonedToUtc } from "./time.ts";
 
 export interface Changes {
   caption?: string;
+  /** An https URL to a JPEG to show as a Reel's cover. Only a video on the feed takes one. "" takes the cover off. */
+  coverUrl?: string;
   /** An https URL to a JPEG, or an MP4 or MOV (a Story's video, or a Reel). Fetched and checked before anything is stored. */
   imageUrl?: string;
   /** Local time in the row's zone, "YYYY-MM-DD HH:mm". The window keeps its length and moves with it. */
@@ -79,6 +84,30 @@ const loadImage = async (rawUrl: string, surface: Surface, deps: EditDeps): Prom
   return { kind: facts.kind, ok: true, problems: facts.problems, sha256: facts.sha256, url: url.toString() };
 };
 
+type Cover = { ok: false; reason: string } | { note: string; ok: true; sha256: string; url: string };
+
+/**
+ * Fetch a Reel's cover and check it. Unlike the post's own file, a cover with a problem is refused here and not
+ * stored with the problem on it: the post is whole without a cover, so there is nothing to keep a bad one for.
+ */
+const loadCover = async (rawUrl: string, deps: EditDeps): Promise<Cover> => {
+  let url: URL;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    return { ok: false, reason: "the cover address is not a URL" };
+  }
+  if (url.protocol !== "https:") return { ok: false, reason: "the cover address must start with https://" };
+  const got = await (deps.get ?? safeGet)(url.toString(), { maxBytes: COVER_MAX_BYTES, onOverflow: "fail", timeoutMs: COVER_FETCH_TIMEOUT_MS });
+  if (!got.ok) return { ok: false, reason: `the cover could not be fetched (${got.reason.slice(0, 120)})` };
+  if (got.status < 200 || got.status >= 300) return { ok: false, reason: `the cover address answered HTTP ${got.status}` };
+  const facts = coverFactsOf(got.body);
+  if (facts.problems.length) return { ok: false, reason: facts.problems.join("; ") };
+  return { note: facts.note, ok: true, sha256: facts.sha256, url: url.toString() };
+};
+
+const ONLY_A_REEL = "only a Reel (a video on the feed) takes a cover";
+
 /** The zone a new post is timed in: the newest row's, since the kit set it, else this machine's. */
 const queueZone = (): string => {
   const r = rawDb.prepare("SELECT tz FROM instagram_posts ORDER BY created DESC, id DESC LIMIT 1").get() as undefined | { tz: string };
@@ -87,13 +116,21 @@ const queueZone = (): string => {
 
 const cleanTitle = (v: string): null | string => v.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX_CHARS) || null;
 
-/** A note with the outgoing check's line replaced by the current one, and anything a person or the plan wrote kept. */
-const withOutgoingNote = (old: null | string, note: string): null | string =>
-  [...(old ?? "").split(" · ").filter((p) => p && !p.startsWith("outgoing check, log only:")), note].filter(Boolean).join(" · ") || null;
+/**
+ * A note with the outgoing check's line replaced by the current one, and anything a person or the plan wrote kept.
+ * The cover's line ("cover: ...") is replaced too when the cover was changed or taken off (`cover` is its new line,
+ * "" for none), and left as it is when the cover was not touched (`cover` is null).
+ */
+const withNotes = (old: null | string, outgoing: string, cover: null | string): null | string =>
+  [...(old ?? "").split(" · ").filter((p) => p && !p.startsWith("outgoing check, log only:") && (cover === null || !p.startsWith("cover:"))), outgoing, cover ?? ""]
+    .filter(Boolean)
+    .join(" · ") || null;
+
+const isCoverProblem = (p: string): boolean => p.startsWith("the cover");
 
 /**
  * Change a waiting post. Returns the row as it now stands. Whatever was approved before, a
- * change to the caption, image, time or live gate leaves it unapproved; a title alone does not,
+ * change to the caption, image, cover, time or live gate leaves it unapproved; a title alone does not,
  * because the title is never posted.
  */
 export const editRow = async (id: string, c: Changes, deps: EditDeps = {}): Promise<Outcome> => {
@@ -131,25 +168,53 @@ export const editRow = async (id: string, c: Changes, deps: EditDeps = {}): Prom
     next.image_path = "";
     imageProblems = img.problems;
   }
+  // The cover's new note line, or null while the cover is as it was.
+  let coverNote: null | string = null;
+  const dropCover = (): void => {
+    next.cover_path = "";
+    next.cover_url = null;
+    next.cover_sha256 = null;
+    coverNote = "";
+  };
+  if (c.coverUrl !== undefined) {
+    const raw = String(c.coverUrl).trim();
+    // "" also clears a kit cover whose file was never found: it has a path and no address to compare with.
+    if (!raw && (r.cover_url || r.cover_path || r.cover_sha256)) dropCover();
+    else if (raw && raw !== (r.cover_url ?? "")) {
+      if (!isReel(next)) return no(ONLY_A_REEL);
+      const cov = await loadCover(raw, deps);
+      if (!cov.ok) return no(cov.reason);
+      next.cover_url = cov.url;
+      next.cover_sha256 = cov.sha256;
+      // The kit file is no longer what this row's cover is, so it is not named any more.
+      next.cover_path = "";
+      coverNote = cov.note;
+    }
+  }
+  // A cover was chosen for a video. When the file becomes a picture, the cover goes with the video.
+  if (!isReel(next) && (next.cover_url || next.cover_path || next.cover_sha256)) dropCover();
 
   const contentChanged = contentHash(next) !== contentHash(r);
-  if (!contentChanged && next.title === r.title && next.media_type === r.media_type) return { ok: true, row: r };
+  if (!contentChanged && next.title === r.title && next.media_type === r.media_type && next.cover_path === r.cover_path) return { ok: true, row: r };
 
   const checked = captionCheck(next.caption);
-  // Image problems found at seed time stand unless the image was replaced; caption problems are always re-read.
-  const kept = imageProblems ?? (r.problem ?? "").split("; ").filter((p) => p && /image|video/.test(p) && !/caption/.test(p));
-  next.problem = [...kept, ...checked.problems].join("; ") || null;
-  next.note = withOutgoingNote(r.note, checked.note);
+  // Image problems found at seed time stand unless the image was replaced, and the cover's unless the cover was;
+  // caption problems are always re-read.
+  const old = (r.problem ?? "").split("; ").filter(Boolean);
+  const kept = imageProblems ?? old.filter((p) => !isCoverProblem(p) && /image|video/.test(p) && !/caption/.test(p));
+  const keptCover = coverNote === null ? old.filter(isCoverProblem) : [];
+  next.problem = [...kept, ...keptCover, ...checked.problems].join("; ") || null;
+  next.note = withNotes(r.note, checked.note, coverNote);
 
   const keepApproval = !contentChanged && isApproved(r);
   const res = rawDb
     .prepare(
-      `UPDATE instagram_posts SET title = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, media_type = ?, publish_at = ?, publish_local = ?, expires_at = ?, require_live = ?, note = ?, problem = ?,
+      `UPDATE instagram_posts SET title = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, media_type = ?, cover_path = ?, cover_url = ?, cover_sha256 = ?, publish_at = ?, publish_local = ?, expires_at = ?, require_live = ?, note = ?, problem = ?,
          approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, hold_reason = ?, hold_notified = ?, edited_at = ?, updated = ?
        WHERE id = ? AND status = 'pending'`,
     )
     .run(
-      next.title, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, next.expires_at, next.require_live, next.note, next.problem,
+      next.title, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.cover_path, next.cover_url, next.cover_sha256, next.publish_at, next.publish_local, next.expires_at, next.require_live, next.note, next.problem,
       keepApproval ? 1 : 0, keepApproval ? r.approved_hash : null, keepApproval ? r.approved_at : null, keepApproval ? r.approved_by : null,
       contentChanged ? null : r.hold_reason, contentChanged ? null : r.hold_notified, iso(now), iso(now), id,
     );
@@ -178,6 +243,13 @@ export const createRow = async (p: NewPost, account: string, deps: EditDeps = {}
   if (surface === "story" && String(p.caption ?? "").trim()) return no("a Story takes no caption through the API");
   const img = await loadImage(String(p.imageUrl), surface, deps);
   if (!img.ok) return no(img.reason);
+  let cover: null | { note: string; sha256: string; url: string } = null;
+  if (String(p.coverUrl ?? "").trim()) {
+    if (!isReel({ media_type: img.kind, surface })) return no(ONLY_A_REEL);
+    const cov = await loadCover(String(p.coverUrl), deps);
+    if (!cov.ok) return no(cov.reason);
+    cover = cov;
+  }
   const checked = captionCheck(caption);
 
   // "M" for made by hand, then the minute it was made: unique with the slot and surface, and readable in a notice.
@@ -186,12 +258,12 @@ export const createRow = async (p: NewPost, account: string, deps: EditDeps = {}
   if (getRow(id)) return no("a post was just made for that slot; try again in a second");
   rawDb
     .prepare(
-      `INSERT INTO instagram_posts (id, post_id, surface, kind, account, title, caption, image_path, image_url, image_sha256, media_type, publish_at, publish_local, tz, expires_at, require_live, note, problem, edited_at, created, updated)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO instagram_posts (id, post_id, surface, kind, account, title, caption, image_path, image_url, image_sha256, media_type, cover_url, cover_sha256, publish_at, publish_local, tz, expires_at, require_live, note, problem, edited_at, created, updated)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
-      id, postId, surface, "manual", acct, cleanTitle(String(p.title ?? "")), caption, "", img.url, img.sha256, img.kind, iso(at), local, tz, iso(expires), p.requireLive === true ? 1 : 0,
-      checked.note || null, [...img.problems, ...checked.problems].join("; ") || null, iso(now), iso(now), iso(now),
+      id, postId, surface, "manual", acct, cleanTitle(String(p.title ?? "")), caption, "", img.url, img.sha256, img.kind, cover?.url ?? null, cover?.sha256 ?? null, iso(at), local, tz, iso(expires), p.requireLive === true ? 1 : 0,
+      [checked.note, cover?.note ?? ""].filter(Boolean).join(" · ") || null, [...img.problems, ...checked.problems].join("; ") || null, iso(now), iso(now), iso(now),
     );
   return { ok: true, row: getRow(id)! };
 };

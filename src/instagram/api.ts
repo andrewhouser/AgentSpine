@@ -122,8 +122,11 @@ export interface InstagramClient {
   /** The Instagram accounts this token was given. Empty when it was given none. */
   accounts(): Promise<Account[]>;
   containerStatus(containerId: string): Promise<{ detail: null | string; statusCode: ContainerStatus }>;
-  /** One of `imageUrl` and `videoUrl`. A video is a Story's, or else a Reel (both 2026-12-22). */
-  createContainer(igUserId: string, o: { caption?: string; imageUrl?: string; story?: boolean; videoUrl?: string }): Promise<string>;
+  /**
+   * One of `imageUrl` and `videoUrl`. A video is a Story's, or else a Reel (both 2026-12-22). `coverUrl` is a Reel's
+   * chosen cover and is refused with anything else.
+   */
+  createContainer(igUserId: string, o: { caption?: string; coverUrl?: string; imageUrl?: string; story?: boolean; videoUrl?: string }): Promise<string>;
   media(mediaId: string): Promise<MediaItem>;
   mediaInsights(mediaId: string, metrics: readonly string[]): Promise<Record<string, null | number>>;
   publishContainer(igUserId: string, containerId: string): Promise<string>;
@@ -247,9 +250,17 @@ export const createClient = (opts: ClientOptions): InstagramClient => {
       const params: Record<string, string> = o.videoUrl ? { video_url: o.videoUrl } : { image_url: o.imageUrl! };
       // A video on the feed is a Reel. share_to_feed is sent, because the reference gives it no default and a feed post
       // that only appeared in the Reels tab would not be what was approved.
-      if (o.videoUrl && !o.story) {
+      const reel = Boolean(o.videoUrl) && !o.story;
+      if (reel) {
         params.media_type = "REELS";
         params.share_to_feed = "true";
+      }
+      // The reference lists cover_url "For Reels only". Sending it with an image or a Story would be a request nobody
+      // approved the meaning of, so it is refused here and never reaches Meta. thumb_offset is not sent: a chosen
+      // cover is a picture (docs/INSTAGRAM.md, 2026-12-22), and with none Meta's default is the first frame.
+      if (o.coverUrl) {
+        if (!reel) throw new InstagramApiError("create container: only a Reel takes a cover", { ambiguous: false });
+        params.cover_url = o.coverUrl;
       }
       // Stories take no caption through the API ("Publishing stickers ... is not supported", and
       // no caption parameter is documented for them), so one is never sent.

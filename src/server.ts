@@ -118,7 +118,7 @@ import { modeOf as socialModeOf } from "./social/runner.ts";
 import { createCalendarSync, reportLine as socialCalendarLine } from "./social/calendar.ts";
 import * as igEdit from "./instagram/edit.ts";
 import * as igMedia from "./instagram/media.ts";
-import { MAX_BYTES_BY_SURFACE as IG_MAX_BYTES } from "./instagram/rules.ts";
+import { COVER_MAX_BYTES as IG_COVER_MAX_BYTES, MAX_BYTES_BY_SURFACE as IG_MAX_BYTES } from "./instagram/rules.ts";
 import * as igQueue from "./instagram/queue.ts";
 import { INTERVAL_HOURS as CHECKIN_INTERVAL_HOURS } from "./checkin/rules.ts";
 import { shownLabels, sortInbox, sweepInboxSort } from "./checkin/buckets.ts";
@@ -1439,10 +1439,12 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
     // POST /api/instagram/upload?surface=feed|story — the editor's file picker (src/instagram/media.ts). The body is
     // the JPEG itself, or an MP4 or MOV: up to 100 MB for a Story's video and 300 MB for a Reel. It is checked as the queue checks an image, hosted under a name made from its content, and
     // the public address comes back for the editor to put in the post. Nothing is queued or approved here.
+    // `surface=cover` is a Reel's cover (2026-12-22): a JPEG of at most 8 MB, read with that cap and not a video's.
     if (seg[1] === "instagram" && seg[2] === "upload" && m === "POST" && seg.length === 3) {
       try {
-        const surface = url.searchParams.get("surface") === "story" ? "story" : "feed";
-        const bytes = await readBinary(req, IG_MAX_BYTES[surface]);
+        const asked = url.searchParams.get("surface");
+        const surface = asked === "story" || asked === "cover" ? asked : "feed";
+        const bytes = await readBinary(req, surface === "cover" ? IG_COVER_MAX_BYTES : IG_MAX_BYTES[surface]);
         const r = await igMedia.uploadImage(bytes, surface);
         return r.ok ? sendJson(res, 200, { sha256: r.sha256, url: r.url }) : sendJson(res, 409, { error: r.reason });
       } catch (err) {
@@ -1472,6 +1474,7 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       // policy's, and only the fields named here are read from the body.
       const fields = (b: any): igEdit.Changes => ({
         ...(typeof b?.caption === "string" ? { caption: b.caption } : {}),
+        ...(typeof b?.coverUrl === "string" ? { coverUrl: b.coverUrl } : {}),
         ...(typeof b?.imageUrl === "string" ? { imageUrl: b.imageUrl } : {}),
         ...(typeof b?.publishLocal === "string" ? { publishLocal: b.publishLocal } : {}),
         ...(typeof b?.requireLive === "boolean" ? { requireLive: b.requireLive } : {}),

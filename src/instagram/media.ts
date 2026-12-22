@@ -14,6 +14,7 @@
  *   same name and nothing is ever replaced by different bytes, so a cached copy cannot be stale
  *   and an approved post's picture cannot change underneath it.
  * - Only a JPEG, or an MP4 or MOV (a Story's video or a Reel), that passes the queue's own checks is uploaded.
+ * - A Reel's cover (2026-12-22) is hosted the same way, after the cover's own check: a JPEG of at most 8 MB.
  * - There is no delete here. Removing a post leaves its picture in the bucket.
  *
  * An uploaded picture is public from the moment it lands, before anyone approves a post. That is
@@ -26,7 +27,7 @@ import fs from "node:fs";
 import { MEDIA_STORE_PATH } from "../config.ts";
 import type { Surface } from "./queue.ts";
 import { isQuickTime, videoContentType } from "./mp4.ts";
-import { imageFactsOf } from "./queue.ts";
+import { coverFactsOf, imageFactsOf } from "./queue.ts";
 
 export interface MediaStore {
   access_key_id: string;
@@ -109,11 +110,13 @@ export const signPut = (store: MediaStore, key: string, body: Uint8Array, now: D
  * passes the returned address through the editor's ordinary path, which fetches and hashes the
  * hosted copy, so what is approved is what is actually being served.
  */
-export const uploadImage = async (buf: Uint8Array, surface: Surface, deps: MediaDeps = {}): Promise<UploadResult> => {
+export const uploadImage = async (buf: Uint8Array, surface: "cover" | Surface, deps: MediaDeps = {}): Promise<UploadResult> => {
   const store = "store" in deps ? deps.store : readStore();
   if (!store) return { ok: false, reason: "no image hosting is set up on this machine: paste a public https address instead" };
   if (!buf.length) return { ok: false, reason: "no image was received" };
-  const facts = imageFactsOf(buf, surface);
+  // A cover is not a post: it may be 9:16, which the feed's check refuses, and it may not be a video, which a Story's
+  // check allows. So it has a check of its own.
+  const facts = surface === "cover" ? { kind: "image" as const, ...coverFactsOf(buf) } : imageFactsOf(buf, surface);
   if (facts.problems.length) return { ok: false, reason: facts.problems.join("; ") };
 
   const video = facts.kind === "video";

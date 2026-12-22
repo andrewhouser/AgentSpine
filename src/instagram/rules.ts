@@ -93,6 +93,17 @@ export const STORY_VIDEO_MAX_SECONDS = 60;
 export const REEL_VIDEO_MAX_BYTES = 300 * 1024 * 1024;
 export const REEL_VIDEO_MIN_SECONDS = 3;
 export const REEL_VIDEO_MAX_SECONDS = 15 * 60;
+/**
+ * A Reel's chosen cover (added 2026-12-22). Same reference, "specifications for a Reels cover photo", read that day:
+ * JPEG, "8MB maximum", and "We recommend 9:16 to avoid cropping or blank space". Another shape is not refused: Meta
+ * uses its middle 9:16 for the Reels tab, so a cover more than `COVER_ASPECT_SLACK` off 9:16 gets a note saying so and
+ * is still sent. Unconfirmed by a live publish, like the rest of a Reel.
+ */
+export const COVER_MAX_BYTES = 8 * 1024 * 1024;
+export const COVER_ASPECT = 9 / 16;
+export const COVER_ASPECT_SLACK = 0.01;
+/** A cover is at most 8 MB, so its fetch gets what an image's does, not a video's five minutes. */
+export const COVER_FETCH_TIMEOUT_MS = 30_000;
 /** The most a hosted file can be on each surface, which is what a fetch or an upload may read. */
 export const MAX_BYTES_BY_SURFACE = { feed: REEL_VIDEO_MAX_BYTES, story: STORY_VIDEO_MAX_BYTES } as const;
 /** Fetching up to 300 MB to hash it: about 4 minutes at 10 Mbit/s, so 5. */
