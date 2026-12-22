@@ -128,8 +128,7 @@ What keeps it as safe as the image path:
   row records `media_type` (`image` or `video`; a column with a migration, every older row an
   image). The bytes are pinned by `image_sha256` as before, so the type is not in the content hash
   and no earlier approval was voided by it. The `image_*` columns name a video too.
-- **Stories only.** A feed video would be a Reel, a different container that is not built. A video
-  on the feed is a problem on its row and can never be approved; `createContainer` refuses one too.
+- **Stories only, at first.** Reels followed the same day; see the next decision.
 - **Meta's Story limits are checked before approval**: 3 to 60 seconds (read from the movie header,
   wherever in the file it sits) and at most 100 MB (`rules.ts`). They come from Meta's reference
   and were not confirmed by a live publish. Codecs and frame rate are not checked here; a file Meta
@@ -144,6 +143,30 @@ What keeps it as safe as the image path:
 - **The editor and the picker take one for a Story**, on web, iPhone and Mac. An upload is hosted as
   `uploads/<sha256>.mp4` or `.mov` with its own content type. The phone's library hands over a MOV,
   sent byte for byte; nothing is re-encoded on the device.
+
+### 2026-12-22: a video on the feed is a Reel
+
+Built straight after video Stories, at the owner's request. A feed row whose file is a video goes
+out as a Reel: the same `createContainer` call with `media_type: REELS`, `video_url`, the caption,
+and `share_to_feed: "true"`. There is still no new write and no new surface: a Reel is a feed row
+whose `media_type` is `video`, so the queue, approval, claim and reconcile are unchanged, and it is
+found again after a lost answer in `GET /{ig-id}/media` like any feed post.
+
+- **`share_to_feed` is always sent.** The reference gives it no default, and a post approved for the
+  feed that showed only in the Reels tab would not be what was approved.
+- **A Reel's limits are its own** (IG User Media reference, "Reel Specifications", read that day):
+  3 seconds to 15 minutes, at most 300 MB, MP4 or MOV with "moov atom at the front of the file". The
+  last is checked from the boxes; a file without "fast start" is a problem with how to fix it. A
+  Story is not held to it, since its section of the reference was not read for it. Codecs, frame
+  rate, width and aspect are left to Meta, as for a Story.
+- **The kit names it as `video`**, used in place of `image` on Instagram only. Bluesky and Threads
+  still read `image`, so one post can be a Reel here and a picture there.
+- **No cover is chosen.** Meta uses the first frame (`thumb_offset` 0). `cover_url` and
+  `thumb_offset` are not sent.
+- **Larger caps follow.** A feed address or upload may now be up to 300 MB, since it may be a Reel;
+  an image is still refused past 8 MB by the checks after the fetch. Fetches allow 5 minutes,
+  uploads to the host 10. The screens say "Reel" for one, and the calendar of queued posts calls its
+  event "Instagram Reel".
 
 ## How it works
 
@@ -359,7 +382,9 @@ Things to know:
 
 - JPEG is the only image format. 8 MB. The image URL must be public; Meta fetches it.
 - A Story's video is MP4 or MOV, 3 to 60 seconds, at most 100 MB, sent as `video_url` (read
-  2026-12-22, not yet confirmed by a publish). A feed video is a Reel (`media_type: REELS`).
+  2026-12-22, not yet confirmed by a publish). A feed video is a Reel (`media_type: REELS`): 3
+  seconds to 15 minutes, 300 MB, the moov atom at the front, `share_to_feed` with no stated default.
+  A published Reel reads back as `media_type` VIDEO; `media_product_type` says it is a Reel.
 - Stories cannot carry link, poll or location stickers through the API. The calendar's "Live now
   with a link sticker" therefore stays a by-hand post unless you accept it without the sticker.
 - The docs disagree with themselves on the publishing limit (50 in three places, 100 in one). The
@@ -392,8 +417,8 @@ Not verified, because nothing has been published through the API yet:
 - Pictures hosted from the editor are never cleaned up. A post that is deleted, or a picture that is replaced
   before saving, leaves its object in the bucket.
 - The image host was written for and tested against Cloudflare R2 only (region `auto`, path-style address).
-- Video is for Stories only: no Reels, and no video on Bluesky or Threads yet. A Story video's codec and frame rate
-  are not checked before approval. A list row on iPhone and Mac shows a video as a tile, not a frame of it.
+- No video on Bluesky or Threads yet. A video's codec and frame rate are not checked before approval, and a Reel
+  gets no chosen cover (the first frame). A long Reel is held in memory whole while it is hashed (up to 300 MB). A list row on iPhone and Mac shows a video as a tile, not a frame of it.
 
 - The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, by a held button,
   with the hash of the post on screen. Since 2026-12-11 they show what the dashboard's cards show (picture, title,

@@ -122,7 +122,7 @@ export interface InstagramClient {
   /** The Instagram accounts this token was given. Empty when it was given none. */
   accounts(): Promise<Account[]>;
   containerStatus(containerId: string): Promise<{ detail: null | string; statusCode: ContainerStatus }>;
-  /** One of `imageUrl` and `videoUrl`. A video is taken only as a Story (2026-12-22); a feed video would be a Reel. */
+  /** One of `imageUrl` and `videoUrl`. A video is a Story's, or else a Reel (both 2026-12-22). */
   createContainer(igUserId: string, o: { caption?: string; imageUrl?: string; story?: boolean; videoUrl?: string }): Promise<string>;
   media(mediaId: string): Promise<MediaItem>;
   mediaInsights(mediaId: string, metrics: readonly string[]): Promise<Record<string, null | number>>;
@@ -243,9 +243,14 @@ export const createClient = (opts: ClientOptions): InstagramClient => {
 
     createContainer: async (igUserId, o) => {
       if (Boolean(o.imageUrl) === Boolean(o.videoUrl)) throw new InstagramApiError("create container: give an image or a video, not both or neither", { ambiguous: false });
-      if (o.videoUrl && !o.story) throw new InstagramApiError("create container: a video is only sent as a Story", { ambiguous: false });
-      // Same endpoint and same media_type for both: Meta tells a Story's video from its image by which URL is given.
+      // Same endpoint for all of them. A Story's video and image share media_type STORIES and differ by the URL given.
       const params: Record<string, string> = o.videoUrl ? { video_url: o.videoUrl } : { image_url: o.imageUrl! };
+      // A video on the feed is a Reel. share_to_feed is sent, because the reference gives it no default and a feed post
+      // that only appeared in the Reels tab would not be what was approved.
+      if (o.videoUrl && !o.story) {
+        params.media_type = "REELS";
+        params.share_to_feed = "true";
+      }
       // Stories take no caption through the API ("Publishing stickers ... is not supported", and
       // no caption parameter is documented for them), so one is never sent.
       if (o.story) params.media_type = "STORIES";

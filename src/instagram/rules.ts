@@ -78,15 +78,25 @@ export const FEED_ASPECT_MAX = 1.91;
 
 /**
  * Content publishing guide, Story video specifications: MP4 or MOV, at most 100 MB, 3 to 60 seconds. Both are taken:
- * the kit makes MP4, and a video picked from an iPhone's library is a MOV. Stories only for now (added 2026-12-22): a
- * feed video is a Reel, a different container, and is not built yet. Taken from Meta's reference, not yet confirmed
- * by a live publish.
+ * the kit makes MP4, and a video picked from an iPhone's library is a MOV (added 2026-12-22). Taken from Meta's
+ * reference, not yet confirmed by a live publish.
  */
-export const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+export const STORY_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 export const STORY_VIDEO_MIN_SECONDS = 3;
 export const STORY_VIDEO_MAX_SECONDS = 60;
-/** Fetching up to 100 MB to hash it takes longer than an image does. */
-export const VIDEO_FETCH_TIMEOUT_MS = 180_000;
+/**
+ * A video on the feed is a Reel (added 2026-12-22). IG User Media reference, "Reel Specifications", read that day:
+ * "MOV or MP4 (MPEG-4 Part 14), no edit lists, moov atom at the front of the file", 3 seconds to 15 minutes, 300 MB.
+ * Also unconfirmed by a live publish. Codecs, frame rate, width and aspect are left to Meta: a file it cannot use
+ * shows up as a container in ERROR.
+ */
+export const REEL_VIDEO_MAX_BYTES = 300 * 1024 * 1024;
+export const REEL_VIDEO_MIN_SECONDS = 3;
+export const REEL_VIDEO_MAX_SECONDS = 15 * 60;
+/** The most a hosted file can be on each surface, which is what a fetch or an upload may read. */
+export const MAX_BYTES_BY_SURFACE = { feed: REEL_VIDEO_MAX_BYTES, story: STORY_VIDEO_MAX_BYTES } as const;
+/** Fetching up to 300 MB to hash it: about 4 minutes at 10 Mbit/s, so 5. */
+export const VIDEO_FETCH_TIMEOUT_MS = 300_000;
 
 /** A row's title is a private label on the queue screen, so its length is only about the layout. */
 export const TITLE_MAX_CHARS = 80;

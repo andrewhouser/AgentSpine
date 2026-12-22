@@ -10,10 +10,10 @@
  * What keeps a second public write small:
  * - The key is for one bucket that holds nothing else. It is not the bucket the kit's images or
  *   anything else is served from, so the worst this key can do is spoil pictures it uploaded.
- * - An object is named by its content, `uploads/<sha256>.jpg` (or `.mp4`/`.mov` for a Story's video, 2026-12-22). The same bytes always land on the
+ * - An object is named by its content, `uploads/<sha256>.jpg` (or `.mp4`/`.mov` for a video, 2026-12-22). The same bytes always land on the
  *   same name and nothing is ever replaced by different bytes, so a cached copy cannot be stale
  *   and an approved post's picture cannot change underneath it.
- * - Only a JPEG, or for a Story an MP4 or MOV, that passes the queue's own checks is uploaded.
+ * - Only a JPEG, or an MP4 or MOV (a Story's video or a Reel), that passes the queue's own checks is uploaded.
  * - There is no delete here. Removing a post leaves its picture in the bucket.
  *
  * An uploaded picture is public from the moment it lands, before anyone approves a post. That is
@@ -49,8 +49,8 @@ export type UploadResult = { ok: false; reason: string } | { ok: true; sha256: s
 /** R2 takes any region name and documents "auto"; S3 proper would need the bucket's own. */
 const REGION = "auto";
 const UPLOAD_TIMEOUT_MS = 60_000;
-/** Up to 100 MB on a home uplink: at 10 Mbit/s that is about 80 seconds, so a minute is not enough. */
-const VIDEO_UPLOAD_TIMEOUT_MS = 300_000;
+/** A Reel can be 300 MB: at 10 Mbit/s that is about 4 minutes, so 10. */
+const VIDEO_UPLOAD_TIMEOUT_MS = 600_000;
 
 const FIELDS = ["access_key_id", "bucket", "endpoint", "public_base", "secret_access_key"] as const;
 

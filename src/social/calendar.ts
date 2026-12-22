@@ -72,7 +72,7 @@ type RowStatus = "container" | "failed" | "pending" | "published" | "publishing"
 export interface Item {
   account: string;
   approved: boolean;
-  /** "Instagram", "Instagram Story", "Bluesky", "Threads". */
+  /** "Instagram", "Instagram Story", "Instagram Reel", "Bluesky", "Threads". */
   label: string;
   mode: Mode;
   permalink: null | string;
@@ -102,7 +102,7 @@ const iso = (d: Date): string => d.toISOString();
 const fromInstagram = (r: igQueue.QueueRow, mode: Mode): Item => ({
   account: r.account,
   approved: igQueue.isApproved(r),
-  label: r.surface === "story" ? "Instagram Story" : "Instagram",
+  label: r.surface === "story" ? "Instagram Story" : r.media_type === "video" ? "Instagram Reel" : "Instagram",
   mode,
   permalink: r.permalink,
   publishAt: r.publish_at,
@@ -140,7 +140,7 @@ const standing = (i: Item): { line: string; word: string } => {
   if (i.status === "published") return { line: "Posted.", word: "Posted" };
   if (i.status === "skipped") return { line: "Skipped: its window passed, or it was pulled by hand. It was not posted.", word: "Skipped" };
   if (i.status === "failed") return { line: "Failed: it gave up after errors and was not posted. The queue screen says why.", word: "Failed" };
-  if (i.mode === "off") return { line: `${i.label.replace(/ Story$/, "")} publishing is switched off in policy.json, so this will not be posted.`, word: "Switched off" };
+  if (i.mode === "off") return { line: `${i.label.replace(/ (Story|Reel)$/, "")} publishing is switched off in policy.json, so this will not be posted.`, word: "Switched off" };
   if (!i.approved) return { line: "Waiting for your approval on the queue screen. It will not be posted until then.", word: "Needs approval" };
   if (i.mode === "dry") return { line: "Approved, but publishing is a dry run, so this will not be posted.", word: "Dry run" };
   return { line: "Approved and scheduled.", word: "" };

@@ -140,7 +140,7 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
         </label>
       )}
       <label className={own.field}>
-        <span className={own.label}>{story ? "Image or video address (a public https link to a JPEG, or an MP4 or MOV)" : "Image address (a public https link to a JPEG)"}</span>
+        <span className={own.label}>"Image or video address (a public https link to a JPEG, or an MP4 or MOV)"</span>
         <input
           className={`${styles.input} ${styles.fullWidth}`}
           onChange={(e) => setImageUrl(e.target.value)}
@@ -150,7 +150,10 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
         />
         <span className={own.hint}>
           Instagram fetches the picture from this address itself, so it has to be hosted somewhere public first. Feed pictures must be between 4:5 and
-          1.91:1.{story && " A Story's video must be an MP4 or MOV of 3 to 60 seconds, at most 100 MB."}
+          1.91:1.{" "}
+          {story
+            ? "A Story's video must be an MP4 or MOV of 3 to 60 seconds, at most 100 MB."
+            : "A video on the feed goes out as a Reel: 3 seconds to 15 minutes, at most 300 MB, saved with “fast start” so its header is at the front."}
         </span>
         {/^https:\/\//.test(imageUrl.trim()) &&
           (looksLikeVideo(imageUrl) || (row?.mediaType === "video" && imageUrl.trim() === row.imageUrl) ? (
@@ -161,8 +164,8 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
       </label>
       {canUpload && (
         <label className={own.field}>
-          <span className={own.label}>{story ? "Or choose a JPEG or a video from this computer" : "Or choose a JPEG from this computer"}</span>
-          <input accept={story ? "image/jpeg,video/mp4,video/quicktime" : "image/jpeg"} className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0])} type="file" />
+          <span className={own.label}>"Or choose a JPEG or a video from this computer"</span>
+          <input accept="image/jpeg,video/mp4,video/quicktime" className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0])} type="file" />
           <span className={own.hint}>
             {uploading ? "Uploading…" : "It is uploaded to your image host and its address is filled in above. The file is public as soon as it uploads."}
           </span>
@@ -194,11 +197,12 @@ interface PostCardProps {
  */
 const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostCardProps) => {
   const story = r.surface === "story";
+  const video = r.mediaType === "video";
   const waiting = r.status === "pending";
   return (
     <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
       {r.imageUrl ? (
-        <a className={`${own.thumb} ${story ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title={r.mediaType === "video" ? "Open the video" : "Open the full picture"}>
+        <a className={`${own.thumb} ${story || video ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title={r.mediaType === "video" ? "Open the video" : "Open the full picture"}>
           {r.mediaType === "video" ? (
             <video aria-label={`The video for ${r.title}`} muted playsInline preload="metadata" src={thumbSrc(r)} />
           ) : (
@@ -210,8 +214,8 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
       )}
       <div className={own.main}>
         <div className={own.chips}>
-          <span className={own.chip}>{story ? "Story" : "Feed post"}</span>
-          {r.mediaType === "video" && <span className={own.chip}>Video</span>}
+          <span className={own.chip}>{story ? "Story" : video ? "Reel" : "Feed post"}</span>
+          {story && video && <span className={own.chip}>Video</span>}
           <span className={own.chip}>{STATUS_WORDS[r.status] ?? r.status}</span>
           {waiting && (
             <span className={`${own.chip} ${r.approved ? own.ok : own.warn}`}>

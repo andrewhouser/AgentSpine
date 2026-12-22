@@ -20,20 +20,20 @@
  *     upload here: the editor takes an https URL, fetches it once through the guarded fetch
  *     (public addresses only, capped at Instagram's 8 MB), and records the digest of what came
  *     back. The runner compares that digest again just before publishing, as it always has.
- *     A Story's address may name an MP4 or MOV instead (2026-12-22). Whether it is one is read off the
- *     bytes, so a feed post gets the 100 MB cap only on a Story; any video on the feed is refused.
+ *     The address may name an MP4 or MOV instead (2026-12-22): a Story's video, or on the feed a Reel.
+ *     Whether it is one is read off the bytes, never the name.
  */
 import { safeGet } from "../headsup/research/net.ts";
 import type { GetOpts, GetResult } from "../headsup/research/net.ts";
 import { rawDb } from "../memory/store.ts";
 import { captionCheck, contentHash, getRow, imageFactsOf, isApproved } from "./queue.ts";
 import type { MediaType, Outcome, QueueRow, Surface } from "./queue.ts";
-import { DEFAULT_WINDOW_MINUTES, IMAGE_MAX_BYTES, TITLE_MAX_CHARS, VIDEO_FETCH_TIMEOUT_MS, VIDEO_MAX_BYTES } from "./rules.ts";
+import { DEFAULT_WINDOW_MINUTES, MAX_BYTES_BY_SURFACE, TITLE_MAX_CHARS, VIDEO_FETCH_TIMEOUT_MS } from "./rules.ts";
 import { zonedToUtc } from "./time.ts";
 
 export interface Changes {
   caption?: string;
-  /** An https URL to a JPEG, or for a Story an MP4 or MOV. Fetched and checked before anything is stored. */
+  /** An https URL to a JPEG, or an MP4 or MOV (a Story's video, or a Reel). Fetched and checked before anything is stored. */
   imageUrl?: string;
   /** Local time in the row's zone, "YYYY-MM-DD HH:mm". The window keeps its length and moves with it. */
   publishLocal?: string;
@@ -69,13 +69,9 @@ const loadImage = async (rawUrl: string, surface: Surface, deps: EditDeps): Prom
     return { ok: false, reason: "the image address is not a URL" };
   }
   if (url.protocol !== "https:") return { ok: false, reason: "the image address must start with https://" };
-  // Only a Story can be a video, so only a Story is allowed the video's size and time.
-  const story = surface === "story";
-  const got = await (deps.get ?? safeGet)(url.toString(), {
-    maxBytes: story ? VIDEO_MAX_BYTES : IMAGE_MAX_BYTES,
-    onOverflow: "fail",
-    timeoutMs: story ? VIDEO_FETCH_TIMEOUT_MS : 30_000,
-  });
+  // Either surface may be a video (a Reel on the feed), so the fetch may read the most that surface's video can be.
+  // An image is still held to 8 MB by the checks that follow.
+  const got = await (deps.get ?? safeGet)(url.toString(), { maxBytes: MAX_BYTES_BY_SURFACE[surface], onOverflow: "fail", timeoutMs: VIDEO_FETCH_TIMEOUT_MS });
   if (!got.ok) return { ok: false, reason: `the image could not be fetched (${got.reason.slice(0, 120)})` };
   if (got.status < 200 || got.status >= 300) return { ok: false, reason: `the image address answered HTTP ${got.status}` };
   const facts = imageFactsOf(got.body, surface);

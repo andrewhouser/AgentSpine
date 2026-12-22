@@ -41,8 +41,8 @@ import {
   RECONCILE_NOTIFY_AFTER,
   RECONCILE_WAIT_MS,
   VIDEO_CONTAINER_LEAD_MS,
+  MAX_BYTES_BY_SURFACE,
   VIDEO_FETCH_TIMEOUT_MS,
-  VIDEO_MAX_BYTES,
 } from "./rules.ts";
 import { bearer } from "./token.ts";
 
@@ -178,7 +178,8 @@ const makeContext = (deps: RunnerDeps) => {
         const want = video ? /^video\/(mp4|quicktime)/i : /^image\/jpe?g/i;
         if (type && !want.test(type)) return { ok: false, reason: `the hosted ${what} is served as "${type.slice(0, 40)}", not ${video ? "video/mp4 or video/quicktime" : "image/jpeg"}` };
         const bytes = new Uint8Array(await res.arrayBuffer!());
-        if (bytes.length > (video ? VIDEO_MAX_BYTES : IMAGE_MAX_BYTES)) return { ok: false, reason: `the hosted ${what} is over ${video ? "100" : "8"} MB` };
+        const cap = video ? MAX_BYTES_BY_SURFACE[r.surface] : IMAGE_MAX_BYTES;
+        if (bytes.length > cap) return { ok: false, reason: `the hosted ${what} is over ${cap / 1048576} MB` };
         const sha = createHash("sha256").update(bytes).digest("hex");
         return sha === r.image_sha256 ? { ok: true } : { ok: false, reason: `the hosted ${what} is not the file that was approved (sha256 differs)` };
       } catch {
@@ -324,7 +325,7 @@ const makeContainer = async (deps: RunnerDeps, ctx: Context, r: QueueRow, now: D
 
   let containerId: string;
   try {
-    // A video row is a Story by construction (the queue refuses a feed video), and the API layer checks it again.
+    // A video on the feed goes out as a Reel and on a Story as a Story; the API layer decides which from `story`.
     const media = r.media_type === "video" ? { videoUrl: r.image_url! } : { imageUrl: r.image_url! };
     containerId = await ctx.client.createContainer(acct.userId, { caption: r.caption, ...media, story: r.surface === "story" });
   } catch (e) {

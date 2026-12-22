@@ -36,9 +36,12 @@ import {
   FEED_ASPECT_MAX,
   FEED_ASPECT_MIN,
   IMAGE_MAX_BYTES,
+  REEL_VIDEO_MAX_BYTES,
+  REEL_VIDEO_MAX_SECONDS,
+  REEL_VIDEO_MIN_SECONDS,
+  STORY_VIDEO_MAX_BYTES,
   STORY_VIDEO_MAX_SECONDS,
   STORY_VIDEO_MIN_SECONDS,
-  VIDEO_MAX_BYTES,
   WINDOW_MINUTES_BY_KIND,
 } from "./rules.ts";
 import { zonedLabel, zonedToUtc } from "./time.ts";
@@ -327,6 +330,9 @@ export const patch = (id: string, fields: Fields, now: Date = new Date()): void 
 // ---- describing a row to a person --------------------------------------------------------
 
 const SURFACE_LABEL: Record<Surface, string> = { feed: "feed post", story: "Story" };
+/** A video on the feed is a Reel, shown on the grid as well (`share_to_feed`). */
+const surfaceLabel = (r: QueueRow): string =>
+  r.surface === "feed" && r.media_type === "video" ? "Reel (also on the feed)" : (SURFACE_LABEL[r.surface] ?? r.surface);
 
 /**
  * A row in full, the way it is shown in the dry run and in the approval queue.
@@ -341,7 +347,7 @@ export const describeRow = (r: QueueRow): string => {
   const lines = [
     `${r.id}  [${r.status}]`,
     `  Account:   @${r.account}`,
-    `  Surface:   ${SURFACE_LABEL[r.surface] ?? r.surface}`,
+    `  Surface:   ${surfaceLabel(r)}`,
     `  Due:       ${due}`,
     `  Window:    not published after ${until}${r.require_live ? "; held until the stream status is live" : ""}`,
     `  ${r.media_type === "video" ? "Video:  " : "Image:  "}   ${r.image_url ?? "(no public URL yet)"}`,
@@ -431,6 +437,11 @@ export interface SeedPost {
   story_image?: null | string;
   /** An MP4 (or MOV) for the Story. When a post has one it is used in place of `story_image`. */
   story_video?: null | string;
+  /**
+   * An MP4 (or MOV) for the feed, which goes out as a Reel. Used in place of `image` on Instagram only: Bluesky and
+   * Threads still read `image`, so a post can be a Reel here and a picture there.
+   */
+  video?: null | string;
 }
 export interface SeedFile {
   account: string;
@@ -556,6 +567,26 @@ export const mp4Seconds = (buf: Uint8Array): null | number => {
   return walk(0, buf.length);
 };
 
+/**
+ * Whether the `moov` box comes before the media (`mdat`), as Meta requires of a Reel: a "fast start" file. Null when
+ * either is missing, which the length check already reports.
+ */
+export const mp4MoovFirst = (buf: Uint8Array): boolean | null => {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let i = 0;
+  while (i + 8 <= buf.length) {
+    let size = view.getUint32(i);
+    if (size === 1 && i + 16 <= buf.length) size = Number(view.getBigUint64(i + 8));
+    else if (size === 0) size = buf.length - i;
+    const type = String.fromCharCode(buf[i + 4], buf[i + 5], buf[i + 6], buf[i + 7]);
+    if (type === "moov") return true;
+    if (type === "mdat") return false;
+    if (size < 8) return null;
+    i += size;
+  }
+  return null;
+};
+
 const imageFacts = (file: string, surface: Surface): { kind: MediaType; problems: string[]; sha256: null | string } => {
   let buf: Buffer;
   try {
@@ -573,19 +604,27 @@ const imageFacts = (file: string, surface: Surface): { kind: MediaType; problems
 export const imageFactsOf = (buf: Uint8Array, surface: Surface): { kind: MediaType; problems: string[]; sha256: string } => {
   const sha256 = createHash("sha256").update(buf).digest("hex");
   if (isMp4(buf)) {
+    // A video on the feed goes out as a Reel, which has its own limits.
+    const reel = surface === "feed";
+    const what = reel ? "a Reel" : "a Story";
     const problems: string[] = [];
-    if (surface === "feed") problems.push("a video can only go out as a Story for now; a feed video (a Reel) is not built yet");
-    if (buf.length > VIDEO_MAX_BYTES) problems.push(`the video is ${(buf.length / 1048576).toFixed(0)} MB, over Instagram's 100 MB for a Story`);
+    const maxBytes = reel ? REEL_VIDEO_MAX_BYTES : STORY_VIDEO_MAX_BYTES;
+    if (buf.length > maxBytes) problems.push(`the video is ${(buf.length / 1048576).toFixed(0)} MB, over Instagram's ${maxBytes / 1048576} MB for ${what}`);
     const seconds = mp4Seconds(buf);
+    const [min, max] = reel ? [REEL_VIDEO_MIN_SECONDS, REEL_VIDEO_MAX_SECONDS] : [STORY_VIDEO_MIN_SECONDS, STORY_VIDEO_MAX_SECONDS];
     if (seconds == null) problems.push("the video's length could not be read (no movie header)");
-    else if (seconds < STORY_VIDEO_MIN_SECONDS || seconds > STORY_VIDEO_MAX_SECONDS + 0.05) {
-      problems.push(`the video is ${seconds.toFixed(1)} seconds, outside a Story's ${STORY_VIDEO_MIN_SECONDS} to ${STORY_VIDEO_MAX_SECONDS}`);
+    else if (seconds < min || seconds > max + 0.05) {
+      const span = reel ? `${min} seconds to ${max / 60} minutes` : `${min} to ${max}`;
+      problems.push(`the video is ${seconds.toFixed(1)} seconds, outside ${what}'s ${span}`);
+    }
+    if (reel && mp4MoovFirst(buf) === false) {
+      problems.push('the video\'s header is at the end of the file; a Reel needs it at the front (export it with "fast start" or "optimize for web")');
     }
     return { kind: "video", problems, sha256 };
   }
   const problems: string[] = [];
   const size = jpegSize(buf);
-  if (!size) problems.push(surface === "story" ? "the file is neither a JPEG nor an MP4 or MOV video, the formats a Story takes here" : "the image is not a JPEG, the only format Instagram accepts");
+  if (!size) problems.push("the file is not a JPEG, nor an MP4 or MOV video: the formats a post takes here");
   if (buf.length > IMAGE_MAX_BYTES) problems.push(`the image is ${(buf.length / 1048576).toFixed(1)} MB, over Instagram's 8 MB`);
   if (size && surface === "feed") {
     const ratio = size.width / size.height;
@@ -667,9 +706,9 @@ export const seed = (
       continue;
     }
 
-    const imagePath = String((surface === "story" ? (post.story_video || post.story_image) : post.image) ?? "");
+    const imagePath = String((surface === "story" ? (post.story_video || post.story_image) : (post.video || post.image)) ?? "");
     const rowProblems: string[] = [];
-    if (!imagePath) rowProblems.push(surface === "story" ? "the post has no Story image or video" : "the post has no image");
+    if (!imagePath) rowProblems.push(surface === "story" ? "the post has no Story image or video" : "the post has no image or video");
     const facts = imagePath ? imageFacts(path.join(o.kitDir, imagePath), surface) : { kind: "image" as const, problems: [], sha256: null };
     rowProblems.push(...facts.problems);
     // A Story carries no caption through the API, so none is stored: the row holds what will be sent.

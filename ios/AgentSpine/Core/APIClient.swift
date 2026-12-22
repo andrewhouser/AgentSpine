@@ -1360,7 +1360,7 @@ final class APIClient {
         _ = try await answerInstagram(id, action: "remove", body: [:], as: InstagramRemoved.self)
     }
 
-    /// Host a JPEG, or for a Story a video, and get its public address back (src/instagram/media.ts).
+    /// Host a JPEG, or a video (a Story's, or a Reel), and get its public address back (src/instagram/media.ts).
     /// The file is public as soon as this returns; nothing is queued or approved by it. The server
     /// reads what the file is off its bytes, so the type sent here is only a label.
     func uploadInstagramImage(_ file: Data, story: Bool, video: Bool = false) async throws -> InstagramUpload {
@@ -1368,8 +1368,8 @@ final class APIClient {
         req.httpMethod = "POST"
         req.setValue(video ? "video/mp4" : "image/jpeg", forHTTPHeaderField: "Content-Type")
         req.httpBody = file
-        // Up to 100 MB of video goes to the server and on to the host before the answer comes back.
-        req.timeoutInterval = video ? 600 : 120
+        // Up to 300 MB of video (a Reel) goes to the server and on to the host before the answer comes back.
+        req.timeoutInterval = video ? 900 : 120
         do {
             return try await send(req, as: InstagramUpload.self, using: longSession)
         } catch APIError.server(409, let reason) {

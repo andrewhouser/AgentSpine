@@ -88,7 +88,8 @@ console.log("\nthe image");
   asked.length = 0;
   const swapped = await e.editRow(ID, { imageUrl: "https://media.example.test/new/feed.jpg" }, deps);
   check("a new image is fetched once and its digest recorded", [swapped.ok, swapped.row.image_url, swapped.row.image_sha256, asked.length], [true, "https://media.example.test/new/feed.jpg", sha(NEW_FEED), 1]);
-  check("the fetch is capped at Instagram's 8 MB and fails past it", [asked[0].opts.maxBytes, asked[0].opts.onOverflow], [8 * 1024 * 1024, "fail"]);
+  // A feed address may be a Reel's video, so the fetch may read what one can be; an image is held to 8 MB after it.
+  check("the fetch is capped at a Reel's 300 MB and fails past it", [asked[0].opts.maxBytes, asked[0].opts.onOverflow], [300 * 1024 * 1024, "fail"]);
   check("the kit file is no longer named", [swapped.row.image_path, /no kit file/.test(q.describeRow(swapped.row))], ["", true]);
   check("the row can still be approved", [q.blockers(swapped.row), q.approve(ID, "test", NOW).ok], [[], true]);
   const http = await e.editRow(ID, { imageUrl: "http://media.example.test/new/feed.jpg" }, deps);

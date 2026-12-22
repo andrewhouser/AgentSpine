@@ -3694,8 +3694,9 @@ struct InstagramPost: Codable, Identifiable, Hashable {
     /// Finished one way or the other. Kept out of the way unless asked for.
     var isClosed: Bool { status == "published" || status == "skipped" }
     var isStory: Bool { surface == "story" }
-    /// A Story's video (2026-12-22). Only a Story can be one.
+    /// A video (2026-12-22): a Story's, or on the feed a Reel.
     var isVideo: Bool { mediaType == "video" }
+    var isReel: Bool { !isStory && isVideo }
     /// The picture, when its address is one the screen will load: https only, as on the web. Asked
     /// for by fingerprint, as the web's card does: a kit image is replaced in place at the same
     /// address and the old copy stays cached, so the screen showed a picture the queue no longer
@@ -3792,10 +3793,11 @@ nonisolated enum InstagramWords {
     static let storyAlone = "No caption: a Story is the picture alone."
     static let storyHint = "A Story is the image alone. Instagram's API takes no caption, link or sticker for one."
     static let titleLabel = "Title (for this page only, never posted)"
-    static let imageLabel = "Image address (a public https link to a JPEG)"
-    static let storyImageLabel = "Image or video address (a public https link to a JPEG, or an MP4 or MOV)"
+    static let imageLabel = "Image or video address (a public https link to a JPEG, or an MP4 or MOV)"
     static let storyVideoHint = "A Story's video must be an MP4 or MOV of 3 to 60 seconds, at most 100 MB."
+    static let reelVideoHint = "A video on the feed goes out as a Reel: 3 seconds to 15 minutes, at most 300 MB, saved with “fast start” so its header is at the front."
     static let video = "Video"
+    static let reel = "Reel"
     static let uploadHint = "It is uploaded to your image host and its address is filled in above. The file is public as soon as it uploads."
     static let holdForStream = "Hold it until the stream is live"
     static let approvedHint = "This post is approved. Changing anything but the title takes the approval away until you approve it again."
