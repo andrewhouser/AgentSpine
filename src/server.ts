@@ -112,9 +112,10 @@ import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from
 import { tick as instagramTick } from "./instagram/index.ts";
 import { credentialLine as socialCredentialLine, tick as socialTick } from "./social/index.ts";
 import * as socialQueue from "./social/queue.ts";
-import { PLATFORMS as SOCIAL_PLATFORMS } from "./social/rules.ts";
+import { CALENDAR_SYNC, PLATFORMS as SOCIAL_PLATFORMS } from "./social/rules.ts";
 import type { Platform as SocialPlatform } from "./social/rules.ts";
 import { modeOf as socialModeOf } from "./social/runner.ts";
+import { createCalendarSync, reportLine as socialCalendarLine } from "./social/calendar.ts";
 import * as igEdit from "./instagram/edit.ts";
 import * as igMedia from "./instagram/media.ts";
 import { IMAGE_MAX_BYTES } from "./instagram/rules.ts";
@@ -3218,6 +3219,22 @@ const sweepSocial = async (): Promise<void> => {
   }
 };
 setInterval(() => void sweepSocial(), 60_000).unref();
+// Queued posts on a Google calendar (docs/SOCIAL.md): code-only, and a no-op unless policy.json has an enabled
+// `socialCalendar` section that names one of google.write.calendars. Its own timer and its own try, so a
+// calendar problem can never hold up a post, and a line is logged only when it differs from the last one.
+const socialCalendar = createCalendarSync();
+let socialCalendarSaid = "";
+const sweepSocialCalendar = async (): Promise<void> => {
+  try {
+    const line = socialCalendarLine(await socialCalendar.pass(loadPolicy()));
+    if (line && line !== socialCalendarSaid) console.log(`  ${line}`);
+    socialCalendarSaid = line;
+  } catch (err) {
+    console.error("social calendar sweep error:", err instanceof Error ? err.message : err);
+  }
+};
+void sweepSocialCalendar();
+setInterval(() => void sweepSocialCalendar(), CALENDAR_SYNC.intervalMs).unref();
 // Flash cards that have come due earn one nudge a day.
 void sweepDueCards();
 setInterval(() => void sweepDueCards(), 10 * 60_000).unref();

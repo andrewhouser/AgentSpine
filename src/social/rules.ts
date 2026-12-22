@@ -80,3 +80,28 @@ export const API_TIMEOUT_MS = 30_000;
 export const THREADS_LIFETIME_MS = 60 * 86_400_000;
 export const THREADS_REFRESH_AFTER_DAYS = 7;
 export const TOKEN_WARN_DAYS = 10;
+
+/**
+ * The calendar of queued posts (src/social/calendar.ts; SPEC section 5, amendment of 2026-12-22).
+ *
+ * eventMinutes        how long each event is drawn. A post is an instant; fifteen minutes is the
+ *                     shortest block that is still readable in a week view.
+ * horizonDays         how far ahead a row gets an event. The plan is seeded a season at a time, and
+ *                     an event that far out would be rewritten many times before it mattered.
+ * intervalMs          how often the server looks. A pass with nothing changed reads two tables and
+ *                     calls nobody, so this is about how soon an approval shows, not about cost.
+ * maxWritesPerPass    the most events one pass creates or changes, so the first run after a seed is
+ *                     a few passes, not one burst of hundreds of calls.
+ * errorBackoffMs      after Google refuses or cannot be reached, wait this long before trying again.
+ * calendarCacheMs     how long the calendar's id is remembered before its name is looked up again.
+ * textChars           how much of the post's text goes in the event's description.
+ */
+export const CALENDAR_SYNC = {
+  calendarCacheMs: 60 * 60_000,
+  errorBackoffMs: 30 * 60_000,
+  eventMinutes: 15,
+  horizonDays: 60,
+  intervalMs: 5 * 60_000,
+  maxWritesPerPass: 30,
+  textChars: 600,
+};

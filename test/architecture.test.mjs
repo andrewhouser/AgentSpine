@@ -154,7 +154,9 @@ check("only config and auth name the write scopes", filesMatching(/\bGOOGLE_WRIT
 
 console.log("\nTHE GOOGLE WRITE TOKEN: WHO CAN REACH THE MODULE THAT HOLDS IT");
 // The draft tool joined them on 2026-11-25 (SPEC section 5, third amendment, CP2): Gmail drafts and timed events.
-check("only the three tools built for it import src/google/write.ts", filesMatching(/from\s+"[^"]*google\/write(\.ts)?"/), ["src/tools/calendar-write.ts", "src/tools/draft.ts", "src/tools/gmail-triage.ts"]);
+// The calendar of queued posts joined on 2026-12-22 (fourth amendment): code on a timer, with no tool in front of it.
+check("only the three tools built for it and the calendar of queued posts import src/google/write.ts", filesMatching(/from\s+"[^"]*google\/write(\.ts)?"/), ["src/social/calendar.ts", "src/tools/calendar-write.ts", "src/tools/draft.ts", "src/tools/gmail-triage.ts"]);
+check("no tool can reach the calendar of queued posts: only the server's timer runs it", filesMatching(/from\s+"[^"]*social\/calendar(\.ts)?"/).concat(filesMatching(/from\s+"\.\/calendar\.ts"/).filter((f) => f.startsWith("src/social/"))), ["src/server.ts"]);
 check("nothing imports it dynamically", filesMatching(/import\s*\(\s*["'`][^"'`]*google\/write/), []);
 
 console.log("\nTHE GOOGLE WRITE TOKEN: WHAT THE MODULE CANNOT DO");

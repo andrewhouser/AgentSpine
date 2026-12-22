@@ -14,7 +14,7 @@ records live in `docs/`; finished plans are in `docs/archive/` (history, not a t
 | Build loop (`run_command`, `git_write`, builder) | `docs/archive/PLAN-build-loop.md` (design record; all phases shipped) |
 | MCP client (remote MCP server tools) | `docs/MCP.md` |
 | Instagram publishing (queue, runner, insights, digest) | `docs/INSTAGRAM.md`: the design record and the setup steps. Dry run unless `policy.instagram.publish` is exactly `true` |
-| Bluesky and Threads publishing (queue, runner, text rule, credentials) | `docs/SOCIAL.md`. Its own table and modules (`src/social`, `src/bluesky`, `src/threads`); dry run unless `policy.<platform>.publish` is exactly `true` |
+| Bluesky and Threads publishing (queue, runner, text rule, credentials) | `docs/SOCIAL.md`. Its own table and modules (`src/social`, `src/bluesky`, `src/threads`); dry run unless `policy.<platform>.publish` is exactly `true`. Also the calendar of queued posts (`src/social/calendar.ts`), off unless `policy.socialCalendar` is on |
 | **What is left to do** (the only plan doc) | `docs/PLAN-open-work.md`. Update it in the same change as any work it lists. Do not start another PLAN doc. It holds only unfinished work: when an item is done, move its paragraph to `docs/archive/PLAN-open-work-done.md` (same section and label) |
 | Native Mac app, design system, the "spine" identity | `docs/archive/PLAN-native-apps-and-ui-refresh.md` (design record; built, leftovers are in `PLAN-open-work.md` section 5) |
 | Notifications: quiet hours, caps, weekly "what I sent you" review | `docs/archive/PLAN-outbox.md` (design record; phases 0-2 built, log-only until `OUTBOX_ENFORCE`; remaining phases in `PLAN-open-work.md` section 2. |
@@ -76,7 +76,8 @@ Server code changes need a dashboard restart (see README → "Updating & restart
   token whose scopes never widen. Writes use a **separate** token (`npm run auth -- write`) held only by
   `src/google/write.ts`: archive, label, trash, mark spam, all-day events on a named calendar
   (SPEC §5), and Gmail drafts and timed events with no attendees, for the
-  `draft` tool only and never for work-derived text (SPEC §5, third amendment). It has no send (not even a
+  `draft` tool and never for work-derived text (SPEC §5, third amendment), and for `src/social/calendar.ts`, which
+  keeps one event per queued social post on one named calendar (amendment of 2026-12-22). It has no send (not even a
   saved draft), no attendees or RSVP, no permanent delete and no calendar delete, so mail is still drafted,
   never sent. Don't add a send or delete function there, or use that token anywhere else,
   without a new recorded decision.

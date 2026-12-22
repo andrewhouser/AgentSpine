@@ -250,6 +250,12 @@ export interface Policy {
   bluesky?: { account: string; enabled: boolean; liveStatusUrl?: string; publish?: boolean };
   threads?: { account: string; enabled: boolean; liveStatusUrl?: string; publish?: boolean };
   /**
+   * Queued posts as events on one Google calendar (src/social/calendar.ts; SPEC section 5, amendment of
+   * 2026-12-22). Off unless `enabled` is exactly true, Google writes are on, and `calendar` is one of
+   * `google.write.calendars`. The calendar is never created, and an event is relabelled, never removed.
+   */
+  socialCalendar?: { calendar: string; enabled: boolean };
+  /**
    * MCP servers whose tools the agent may call (docs/MCP.md). Absent = denied, like every
    * other optional surface. The URL and the allowlist live here, written by a human; nothing
    * the model can call edits policy.json, so it cannot add a server.

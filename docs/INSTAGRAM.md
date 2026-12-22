@@ -294,6 +294,12 @@ own recorded decision. So the kit is for you to post by hand. If you want only t
 queue, add `slide-01.jpg` and the caption to your kit's `instagram-posts.json` and plan, host
 it and seed as in the setup steps above; it arrives as a pending row you approve like any other.
 
+## On your calendar
+
+Queued posts can show as events on a Google calendar of their own, one per row, kept in step as a row is
+approved, posted or skipped. It covers this queue and the Bluesky and Threads one, and is described once, in
+`docs/SOCIAL.md` ("The calendar of queued posts").
+
 ## Commands
 
 ```

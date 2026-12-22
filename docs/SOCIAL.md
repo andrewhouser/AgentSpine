@@ -106,6 +106,44 @@ runner posts approved rows at their slot, with the poster image and alt text.
     take back, with the list right on the way back. Not yet seen on either: the held Approve on
     these two channels.
 
+## The calendar of queued posts
+
+Added 2026-12-22 (SPEC section 5, amendment of that date). `src/social/calendar.ts` keeps one timed event
+per queue row on one Google calendar, for the Instagram queue as well as this one. It is code on the
+server's five-minute timer: no model, no tool.
+
+- **One event per row**, so a slot that posts to three places shows three events. The title says where and
+  what ("Bluesky: One hour out"), with its standing in front when it is not simply scheduled: "Needs
+  approval", "Dry run", "Posted", "Skipped", "Failed", "Switched off", "Removed". The description has the
+  post's text and, once posted, its link.
+- **Never two for one row, and never removed.** The write token cannot delete an event, so the event's id is
+  made from the row (Google answers a second create with 409, which is treated as "already there"), and a post that
+  is skipped or removed keeps its event, relabelled. An event you delete by hand stays deleted.
+- **What it remembers** is in its own table, `social_calendar_events`: the row, the event, and a hash of what
+  was last written. A pass that finds nothing changed calls nobody. Neither queue table knows about it.
+- **Only platforms that are switched on** get events, for posts up to 60 days ahead. At most 30 events are
+  written in one pass, soonest first, so the first run after a seed takes a few passes. After Google refuses
+  or the calendar is missing it waits 30 minutes. The numbers are `CALENDAR_SYNC` in `src/social/rules.ts`.
+- **A change you make in Google Calendar is overwritten** the next time the row changes. Edit the post on the
+  queue screen instead.
+- **Switching it on.** Make a calendar in Google Calendar (the name is yours; "Social posts" below). In
+  `policy.json`, add that name to `google.write.calendars`, keeping what is there, and add:
+
+  ```json
+  "socialCalendar": { "enabled": true, "calendar": "Social posts" }
+  ```
+
+  It needs `google.write.enabled` and the write token (`npm run auth -- write`), like every Google write.
+  Restart the dashboard; the log says `social calendar: N created`, or why not.
+- **Switching it off.** Remove the section or set `enabled` to false, and restart. The events stay; delete the
+  calendar in Google to clear them.
+- **A post you give another time** keeps its event, moved. The event's time is the instant the runner posts
+  at, shown in the row's zone.
+- **Not yet run against Google.** `test/social-calendar.test.mjs` fakes it. Resting on the fake alone: that
+  changing an event deleted by hand answers 404 or 410. Any other refusal ends the pass and is tried again in
+  30 minutes, soonest row first, so a row Google keeps refusing would hold up the ones after it; the log line
+  names the refusal.
+
 ## Setup (yours)
 
 1. **Accounts in policy.json.** Add, next to `instagram`:

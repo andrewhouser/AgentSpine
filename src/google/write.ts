@@ -8,6 +8,10 @@
  * Since 2026-11-25 (SPEC section 5, third amendment, PLAN-open-work CP2) it can also save a Gmail DRAFT and put a
  * TIMED event, with no attendees, on a named calendar. A draft sits in Drafts until you send it yourself.
  *
+ * Since 2026-12-22 (SPEC section 5, fourth amendment) src/social/calendar.ts uses the timed event too, to keep one
+ * event per queued social post on a named calendar. For that an event may be created under an id the caller
+ * chose, so a create that timed out can be sent again without leaving a second event that nothing here could remove.
+ *
  * What is deliberately NOT here, and must not be added without a new decision recorded in SPEC.md:
  *   - sending, replying or forwarding, including sending a saved draft (`drafts/send`). gmail.modify technically
  *     allows a send, so the guarantee is this file: there is no function that sends, and nothing else in the repo
@@ -49,6 +53,18 @@ const accessToken = async (): Promise<string> => {
   return (await res.json()).access_token;
 };
 
+/**
+ * A refusal from Google, with its status. Still a GoogleAuthError, so every caller that reports one keeps working;
+ * the status is for the caller that must tell "already there" (409) and "gone" (404, 410) from a failure.
+ */
+export class GoogleHttpError extends GoogleAuthError {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 const call = async (method: "GET" | "PATCH" | "POST", url: string, body?: unknown): Promise<any> => {
   const token = await accessToken();
   const res = await fetch(url, {
@@ -57,7 +73,7 @@ const call = async (method: "GET" | "PATCH" | "POST", url: string, body?: unknow
     method,
     signal: AbortSignal.timeout(30_000),
   });
-  if (!res.ok) throw new GoogleAuthError(`Google API HTTP ${res.status} for ${method} ${url.replace(/\?.*/, "")}`);
+  if (!res.ok) throw new GoogleHttpError(`Google API HTTP ${res.status} for ${method} ${url.replace(/\?.*/, "")}`, res.status);
   return res.status === 204 ? {} : res.json();
 };
 
@@ -187,6 +203,12 @@ export const createAllDayEvent = async (calendarId: string, e: NewAllDayEvent): 
 
 export interface NewTimedEvent {
   description?: string;
+  /**
+   * An id chosen by the caller: Calendar takes a to v and 0 to 9, 5 to 1024 characters, unique in the calendar
+   * (events.insert, read 2026-12-22). Sending the same id twice makes one event, which matters here because
+   * there is no delete to clean up a second one.
+   */
+  id?: string;
   location?: string;
   minutes: number;
   /** Local wall time, YYYY-MM-DDTHH:MM, read in `timeZone`. */
@@ -198,6 +220,9 @@ export interface NewTimedEvent {
 const TIMED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 /** A wall-clock time plus minutes, still as wall-clock time: both ends are read in the same time zone. */
+const EVENT_ID = /^[a-v0-9]{5,1024}$/;
+const clampMinutes = (minutes: number): number => Math.max(5, Math.min(12 * 60, Math.round(minutes)));
+
 const addMinutes = (start: string, minutes: number): string => {
   const d = new Date(`${start}:00Z`);
   d.setUTCMinutes(d.getUTCMinutes() + minutes);
@@ -207,25 +232,38 @@ const addMinutes = (start: string, minutes: number): string => {
 /**
  * Put a timed event on a calendar. There is no attendees field and Google is told to send no updates, because an
  * attendee gets an invitation email, which is a send. The calendar must already exist; this never creates one.
+ *
+ * With an `id`, Google answers 409 when that event is already there ("The requested identifier already exists").
+ * That is reported as `existed`, not thrown: the caller's next step is an update, which is what Google advises.
  */
-export const createTimedEvent = async (calendarId: string, e: NewTimedEvent): Promise<{ id: string }> => {
+export const createTimedEvent = async (calendarId: string, e: NewTimedEvent): Promise<{ existed?: true; id: string }> => {
   if (!TIMED.test(e.start)) throw new Error("an event needs a start like 2026-12-02T15:00");
-  const minutes = Math.max(5, Math.min(12 * 60, Math.round(e.minutes)));
-  const created = await call("POST", `${CAL}/${encodeURIComponent(calendarId)}/events?sendUpdates=none`, {
-    ...(e.description ? { description: e.description } : {}),
-    end: { dateTime: `${addMinutes(e.start, minutes)}:00`, timeZone: e.timeZone },
-    ...(e.location ? { location: e.location } : {}),
-    start: { dateTime: `${e.start}:00`, timeZone: e.timeZone },
-    summary: e.title,
-  });
-  return { id: String(created.id) };
+  if (e.id !== undefined && !EVENT_ID.test(e.id)) throw new Error("an event id may hold only a to v and 0 to 9, five characters or more");
+  const minutes = clampMinutes(e.minutes);
+  try {
+    const created = await call("POST", `${CAL}/${encodeURIComponent(calendarId)}/events?sendUpdates=none`, {
+      ...(e.description ? { description: e.description } : {}),
+      end: { dateTime: `${addMinutes(e.start, minutes)}:00`, timeZone: e.timeZone },
+      ...(e.id ? { id: e.id } : {}),
+      ...(e.location ? { location: e.location } : {}),
+      start: { dateTime: `${e.start}:00`, timeZone: e.timeZone },
+      summary: e.title,
+    });
+    return { id: String(created.id) };
+  } catch (err) {
+    if (e.id && err instanceof GoogleHttpError && err.status === 409) return { existed: true, id: e.id };
+    throw err;
+  }
 };
 
-/** Change an existing event's title, date or description. Anything left out is left alone. */
+/**
+ * Change an existing event's title, date, time or description. Anything left out is left alone. `date` moves an
+ * all-day event and `when` a timed one: give one or neither.
+ */
 export const updateEvent = async (
   calendarId: string,
   eventId: string,
-  patch: { date?: string; description?: string; title?: string },
+  patch: { date?: string; description?: string; title?: string; when?: { minutes: number; start: string; timeZone: string } },
 ): Promise<void> => {
   const body: Record<string, unknown> = {};
   if (patch.title !== undefined) body.summary = patch.title;
@@ -233,6 +271,11 @@ export const updateEvent = async (
   if (patch.date !== undefined) {
     body.start = { date: patch.date };
     body.end = { date: nextDay(patch.date) };
+  }
+  if (patch.when !== undefined) {
+    if (!TIMED.test(patch.when.start)) throw new Error("an event needs a start like 2026-12-02T15:00");
+    body.start = { dateTime: `${patch.when.start}:00`, timeZone: patch.when.timeZone };
+    body.end = { dateTime: `${addMinutes(patch.when.start, clampMinutes(patch.when.minutes))}:00`, timeZone: patch.when.timeZone };
   }
   await call("PATCH", `${CAL}/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, body);
 };

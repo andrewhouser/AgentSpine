@@ -524,6 +524,36 @@ is to keep it.
 >   have drafts go straight to Gmail (and events straight onto the calendar) from a chat.
 > - **Still not done, and waiting on N2's live baseline:** sending, and answering invitations.
 
+> ### Amendment, 2026-12-22: queued social posts as events on one calendar
+>
+> Your decision, asked for in chat: every scheduled Instagram, Bluesky and Threads post shows on a Google
+> calendar of its own. This is the fourth use of the write token and the first that no tool stands in front of.
+>
+> - **No new scope and no new kind of write.** It is the timed event of the third amendment, with no
+>   attendees and `sendUpdates=none`. `src/google/write.ts` gains two things for it: an event may be created
+>   under an id the caller chose, and an existing timed event's start may be changed. Still no send, no
+>   attendees, no calendar delete, no creating a calendar.
+> - **Who may call it.** `src/social/calendar.ts`, run by the server on a timer (every five minutes). It is
+>   code only: no model reads or writes anything here, no tool imports it, and the architecture test pins both.
+> - **Off unless policy says so three times.** `socialCalendar.enabled` is exactly `true`, `google.write.enabled`
+>   is on, and `socialCalendar.calendar` is one of `google.write.calendars`. The calendar is never created.
+> - **One event per queue row, and never two.** There is no delete to remove a second copy, so each event is
+>   created under an id made from its row. Google answers a second create of the same id with 409, and a
+>   create that timed out is sent again and found. (Its documentation says a collision may not always be
+>   caught at creation time; that has not been seen and cannot be tested from here.)
+> - **An event is relabelled, never removed.** Approved, dry run, posted, skipped, failed, switched off,
+>   removed from the queue: the title says which. An event you delete by hand in Google stays deleted.
+> - **The way out.** Take `socialCalendar` out of `policy.json` (or set `enabled` to false) and restart: writing
+>   stops and the events stay. Deleting the calendar in Google clears them, which is why it is a calendar of its own.
+> - **What goes to Google:** the post's text, account and slot. It is text you wrote to be published; nothing
+>   from mail, meetings, files or a project is read on this path.
+> - **Limits, in code** (`CALENDAR_SYNC` in `src/social/rules.ts`): 30 writes a pass, posts up to 60 days ahead,
+>   30 minutes' wait after Google refuses.
+> - **Not yet run against Google.** Tested with Google faked; the first pass on the Mini is the first live one.
+>   Two things rest on the fake alone: that a change to an event deleted by hand answers 404 or 410, and that
+>   nothing else fails for one row only. Any other refusal ends the pass and is tried again in 30 minutes,
+>   soonest row first, so one row Google keeps refusing would hold up the rows after it.
+
 ## 6. Cross-cutting — earn trust as it acts more  ✅ **BUILT**
 
 > **Status: done — all four bullets.**

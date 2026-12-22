@@ -64,7 +64,8 @@ Nothing below has run against real systems yet.
 7. Today's Behind list shows exceptions and findings only (built 2026-12-12; web, iPhone and Mac). Two steps are yours, on the Mini after `update.sh`: `npm run watcher remove inbox-cleanup` then `npm run watcher add inbox-cleanup`, so the cleanup stops notifying with counts and notifies only when something needs you; and, after the restart that loads `mlx_fit_models` (2026-12-17), replace the "MLX Model Release" job's text (schedule 3, your own text) with the `model-releases` starter's, so it measures sizes in code and compares against `LOCAL_MODEL` instead of guessing (the job keeps its state key, `watch:mlx-fit-models`). Not yet seen against real runs: a finding row from a real `notify`, and an overdue row.
 
 Never exercised against real services: Google Calendar reads, web search and retailer pages for Heads-up,
-AeroDataBox, TomTom, APNs delivery of the Heads-up categories, Gmail and Calendar writes, the Instagram API's two writes (its reads were exercised on 2026-12-11), every Bluesky and Threads call.
+AeroDataBox, TomTom, APNs delivery of the Heads-up categories, Gmail and Calendar writes, the Instagram API's two writes (its reads were exercised on 2026-12-11), every Bluesky and Threads call,
+the calendar of queued posts (`docs/SOCIAL.md`, built 2026-12-22 and off until `socialCalendar` is in `policy.json`).
 
 ---
 
