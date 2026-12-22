@@ -474,9 +474,9 @@ Not verified, because nothing has been published through the API yet:
   a frame of the video cannot be chosen by its time (`thumb_offset` is not built), and a cover's
   colour space is left to Meta, which converts it. A long Reel is held in memory whole while it is
   hashed (up to 300 MB). A list row on iPhone and Mac shows a video as a tile, not a frame of it,
-  unless the Reel has a cover. A kit cover whose file was never found has no address, so the
-  editor's cover field shows empty for it; seed again with the file in place, or drop `cover`
-  from the kit.
+  unless the Reel has a cover. A kit cover seeded without a hosting base URL has no address, so
+  the editor's cover field shows empty for it and cannot take it off; seed again with the base
+  URL. If that row was also changed by hand, a seed leaves it alone: delete the row and seed again.
 
 - The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, by a held button,
   with the hash of the post on screen. Since 2026-12-11 they show what the dashboard's cards show (picture, title,

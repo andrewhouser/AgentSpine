@@ -10,7 +10,7 @@
  *
  *   1. Approval is of the exact content, not of the slot. `approved_hash` is a digest of the
  *      account, surface, caption, image URL, image bytes and timing as they were when a person
- *      said yes. Re-seeding with a changed caption or a re-rendered image changes the digest
+ *      said yes, and of a Reel's cover (its URL and bytes) when it has one. Re-seeding with a changed caption or a re-rendered image changes the digest
  *      and the approval is void, so nobody ever publishes something that was edited after it
  *      was read.
  *   2. Status only moves by compare-and-set (`transition`). The step from "container made" to
