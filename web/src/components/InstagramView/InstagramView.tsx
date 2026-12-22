@@ -24,6 +24,9 @@ const isClosed = (r: InstagramQueueRow): boolean => r.status === "published" || 
 const thumbSrc = (r: InstagramQueueRow): string =>
   r.imageUrl && r.imageSha256 ? `${r.imageUrl}${r.imageUrl.includes("?") ? "&" : "?"}v=${r.imageSha256.slice(0, 12)}` : (r.imageUrl ?? "");
 
+/** An address that names an MP4 or MOV: what an upload or the kit gives a Story's video. Only for the editor's preview. */
+const looksLikeVideo = (url: string): boolean => /\.(mp4|mov)($|[?#])/i.test(url.trim());
+
 const STATUS_WORDS: Record<string, string> = {
   container: "being prepared",
   failed: "failed",
@@ -137,7 +140,7 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
         </label>
       )}
       <label className={own.field}>
-        <span className={own.label}>Image address (a public https link to a JPEG)</span>
+        <span className={own.label}>{story ? "Image or video address (a public https link to a JPEG, or an MP4 or MOV)" : "Image address (a public https link to a JPEG)"}</span>
         <input
           className={`${styles.input} ${styles.fullWidth}`}
           onChange={(e) => setImageUrl(e.target.value)}
@@ -147,16 +150,21 @@ const Editor = ({ canUpload, onClose, onSaved, row }: EditorProps) => {
         />
         <span className={own.hint}>
           Instagram fetches the picture from this address itself, so it has to be hosted somewhere public first. Feed pictures must be between 4:5 and
-          1.91:1.
+          1.91:1.{story && " A Story's video must be an MP4 or MOV of 3 to 60 seconds, at most 100 MB."}
         </span>
-        {/^https:\/\//.test(imageUrl.trim()) && <img alt="" className={own.preview} src={imageUrl.trim()} />}
+        {/^https:\/\//.test(imageUrl.trim()) &&
+          (looksLikeVideo(imageUrl) || (row?.mediaType === "video" && imageUrl.trim() === row.imageUrl) ? (
+            <video className={own.preview} controls muted playsInline preload="metadata" src={imageUrl.trim()} />
+          ) : (
+            <img alt="" className={own.preview} src={imageUrl.trim()} />
+          ))}
       </label>
       {canUpload && (
         <label className={own.field}>
-          <span className={own.label}>Or choose a JPEG from this computer</span>
-          <input accept="image/jpeg" className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0])} type="file" />
+          <span className={own.label}>{story ? "Or choose a JPEG or a video from this computer" : "Or choose a JPEG from this computer"}</span>
+          <input accept={story ? "image/jpeg,video/mp4,video/quicktime" : "image/jpeg"} className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0])} type="file" />
           <span className={own.hint}>
-            {uploading ? "Uploading…" : "It is uploaded to your image host and its address is filled in above. The picture is public as soon as it uploads."}
+            {uploading ? "Uploading…" : "It is uploaded to your image host and its address is filled in above. The file is public as soon as it uploads."}
           </span>
         </label>
       )}
@@ -190,8 +198,12 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
   return (
     <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
       {r.imageUrl ? (
-        <a className={`${own.thumb} ${story ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title="Open the full picture">
-          <img alt={`The picture for ${r.title}`} loading="lazy" src={thumbSrc(r)} />
+        <a className={`${own.thumb} ${story ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title={r.mediaType === "video" ? "Open the video" : "Open the full picture"}>
+          {r.mediaType === "video" ? (
+            <video aria-label={`The video for ${r.title}`} muted playsInline preload="metadata" src={thumbSrc(r)} />
+          ) : (
+            <img alt={`The picture for ${r.title}`} loading="lazy" src={thumbSrc(r)} />
+          )}
         </a>
       ) : (
         <div className={`${own.thumb} ${own.noImage} ${story ? own.story : ""}`}>No picture yet</div>
@@ -199,6 +211,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
       <div className={own.main}>
         <div className={own.chips}>
           <span className={own.chip}>{story ? "Story" : "Feed post"}</span>
+          {r.mediaType === "video" && <span className={own.chip}>Video</span>}
           <span className={own.chip}>{STATUS_WORDS[r.status] ?? r.status}</span>
           {waiting && (
             <span className={`${own.chip} ${r.approved ? own.ok : own.warn}`}>

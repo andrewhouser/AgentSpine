@@ -67,16 +67,16 @@ console.log("the accounts a token was given");
 console.log("\ncreate a container");
 {
   const f = meta({ body: { id: "C100" }, status: 200 });
-  const id = await client(f).createImageContainer("1784", { caption: "Hello\n#breaks", imageUrl: "https://media.example.test/a.jpg" });
+  const id = await client(f).createContainer("1784", { caption: "Hello\n#breaks", imageUrl: "https://media.example.test/a.jpg" });
   check("returns the container id", id, "C100");
   check("POST /{ig-id}/media", [f.calls[0].method, f.calls[0].url], ["POST", "https://graph.facebook.com/v27.0/1784/media"]);
   check("body is image_url and caption, verbatim", f.calls[0].body, { image_url: "https://media.example.test/a.jpg", caption: "Hello\n#breaks" });
   check("JSON content type", f.calls[0].headers["Content-Type"], "application/json");
   const s = meta({ body: { id: "C101" }, status: 200 });
-  await client(s).createImageContainer("1784", { caption: "ignored", imageUrl: "https://media.example.test/s.jpg", story: true });
+  await client(s).createContainer("1784", { caption: "ignored", imageUrl: "https://media.example.test/s.jpg", story: true });
   check("a Story sends media_type STORIES and no caption", s.calls[0].body, { image_url: "https://media.example.test/s.jpg", media_type: "STORIES" });
   const bad = meta({ body: { id: "C1" }, status: 200 });
-  const e = await caught(client(bad).createImageContainer("1784/../me", { imageUrl: "https://x.test/a.jpg" }));
+  const e = await caught(client(bad).createContainer("1784/../me", { imageUrl: "https://x.test/a.jpg" }));
   check("an account id that is not an id is refused before any request", [e instanceof InstagramApiError, bad.calls.length], [true, 0]);
 }
 

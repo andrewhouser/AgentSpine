@@ -797,11 +797,12 @@ export const api = {
       method: "POST",
     });
   },
-  /** Host a JPEG chosen in the post editor and get back its public address (src/instagram/media.ts). */
+  /** Host a JPEG, or for a Story an MP4, chosen in the post editor and get back its public address (src/instagram/media.ts). */
   uploadInstagramImage: (file: Blob, surface: "feed" | "story") =>
     request<{ sha256: string; url: string }>(`/api/instagram/upload?${new URLSearchParams({ surface })}`, {
       body: file,
-      headers: { "Content-Type": "image/jpeg" },
+      // The server reads what the file is off its bytes; the type is only a label here.
+      headers: { "Content-Type": file.type || "application/octet-stream" },
       method: "POST",
     }),
   upsertClient: (fields: {

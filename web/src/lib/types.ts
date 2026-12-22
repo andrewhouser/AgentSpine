@@ -1188,6 +1188,8 @@ export interface InstagramQueueRow {
   imageUrl: null | string;
   kind: string;
   lastError: null | string;
+  /** What the file at `imageUrl` is, read off its bytes. A video is only ever a Story. */
+  mediaType: "image" | "video";
   note: null | string;
   permalink: null | string;
   publishAt: string;

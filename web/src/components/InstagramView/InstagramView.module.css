@@ -28,7 +28,8 @@
   aspect-ratio: 9 / 16;
 }
 
-.thumb img {
+.thumb img,
+.thumb video {
   display: block;
   height: 100%;
   object-fit: cover;

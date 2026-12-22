@@ -40,6 +40,9 @@ import {
   MAX_PUBLISHES_PER_DAY,
   RECONCILE_NOTIFY_AFTER,
   RECONCILE_WAIT_MS,
+  VIDEO_CONTAINER_LEAD_MS,
+  VIDEO_FETCH_TIMEOUT_MS,
+  VIDEO_MAX_BYTES,
 } from "./rules.ts";
 import { bearer } from "./token.ts";
 
@@ -93,7 +96,7 @@ export const intentOf = (r: QueueRow, now: Date): Intent => {
   const due = Date.parse(r.publish_at);
   if (r.status === "container") return r.expedite || t >= due ? "publish" : "wait";
   // A "live now" row gets no early container: whether there is a stream is only known at the slot.
-  const containerAt = r.require_live ? due : due - CONTAINER_LEAD_MS;
+  const containerAt = r.require_live ? due : due - (r.media_type === "video" ? VIDEO_CONTAINER_LEAD_MS : CONTAINER_LEAD_MS);
   return r.expedite || t >= containerAt ? "container" : "wait";
 };
 
@@ -164,19 +167,22 @@ const makeContext = (deps: RunnerDeps) => {
           return { ok: false as const, reason: `could not read the publishing limit (${errText(e)})` };
         }
       })()),
-    /** Is the file at the public URL the one that was approved? */
+    /** Is the file at the public URL the one that was approved? A Story's video is checked the same way, bytes and all. */
     image: async (r: QueueRow): Promise<Check<object>> => {
+      const video = r.media_type === "video";
+      const what = video ? "video" : "image";
       try {
-        const res = await doFetch(r.image_url!, { signal: AbortSignal.timeout(30_000) });
-        if (!res.ok) return { ok: false, reason: `the hosted image answered HTTP ${res.status}` };
+        const res = await doFetch(r.image_url!, { signal: AbortSignal.timeout(video ? VIDEO_FETCH_TIMEOUT_MS : 30_000) });
+        if (!res.ok) return { ok: false, reason: `the hosted ${what} answered HTTP ${res.status}` };
         const type = res.headers?.get("content-type") ?? "";
-        if (type && !/^image\/jpe?g/i.test(type)) return { ok: false, reason: `the hosted image is served as "${type.slice(0, 40)}", not image/jpeg` };
+        const want = video ? /^video\/(mp4|quicktime)/i : /^image\/jpe?g/i;
+        if (type && !want.test(type)) return { ok: false, reason: `the hosted ${what} is served as "${type.slice(0, 40)}", not ${video ? "video/mp4 or video/quicktime" : "image/jpeg"}` };
         const bytes = new Uint8Array(await res.arrayBuffer!());
-        if (bytes.length > IMAGE_MAX_BYTES) return { ok: false, reason: "the hosted image is over 8 MB" };
+        if (bytes.length > (video ? VIDEO_MAX_BYTES : IMAGE_MAX_BYTES)) return { ok: false, reason: `the hosted ${what} is over ${video ? "100" : "8"} MB` };
         const sha = createHash("sha256").update(bytes).digest("hex");
-        return sha === r.image_sha256 ? { ok: true } : { ok: false, reason: "the hosted image is not the file that was approved (sha256 differs)" };
+        return sha === r.image_sha256 ? { ok: true } : { ok: false, reason: `the hosted ${what} is not the file that was approved (sha256 differs)` };
       } catch {
-        return { ok: false, reason: "the hosted image could not be fetched" };
+        return { ok: false, reason: `the hosted ${what} could not be fetched` };
       }
     },
   };
@@ -318,7 +324,9 @@ const makeContainer = async (deps: RunnerDeps, ctx: Context, r: QueueRow, now: D
 
   let containerId: string;
   try {
-    containerId = await ctx.client.createImageContainer(acct.userId, { caption: r.caption, imageUrl: r.image_url!, story: r.surface === "story" });
+    // A video row is a Story by construction (the queue refuses a feed video), and the API layer checks it again.
+    const media = r.media_type === "video" ? { videoUrl: r.image_url! } : { imageUrl: r.image_url! };
+    containerId = await ctx.client.createContainer(acct.userId, { caption: r.caption, ...media, story: r.surface === "story" });
   } catch (e) {
     // An unpublished container is inert and expires by itself, so making another is always safe.
     const attempts = r.attempts + 1;
@@ -344,7 +352,7 @@ const publish = async (deps: RunnerDeps, ctx: Context, r: QueueRow, now: Date): 
     q.patch(r.id, { last_error: errText(e) }, now);
     return `could not read the container's status (${errText(e)}); will try again`;
   }
-  if (status.statusCode === "IN_PROGRESS") return "Instagram is still preparing the image";
+  if (status.statusCode === "IN_PROGRESS") return `Instagram is still preparing the ${r.media_type === "video" ? "video" : "image"}`;
   if (status.statusCode === "PUBLISHED") {
     // Not sent by this row's own recorded attempt, yet Meta says it is out. Believe Meta.
     return markPublished(ctx, r, "container", await recoverMediaId(ctx, r, acct.userId), now, now);

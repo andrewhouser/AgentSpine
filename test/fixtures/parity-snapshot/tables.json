@@ -344,7 +344,8 @@
       "created TEXT NOT NULL",
       "updated TEXT NOT NULL",
       "title TEXT",
-      "edited_at TEXT"
+      "edited_at TEXT",
+      "media_type TEXT NOT NULL DEFAULT 'image'"
     ],
     "kn_claims": [
       "id INTEGER PK1",

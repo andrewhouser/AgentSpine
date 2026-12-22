@@ -117,6 +117,34 @@ and a second credential, so it is recorded here (`src/instagram/media.ts`):
 - **Off unless the file exists.** Without `r2-upload.json` in the config directory the editor
   offers the address field alone.
 
+### 2026-12-22: a Story may be a video
+
+The owner posts MP4 Stories. A Story's file may now be an MP4 or a MOV as well as a JPEG. It is the
+same write as before, not a new one: `createImageContainer` became `createContainer`, which sends
+`video_url` in place of `image_url` to the same `POST /{ig-id}/media` with `media_type: STORIES`.
+What keeps it as safe as the image path:
+
+- **What a file is comes from its bytes**, never its name: an `ftyp` box makes it a video, and the
+  row records `media_type` (`image` or `video`; a column with a migration, every older row an
+  image). The bytes are pinned by `image_sha256` as before, so the type is not in the content hash
+  and no earlier approval was voided by it. The `image_*` columns name a video too.
+- **Stories only.** A feed video would be a Reel, a different container that is not built. A video
+  on the feed is a problem on its row and can never be approved; `createContainer` refuses one too.
+- **Meta's Story limits are checked before approval**: 3 to 60 seconds (read from the movie header,
+  wherever in the file it sits) and at most 100 MB (`rules.ts`). They come from Meta's reference
+  and were not confirmed by a live publish. Codecs and frame rate are not checked here; a file Meta
+  cannot use shows up as a container in `ERROR`, which is remade and then fails as any other.
+- **The runner checks the hosted copy as it does an image**: served as `video/mp4` or
+  `video/quicktime`, and the same sha256. The fetch is allowed 3 minutes.
+- **Its container is made 15 minutes before the slot**, not 5, because Meta transcodes a video and
+  the container reads `IN_PROGRESS` until it can be published. The runner already waited on that.
+  A "live now" Story still waits for its slot, so its video may go out a few minutes late.
+- **The kit names it as `story_video`**, which is used in place of `story_image`. The Bluesky and
+  Threads queues do not read it, so a live-now post with only a video gets no image there.
+- **The editor and the picker take one for a Story**, on web, iPhone and Mac. An upload is hosted as
+  `uploads/<sha256>.mp4` or `.mov` with its own content type. The phone's library hands over a MOV,
+  sent byte for byte; nothing is re-encoded on the device.
+
 ## How it works
 
 | Piece | File | What it does |
@@ -144,7 +172,8 @@ sent and its outcome is not recorded), `published`, `skipped`, `failed`.
 
 Seeding reads the kit's `instagram-posts.json` and a plan of dated occurrences
 (`instagram-plan.json`, next to it). Every row arrives unapproved: the `approved` field in the
-kit's JSON is ignored. Seeding checks each image (JPEG, under 8 MB, feed aspect 4:5 to 1.91:1)
+kit's JSON is ignored. Seeding checks each image (JPEG, under 8 MB, feed aspect 4:5 to 1.91:1),
+each Story video (MP4 or MOV, 3 to 60 seconds, under 100 MB, Stories only)
 and each caption (2200 characters, 30 hashtags, 20 mentions), and a row with a problem cannot be
 approved. Seeding never rewrites a row that has left `pending`.
 
@@ -329,6 +358,8 @@ every call.
 Things to know:
 
 - JPEG is the only image format. 8 MB. The image URL must be public; Meta fetches it.
+- A Story's video is MP4 or MOV, 3 to 60 seconds, at most 100 MB, sent as `video_url` (read
+  2026-12-22, not yet confirmed by a publish). A feed video is a Reel (`media_type: REELS`).
 - Stories cannot carry link, poll or location stickers through the API. The calendar's "Live now
   with a link sticker" therefore stays a by-hand post unless you accept it without the sticker.
 - The docs disagree with themselves on the publishing limit (50 in three places, 100 in one). The
@@ -347,7 +378,8 @@ fields, and insights for a feed post and for a Story with the metric lists in `r
 
 Not verified, because nothing has been published through the API yet:
 
-- Creating a container, reading its status, and publishing it.
+- Creating a container, reading its status, and publishing it. A video Story (2026-12-22) has
+  only run against a mock, including how long Meta takes to transcode one.
 - The error codes the runner treats specially (container not ready, container gone, quota).
 - Whether `GET /{ig-id}/media` honours `since`, which is only used to find a post after a publish
   whose answer was lost. That path fails safe: the post is still recorded as published, without
@@ -360,6 +392,8 @@ Not verified, because nothing has been published through the API yet:
 - Pictures hosted from the editor are never cleaned up. A post that is deleted, or a picture that is replaced
   before saving, leaves its object in the bucket.
 - The image host was written for and tested against Cloudflare R2 only (region `auto`, path-style address).
+- Video is for Stories only: no Reels, and no video on Bluesky or Threads yet. A Story video's codec and frame rate
+  are not checked before approval. A list row on iPhone and Mac shows a video as a tile, not a frame of it.
 
 - The iPhone and Mac queue screens (2026-11-29) approve one post at a time from its own page, by a held button,
   with the hash of the post on screen. Since 2026-12-11 they show what the dashboard's cards show (picture, title,

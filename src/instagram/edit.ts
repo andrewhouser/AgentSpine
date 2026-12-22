@@ -20,18 +20,20 @@
  *     upload here: the editor takes an https URL, fetches it once through the guarded fetch
  *     (public addresses only, capped at Instagram's 8 MB), and records the digest of what came
  *     back. The runner compares that digest again just before publishing, as it always has.
+ *     A Story's address may name an MP4 or MOV instead (2026-12-22). Whether it is one is read off the
+ *     bytes, so a feed post gets the 100 MB cap only on a Story; any video on the feed is refused.
  */
 import { safeGet } from "../headsup/research/net.ts";
 import type { GetOpts, GetResult } from "../headsup/research/net.ts";
 import { rawDb } from "../memory/store.ts";
 import { captionCheck, contentHash, getRow, imageFactsOf, isApproved } from "./queue.ts";
-import type { Outcome, QueueRow, Surface } from "./queue.ts";
-import { DEFAULT_WINDOW_MINUTES, IMAGE_MAX_BYTES, TITLE_MAX_CHARS } from "./rules.ts";
+import type { MediaType, Outcome, QueueRow, Surface } from "./queue.ts";
+import { DEFAULT_WINDOW_MINUTES, IMAGE_MAX_BYTES, TITLE_MAX_CHARS, VIDEO_FETCH_TIMEOUT_MS, VIDEO_MAX_BYTES } from "./rules.ts";
 import { zonedToUtc } from "./time.ts";
 
 export interface Changes {
   caption?: string;
-  /** An https URL to a JPEG. Fetched and checked before anything is stored. */
+  /** An https URL to a JPEG, or for a Story an MP4 or MOV. Fetched and checked before anything is stored. */
   imageUrl?: string;
   /** Local time in the row's zone, "YYYY-MM-DD HH:mm". The window keeps its length and moves with it. */
   publishLocal?: string;
@@ -57,7 +59,7 @@ const localTime = (v: string): null | string => {
   return LOCAL.test(s) ? s : null;
 };
 
-type Image = { ok: false; reason: string } | { ok: true; problems: string[]; sha256: string; url: string };
+type Image = { ok: false; reason: string } | { kind: MediaType; ok: true; problems: string[]; sha256: string; url: string };
 
 const loadImage = async (rawUrl: string, surface: Surface, deps: EditDeps): Promise<Image> => {
   let url: URL;
@@ -67,12 +69,18 @@ const loadImage = async (rawUrl: string, surface: Surface, deps: EditDeps): Prom
     return { ok: false, reason: "the image address is not a URL" };
   }
   if (url.protocol !== "https:") return { ok: false, reason: "the image address must start with https://" };
-  const got = await (deps.get ?? safeGet)(url.toString(), { maxBytes: IMAGE_MAX_BYTES, onOverflow: "fail", timeoutMs: 30_000 });
+  // Only a Story can be a video, so only a Story is allowed the video's size and time.
+  const story = surface === "story";
+  const got = await (deps.get ?? safeGet)(url.toString(), {
+    maxBytes: story ? VIDEO_MAX_BYTES : IMAGE_MAX_BYTES,
+    onOverflow: "fail",
+    timeoutMs: story ? VIDEO_FETCH_TIMEOUT_MS : 30_000,
+  });
   if (!got.ok) return { ok: false, reason: `the image could not be fetched (${got.reason.slice(0, 120)})` };
   if (got.status < 200 || got.status >= 300) return { ok: false, reason: `the image address answered HTTP ${got.status}` };
   const facts = imageFactsOf(got.body, surface);
   // The address as typed is stored, not the one a redirect ended at: it is what Meta will be given.
-  return { ok: true, problems: facts.problems, sha256: facts.sha256, url: url.toString() };
+  return { kind: facts.kind, ok: true, problems: facts.problems, sha256: facts.sha256, url: url.toString() };
 };
 
 /** The zone a new post is timed in: the newest row's, since the kit set it, else this machine's. */
@@ -122,29 +130,30 @@ export const editRow = async (id: string, c: Changes, deps: EditDeps = {}): Prom
     if (!img.ok) return no(img.reason);
     next.image_url = img.url;
     next.image_sha256 = img.sha256;
+    next.media_type = img.kind;
     // The kit file is no longer what this row posts, so it is not named any more.
     next.image_path = "";
     imageProblems = img.problems;
   }
 
   const contentChanged = contentHash(next) !== contentHash(r);
-  if (!contentChanged && next.title === r.title) return { ok: true, row: r };
+  if (!contentChanged && next.title === r.title && next.media_type === r.media_type) return { ok: true, row: r };
 
   const checked = captionCheck(next.caption);
   // Image problems found at seed time stand unless the image was replaced; caption problems are always re-read.
-  const kept = imageProblems ?? (r.problem ?? "").split("; ").filter((p) => p && /image/.test(p) && !/caption/.test(p));
+  const kept = imageProblems ?? (r.problem ?? "").split("; ").filter((p) => p && /image|video/.test(p) && !/caption/.test(p));
   next.problem = [...kept, ...checked.problems].join("; ") || null;
   next.note = withOutgoingNote(r.note, checked.note);
 
   const keepApproval = !contentChanged && isApproved(r);
   const res = rawDb
     .prepare(
-      `UPDATE instagram_posts SET title = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, publish_at = ?, publish_local = ?, expires_at = ?, require_live = ?, note = ?, problem = ?,
+      `UPDATE instagram_posts SET title = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, media_type = ?, publish_at = ?, publish_local = ?, expires_at = ?, require_live = ?, note = ?, problem = ?,
          approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, hold_reason = ?, hold_notified = ?, edited_at = ?, updated = ?
        WHERE id = ? AND status = 'pending'`,
     )
     .run(
-      next.title, next.caption, next.image_path, next.image_url, next.image_sha256, next.publish_at, next.publish_local, next.expires_at, next.require_live, next.note, next.problem,
+      next.title, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, next.expires_at, next.require_live, next.note, next.problem,
       keepApproval ? 1 : 0, keepApproval ? r.approved_hash : null, keepApproval ? r.approved_at : null, keepApproval ? r.approved_by : null,
       contentChanged ? null : r.hold_reason, contentChanged ? null : r.hold_notified, iso(now), iso(now), id,
     );
@@ -181,11 +190,11 @@ export const createRow = async (p: NewPost, account: string, deps: EditDeps = {}
   if (getRow(id)) return no("a post was just made for that slot; try again in a second");
   rawDb
     .prepare(
-      `INSERT INTO instagram_posts (id, post_id, surface, kind, account, title, caption, image_path, image_url, image_sha256, publish_at, publish_local, tz, expires_at, require_live, note, problem, edited_at, created, updated)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO instagram_posts (id, post_id, surface, kind, account, title, caption, image_path, image_url, image_sha256, media_type, publish_at, publish_local, tz, expires_at, require_live, note, problem, edited_at, created, updated)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
-      id, postId, surface, "manual", acct, cleanTitle(String(p.title ?? "")), caption, "", img.url, img.sha256, iso(at), local, tz, iso(expires), p.requireLive === true ? 1 : 0,
+      id, postId, surface, "manual", acct, cleanTitle(String(p.title ?? "")), caption, "", img.url, img.sha256, img.kind, iso(at), local, tz, iso(expires), p.requireLive === true ? 1 : 0,
       checked.note || null, [...img.problems, ...checked.problems].join("; ") || null, iso(now), iso(now), iso(now),
     );
   return { ok: true, row: getRow(id)! };

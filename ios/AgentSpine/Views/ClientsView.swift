@@ -1,3 +1,4 @@
+import AVKit
 import ImageIO
 import Observation
 #if os(iOS)
@@ -445,7 +446,7 @@ struct InstagramView: View {
 
     private func row(_ post: InstagramPost) -> some View {
         HStack(alignment: .top, spacing: Spine.Space.md) {
-            InstagramPicture(link: post.imageLink)
+            InstagramPicture(link: post.imageLink, video: post.isVideo)
                 .frame(width: 56, height: post.isStory ? 100 : 70)
             VStack(alignment: .leading, spacing: 4) {
                 InstagramChips(post: post)
@@ -494,9 +495,26 @@ private struct InstagramModeLine: View {
 /// address is the public one Meta fetches, not an `/api` path behind the dashboard token.
 private struct InstagramPicture: View {
     let link: URL?
+    /// A Story's video. A list row shows a tile for it; a page or the editor plays it.
+    var video = false
+    var playable = false
 
     var body: some View {
-        if let link {
+        if let link, video {
+            if playable {
+                VideoPlayer(player: AVPlayer(url: link))
+                    .clipShape(RoundedRectangle(cornerRadius: Spine.Radius.sm))
+                    .accessibilityLabel("The video for this post")
+            } else {
+                Label(InstagramWords.video, systemImage: "play.rectangle.fill")
+                    .labelStyle(.iconOnly)
+                    .font(.title2)
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
+                    .accessibilityLabel("A video Story")
+            }
+        } else if let link {
             AsyncImage(url: link) { phase in
                 switch phase {
                 case .success(let image):
@@ -529,6 +547,7 @@ private struct InstagramChips: View {
     var body: some View {
         FlowLayout(spacing: 4) {
             StatusChip(text: post.isStory ? InstagramWords.story : InstagramWords.feed)
+            if post.isVideo { StatusChip(text: InstagramWords.video) }
             StatusChip(text: InstagramWords.status(post.status))
             if post.status == "pending" {
                 StatusChip(
@@ -639,8 +658,8 @@ struct InstagramPostView: View {
             let line = InstagramWords.statusLine(post.status, approved: post.approved, approvedChanged: post.approvedChanged)
             quiet("When last loaded: \(line)")
         }
-        InstagramPicture(link: post.imageLink)
-            .frame(maxWidth: 420, minHeight: 120, maxHeight: 420, alignment: .leading)
+        InstagramPicture(link: post.imageLink, video: post.isVideo, playable: true)
+            .frame(maxWidth: 420, minHeight: post.isVideo ? 320 : 120, maxHeight: 420, alignment: .leading)
         VStack(alignment: .leading, spacing: 4) {
             Text(post.title)
                 .font(SpineFont.sans(Spine.TypeSize.title3, relativeTo: .title3).weight(.semibold))
@@ -842,6 +861,11 @@ private enum InstagramJPEG {
     static let longSide = 2160
     static let quality = 0.9
 
+    /// An MP4 or MOV: an `ftyp` box at byte 4, as the server's own check (src/instagram/queue.ts `isMp4`).
+    static func isMovie(_ data: Data) -> Bool {
+        data.count >= 12 && Array(data[data.startIndex + 4 ..< data.startIndex + 8]) == [0x66, 0x74, 0x79, 0x70]
+    }
+
     static func data(from data: Data) -> Data? {
         if data.starts(with: [0xFF, 0xD8, 0xFF]) { return data }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
@@ -942,15 +966,17 @@ private struct InstagramEditor: View {
                         .keyboardType(.URL)
                         #endif
                     if let link = InstagramWords.pictureLink(draft.imageUrl) {
-                        InstagramPicture(link: link)
-                            .frame(maxWidth: .infinity, minHeight: 80, maxHeight: 220)
+                        let video = draft.story && (InstagramWords.looksLikeVideo(draft.imageUrl) || (post?.isVideo == true && draft.imageUrl == post?.imageUrl))
+                        InstagramPicture(link: link, video: video, playable: true)
+                            .frame(maxWidth: .infinity, minHeight: video ? 220 : 80, maxHeight: 220)
                     }
                     if canUpload { picker }
                 } header: {
-                    heading(InstagramWords.imageLabel)
+                    heading(draft.story ? InstagramWords.storyImageLabel : InstagramWords.imageLabel)
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Instagram fetches the picture from this address itself, so it has to be hosted somewhere public first. Feed pictures must be between 4:5 and 1.91:1.")
+                        if draft.story { Text(InstagramWords.storyVideoHint) }
                         if canUpload { Text(uploading ? "Uploading…" : InstagramWords.uploadHint) }
                     }
                 }
@@ -990,8 +1016,9 @@ private struct InstagramEditor: View {
     /// save leaves the address in the field.
     @ViewBuilder private var picker: some View {
         #if os(iOS)
-        PhotosPicker(selection: $picked, matching: .images) {
-            Label("Or choose a picture from this phone", systemImage: "photo")
+        // A Story may be a video; the library's are QuickTime movies, which a Story takes as they are.
+        PhotosPicker(selection: $picked, matching: draft.story ? .any(of: [.images, .videos]) : .images) {
+            Label(draft.story ? "Or choose a picture or video from this phone" : "Or choose a picture from this phone", systemImage: "photo")
         }
         .disabled(busy || uploading)
         .onChange(of: picked) { _, item in
@@ -1000,9 +1027,9 @@ private struct InstagramEditor: View {
             Task { await upload { try await item.loadTransferable(type: Data.self) } }
         }
         #else
-        Button("Or choose a picture from this computer…") { choosing = true }
+        Button(draft.story ? "Or choose a picture or video from this computer…" : "Or choose a picture from this computer…") { choosing = true }
             .disabled(busy || uploading)
-            .fileImporter(isPresented: $choosing, allowedContentTypes: [.image]) { result in
+            .fileImporter(isPresented: $choosing, allowedContentTypes: draft.story ? [.image, .mpeg4Movie, .quickTimeMovie] : [.image]) { result in
                 guard case .success(let url) = result else { return }
                 Task {
                     await upload {
@@ -1020,7 +1047,16 @@ private struct InstagramEditor: View {
         problem = nil
         defer { uploading = false }
         do {
-            guard let raw = try await read(), let jpeg = InstagramJPEG.data(from: raw) else {
+            guard let raw = try await read() else {
+                problem = "That file could not be read."
+                return
+            }
+            // A video goes up byte for byte: the server checks its length and size, and nothing here re-encodes it.
+            if draft.story, InstagramJPEG.isMovie(raw) {
+                draft.imageUrl = try await APIClient.shared.uploadInstagramImage(raw, story: true, video: true).url
+                return
+            }
+            guard let jpeg = InstagramJPEG.data(from: raw) else {
                 problem = "That picture could not be read."
                 return
             }

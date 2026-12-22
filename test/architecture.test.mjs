@@ -211,10 +211,10 @@ console.log("\nTHE INSTAGRAM RUNNER: ONE PLACE PUBLISHES, AND IT CLAIMS FIRST");
 const igRunner = sources["src/instagram/runner.ts"];
 check("publishContainer is called from the runner alone", filesMatching(/\.publishContainer\s*\(/), ["src/instagram/runner.ts"]);
 check("and from exactly one line of it", (igRunner.match(/\.publishContainer\s*\(/g) ?? []).length, 1);
-check("a container is created from exactly one line too", [filesMatching(/\.createImageContainer\s*\(/), (igRunner.match(/\.createImageContainer\s*\(/g) ?? []).length], [["src/instagram/runner.ts"], 1]);
+check("a container is created from exactly one line too", [filesMatching(/\.createContainer\s*\(/), (igRunner.match(/\.createContainer\s*\(/g) ?? []).length], [["src/instagram/runner.ts"], 1]);
 const claimAt = igRunner.search(/transition\(r\.id,\s*"container",\s*"publishing"/);
 check("the row is claimed as 'publishing' before the publish request is sent", claimAt > 0 && claimAt < igRunner.search(/\.publishContainer\s*\(/), true);
-check("the tools reach publishing only through the runner's publishNow", /\bpublishNow\b/.test(sources["src/tools/instagram.ts"]) && !/publishContainer|createImageContainer/.test(sources["src/tools/instagram.ts"]), true);
+check("the tools reach publishing only through the runner's publishNow", /\bpublishNow\b/.test(sources["src/tools/instagram.ts"]) && !/publishContainer|createContainer/.test(sources["src/tools/instagram.ts"]), true);
 
 // ---- 3b. Bluesky and Threads: the credentials, and the writes -----------------------------
 // docs/SOCIAL.md. The same tripwires as Instagram: who can name the credentials, who can reach the clients that

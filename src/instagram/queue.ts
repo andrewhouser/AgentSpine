@@ -36,6 +36,9 @@ import {
   FEED_ASPECT_MAX,
   FEED_ASPECT_MIN,
   IMAGE_MAX_BYTES,
+  STORY_VIDEO_MAX_SECONDS,
+  STORY_VIDEO_MIN_SECONDS,
+  VIDEO_MAX_BYTES,
   WINDOW_MINUTES_BY_KIND,
 } from "./rules.ts";
 import { zonedLabel, zonedToUtc } from "./time.ts";
@@ -97,6 +100,7 @@ rawDb.exec(`
 `);
 
 export type Surface = "feed" | "story";
+export type MediaType = "image" | "video";
 /**
  * pending     waiting for its slot (approved or not)
  * container   a media container exists on Meta's side and has not been published
@@ -130,6 +134,12 @@ export interface QueueRow {
   image_url: null | string;
   kind: string;
   last_error: null | string;
+  /**
+   * What the file at `image_url` is. The `image_*` columns name a video too: they were named before video existed,
+   * and renaming them would need a migration for no gain. Read off the bytes, never off a file name, and pinned with
+   * them by `image_sha256`, so it needs no place of its own in `contentHash`.
+   */
+  media_type: MediaType;
   note: null | string;
   permalink: null | string;
   post_id: string;
@@ -157,6 +167,8 @@ export interface QueueRow {
   const have = new Set((rawDb.prepare("PRAGMA table_info(instagram_posts)").all() as { name: string }[]).map((c) => c.name));
   if (!have.has("title")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN title TEXT");
   if (!have.has("edited_at")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN edited_at TEXT");
+  // Every row before video Stories (2026-12-22) was a JPEG, so the default is the truth for them.
+  if (!have.has("media_type")) rawDb.exec("ALTER TABLE instagram_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'");
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -212,8 +224,9 @@ export const isApproved = (r: QueueRow): boolean => r.approved === 1 && r.approv
 export const blockers = (r: QueueRow): string[] => {
   const out: string[] = [];
   if (r.problem) out.push(r.problem);
-  if (!r.image_sha256) out.push(r.image_path ? "the image file was not found when the queue was seeded" : "the row has no image yet");
-  if (!r.image_url) out.push("the image has no public URL yet (seed again with the hosting base URL)");
+  const what = r.media_type === "video" ? "video" : "image";
+  if (!r.image_sha256) out.push(r.image_path ? `the ${what} file was not found when the queue was seeded` : "the row has no image yet");
+  if (!r.image_url) out.push(`the ${what} has no public URL yet (seed again with the hosting base URL)`);
   return out;
 };
 
@@ -331,7 +344,7 @@ export const describeRow = (r: QueueRow): string => {
     `  Surface:   ${SURFACE_LABEL[r.surface] ?? r.surface}`,
     `  Due:       ${due}`,
     `  Window:    not published after ${until}${r.require_live ? "; held until the stream status is live" : ""}`,
-    `  Image:     ${r.image_url ?? "(no public URL yet)"}`,
+    `  ${r.media_type === "video" ? "Video:  " : "Image:  "}   ${r.image_url ?? "(no public URL yet)"}`,
     `             ${r.image_path ? `file ${r.image_path}` : "no kit file (set by URL)"}, sha256 ${r.image_sha256 ?? "(not hashed)"}`,
     `  Approved:  ${isApproved(r) ? `yes, ${r.approved_at} by ${r.approved_by}` : r.approved ? "NO: the content changed after it was approved" : "no"}`,
   ];
@@ -370,6 +383,7 @@ export const rowForClient = (r: QueueRow) => ({
   imageUrl: r.image_url,
   kind: r.kind,
   lastError: r.last_error,
+  mediaType: r.media_type === "video" ? "video" : "image",
   note: r.note,
   permalink: r.permalink,
   publishAt: r.publish_at,
@@ -415,6 +429,8 @@ export interface SeedPost {
   kind?: string;
   release_condition?: null | string;
   story_image?: null | string;
+  /** An MP4 (or MOV) for the Story. When a post has one it is used in place of `story_image`. */
+  story_video?: null | string;
 }
 export interface SeedFile {
   account: string;
@@ -498,21 +514,78 @@ export const captionCheck = (caption: string): { note: string; problems: string[
   return { note: outgoing && !enforce ? `outgoing check, log only: ${outgoing}` : "", problems };
 };
 
-const imageFacts = (file: string, surface: Surface): { problems: string[]; sha256: null | string } => {
+/** An ISO base media file (MP4, MOV) has an `ftyp` box first. */
+export const isMp4 = (buf: Uint8Array): boolean => buf.length >= 12 && buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70;
+/** A QuickTime movie's major brand is "qt  ". Served as video/quicktime and named .mov; every other brand is an MP4. */
+export const isQuickTime = (buf: Uint8Array): boolean => isMp4(buf) && String.fromCharCode(buf[8], buf[9], buf[10], buf[11]) === "qt  ";
+/** The type a hosted video must be served as, read off its bytes. */
+export const videoContentType = (buf: Uint8Array): string => (isQuickTime(buf) ? "video/quicktime" : "video/mp4");
+
+/**
+ * Length in seconds from an MP4's movie header (`moov` > `mvhd`), or null when there is none. The `moov` box can sit
+ * after the media data when the file was not made "fast start", so the whole buffer is walked, box by box.
+ */
+export const mp4Seconds = (buf: Uint8Array): null | number => {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const name = (at: number): string => String.fromCharCode(buf[at], buf[at + 1], buf[at + 2], buf[at + 3]);
+  const walk = (from: number, to: number): null | number => {
+    let i = from;
+    while (i + 8 <= to) {
+      let size = view.getUint32(i);
+      let head = 8;
+      if (size === 1) {
+        if (i + 16 > to) return null;
+        size = Number(view.getBigUint64(i + 8));
+        head = 16;
+      } else if (size === 0) size = to - i;
+      if (size < head || i + size > to) return null;
+      const type = name(i + 4);
+      if (type === "moov") return walk(i + head, i + size);
+      if (type === "mvhd") {
+        const v = buf[i + head];
+        const at = i + head + (v === 1 ? 20 : 12);
+        if (at + (v === 1 ? 12 : 8) > i + size) return null;
+        const scale = view.getUint32(at);
+        const length = v === 1 ? Number(view.getBigUint64(at + 4)) : view.getUint32(at + 4);
+        return scale > 0 ? length / scale : null;
+      }
+      i += size;
+    }
+    return null;
+  };
+  return walk(0, buf.length);
+};
+
+const imageFacts = (file: string, surface: Surface): { kind: MediaType; problems: string[]; sha256: null | string } => {
   let buf: Buffer;
   try {
     buf = fs.readFileSync(file);
   } catch {
-    return { problems: [], sha256: null };
+    return { kind: /\.(mp4|mov)$/i.test(file) ? "video" : "image", problems: [], sha256: null };
   }
   return imageFactsOf(buf, surface);
 };
 
-/** The same facts from bytes in hand: a kit file read from disk, or an image fetched from its public URL. */
-export const imageFactsOf = (buf: Uint8Array, surface: Surface): { problems: string[]; sha256: string } => {
+/**
+ * The same facts from bytes in hand: a kit file read from disk, or a file fetched from its public URL. What the file
+ * is comes from its bytes: a JPEG is an image, an MP4 a video, and anything else is a problem.
+ */
+export const imageFactsOf = (buf: Uint8Array, surface: Surface): { kind: MediaType; problems: string[]; sha256: string } => {
+  const sha256 = createHash("sha256").update(buf).digest("hex");
+  if (isMp4(buf)) {
+    const problems: string[] = [];
+    if (surface === "feed") problems.push("a video can only go out as a Story for now; a feed video (a Reel) is not built yet");
+    if (buf.length > VIDEO_MAX_BYTES) problems.push(`the video is ${(buf.length / 1048576).toFixed(0)} MB, over Instagram's 100 MB for a Story`);
+    const seconds = mp4Seconds(buf);
+    if (seconds == null) problems.push("the video's length could not be read (no movie header)");
+    else if (seconds < STORY_VIDEO_MIN_SECONDS || seconds > STORY_VIDEO_MAX_SECONDS + 0.05) {
+      problems.push(`the video is ${seconds.toFixed(1)} seconds, outside a Story's ${STORY_VIDEO_MIN_SECONDS} to ${STORY_VIDEO_MAX_SECONDS}`);
+    }
+    return { kind: "video", problems, sha256 };
+  }
   const problems: string[] = [];
   const size = jpegSize(buf);
-  if (!size) problems.push("the image is not a JPEG, the only format Instagram accepts");
+  if (!size) problems.push(surface === "story" ? "the file is neither a JPEG nor an MP4 or MOV video, the formats a Story takes here" : "the image is not a JPEG, the only format Instagram accepts");
   if (buf.length > IMAGE_MAX_BYTES) problems.push(`the image is ${(buf.length / 1048576).toFixed(1)} MB, over Instagram's 8 MB`);
   if (size && surface === "feed") {
     const ratio = size.width / size.height;
@@ -520,7 +593,7 @@ export const imageFactsOf = (buf: Uint8Array, surface: Surface): { problems: str
       problems.push(`the image is ${size.width}x${size.height}, outside the feed's 4:5 to 1.91:1 range`);
     }
   }
-  return { problems, sha256: createHash("sha256").update(buf).digest("hex") };
+  return { kind: "image", problems, sha256 };
 };
 
 const publicUrl = (baseUrl: null | string | undefined, imagePath: string): null | string => {
@@ -556,11 +629,11 @@ export const seed = (
   const posts = new Map((file.posts ?? []).map((p) => [p.id, p]));
   const seen = new Set<string>();
   const insert = rawDb.prepare(
-    `INSERT INTO instagram_posts (id, post_id, surface, kind, account, caption, image_path, image_url, image_sha256, publish_at, publish_local, tz, expires_at, require_live, release_condition, note, problem, created, updated)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO instagram_posts (id, post_id, surface, kind, account, caption, image_path, image_url, image_sha256, media_type, publish_at, publish_local, tz, expires_at, require_live, release_condition, note, problem, created, updated)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const update = rawDb.prepare(
-    `UPDATE instagram_posts SET kind = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, publish_at = ?, publish_local = ?, tz = ?, expires_at = ?, require_live = ?, release_condition = ?, note = ?, problem = ?, approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, updated = ?
+    `UPDATE instagram_posts SET kind = ?, caption = ?, image_path = ?, image_url = ?, image_sha256 = ?, media_type = ?, publish_at = ?, publish_local = ?, tz = ?, expires_at = ?, require_live = ?, release_condition = ?, note = ?, problem = ?, approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, updated = ?
      WHERE id = ? AND status = 'pending'`,
   );
 
@@ -594,10 +667,10 @@ export const seed = (
       continue;
     }
 
-    const imagePath = String((surface === "story" ? post.story_image : post.image) ?? "");
+    const imagePath = String((surface === "story" ? (post.story_video || post.story_image) : post.image) ?? "");
     const rowProblems: string[] = [];
-    if (!imagePath) rowProblems.push(surface === "story" ? "the post has no Story image" : "the post has no image");
-    const facts = imagePath ? imageFacts(path.join(o.kitDir, imagePath), surface) : { problems: [], sha256: null };
+    if (!imagePath) rowProblems.push(surface === "story" ? "the post has no Story image or video" : "the post has no image");
+    const facts = imagePath ? imageFacts(path.join(o.kitDir, imagePath), surface) : { kind: "image" as const, problems: [], sha256: null };
     rowProblems.push(...facts.problems);
     // A Story carries no caption through the API, so none is stored: the row holds what will be sent.
     const caption = surface === "story" ? "" : String(post.caption ?? "");
@@ -613,6 +686,7 @@ export const seed = (
       image_sha256: facts.sha256,
       image_url: imagePath ? publicUrl(o.baseUrl, imagePath) : null,
       kind,
+      media_type: facts.kind,
       note: [occ.note ? String(occ.note) : "", outgoingNote].filter(Boolean).join(" · ") || null,
       problem: rowProblems.length ? rowProblems.join("; ") : null,
       publish_at: iso(at),
@@ -629,7 +703,7 @@ export const seed = (
         report.past.push(id);
         continue;
       }
-      insert.run(id, occ.post, surface, kind, account, next.caption, next.image_path, next.image_url, next.image_sha256, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem, iso(now), iso(now));
+      insert.run(id, occ.post, surface, kind, account, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem, iso(now), iso(now));
       report.inserted.push(id);
       continue;
     }
@@ -646,6 +720,7 @@ export const seed = (
       contentHash(existing) === contentHash({ ...next }) &&
       existing.kind === next.kind &&
       existing.image_path === next.image_path &&
+      existing.media_type === next.media_type &&
       (existing.note ?? null) === next.note &&
       (existing.problem ?? null) === next.problem &&
       (existing.release_condition ?? null) === next.release_condition &&
@@ -662,7 +737,7 @@ export const seed = (
     const keep = isApproved(existing) && contentHash(existing) === contentHash({ ...next }) && !next.problem;
     if (isApproved(existing) && !keep) report.voided.push(id);
     update.run(
-      next.kind, next.caption, next.image_path, next.image_url, next.image_sha256, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem,
+      next.kind, next.caption, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.release_condition, next.note, next.problem,
       keep ? 1 : 0, keep ? existing.approved_hash : null, keep ? existing.approved_at : null, keep ? existing.approved_by : null,
       iso(now), id,
     );

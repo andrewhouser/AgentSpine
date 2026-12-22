@@ -10,10 +10,10 @@
  * What keeps a second public write small:
  * - The key is for one bucket that holds nothing else. It is not the bucket the kit's images or
  *   anything else is served from, so the worst this key can do is spoil pictures it uploaded.
- * - An object is named by its content, `uploads/<sha256>.jpg`. The same bytes always land on the
+ * - An object is named by its content, `uploads/<sha256>.jpg` (or `.mp4`/`.mov` for a Story's video, 2026-12-22). The same bytes always land on the
  *   same name and nothing is ever replaced by different bytes, so a cached copy cannot be stale
  *   and an approved post's picture cannot change underneath it.
- * - Only a JPEG that passes the queue's own image checks is uploaded.
+ * - Only a JPEG, or for a Story an MP4 or MOV, that passes the queue's own checks is uploaded.
  * - There is no delete here. Removing a post leaves its picture in the bucket.
  *
  * An uploaded picture is public from the moment it lands, before anyone approves a post. That is
@@ -25,7 +25,7 @@ import { createHash, createHmac } from "node:crypto";
 import fs from "node:fs";
 import { MEDIA_STORE_PATH } from "../config.ts";
 import type { Surface } from "./queue.ts";
-import { imageFactsOf } from "./queue.ts";
+import { imageFactsOf, isQuickTime, videoContentType } from "./queue.ts";
 
 export interface MediaStore {
   access_key_id: string;
@@ -49,6 +49,8 @@ export type UploadResult = { ok: false; reason: string } | { ok: true; sha256: s
 /** R2 takes any region name and documents "auto"; S3 proper would need the bucket's own. */
 const REGION = "auto";
 const UPLOAD_TIMEOUT_MS = 60_000;
+/** Up to 100 MB on a home uplink: at 10 Mbit/s that is about 80 seconds, so a minute is not enough. */
+const VIDEO_UPLOAD_TIMEOUT_MS = 300_000;
 
 const FIELDS = ["access_key_id", "bucket", "endpoint", "public_base", "secret_access_key"] as const;
 
@@ -72,7 +74,7 @@ const hmac = (key: string | Uint8Array, data: string): Buffer => createHmac("sha
  * The address and headers of a signed PUT. Exported so the test can check the signature against
  * a known answer without a network.
  */
-export const signPut = (store: MediaStore, key: string, body: Uint8Array, now: Date): { headers: Record<string, string>; url: string } => {
+export const signPut = (store: MediaStore, key: string, body: Uint8Array, now: Date, contentType = "image/jpeg"): { headers: Record<string, string>; url: string } => {
   const base = new URL(store.endpoint);
   const pathName = `/${store.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
   const amzDate = now.toISOString().replace(/[-:]|\.\d{3}/g, "");
@@ -81,7 +83,7 @@ export const signPut = (store: MediaStore, key: string, body: Uint8Array, now: D
   // Signed headers, in the sorted order the scheme requires.
   const signed: Record<string, string> = {
     "cache-control": "public, max-age=31536000, immutable",
-    "content-type": "image/jpeg",
+    "content-type": contentType,
     host: base.host,
     "x-amz-content-sha256": payloadHash,
     "x-amz-date": amzDate,
@@ -113,10 +115,12 @@ export const uploadImage = async (buf: Uint8Array, surface: Surface, deps: Media
   const facts = imageFactsOf(buf, surface);
   if (facts.problems.length) return { ok: false, reason: facts.problems.join("; ") };
 
-  const key = `uploads/${facts.sha256}.jpg`;
-  const put = signPut(store, key, buf, deps.now ?? new Date());
+  const video = facts.kind === "video";
+  const key = `uploads/${facts.sha256}.${video ? (isQuickTime(buf) ? "mov" : "mp4") : "jpg"}`;
+  // The runner refuses a hosted file served as anything else, so the type is set here, where it is known.
+  const put = signPut(store, key, buf, deps.now ?? new Date(), video ? videoContentType(buf) : "image/jpeg");
   try {
-    const res = await (deps.fetch ?? fetch)(put.url, { body: buf as unknown as BodyInit, headers: put.headers, method: "PUT", signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+    const res = await (deps.fetch ?? fetch)(put.url, { body: buf as unknown as BodyInit, headers: put.headers, method: "PUT", signal: AbortSignal.timeout(video ? VIDEO_UPLOAD_TIMEOUT_MS : UPLOAD_TIMEOUT_MS) });
     // The store's error body can echo the request, so only the status is passed on.
     if (!res.ok) return { ok: false, reason: `the image host refused the upload (HTTP ${res.status})` };
   } catch (err) {

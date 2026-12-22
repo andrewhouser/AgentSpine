@@ -99,7 +99,7 @@ console.log("\nlive: the ordinary path");
   check("six minutes early: nothing yet", [row().status, w.client.calls.length], ["pending", 0]);
   await w.run("2026-12-01 11:56");
   check("inside the five minute lead: a container is made", [row().status, row().container_id], ["container", "C1"]);
-  check("after the account, the quota and the image were checked", w.client.calls.map((c) => c.name), ["accounts", "publishingLimit", "createImageContainer"]);
+  check("after the account, the quota and the image were checked", w.client.calls.map((c) => c.name), ["accounts", "publishingLimit", "createContainer"]);
   check("the hosted image was fetched once, to compare its bytes", w.f.calls, [`${BASE_URL}images/evergreen.jpg`]);
   check("the container carries the row's own caption and URL", w.client.calls[2].args, ["1784", { caption: row().caption, imageUrl: row().image_url, story: false }]);
   check("nothing is published before the slot", w.client.count("publishContainer"), 0);
@@ -153,7 +153,7 @@ console.log("\nlive: the checks before a container");
   const w = world();
   w.f.images[`${BASE_URL}images/evergreen.jpg`] = jpeg(1080, 1350, 77);
   await w.run("2026-12-01 11:56");
-  check("hosted bytes differ from the approved file: held, no container", [row().status, row().hold_reason, w.client.count("createImageContainer")], ["pending", "the hosted image is not the file that was approved (sha256 differs)", 0]);
+  check("hosted bytes differ from the approved file: held, no container", [row().status, row().hold_reason, w.client.count("createContainer")], ["pending", "the hosted image is not the file that was approved (sha256 differs)", 0]);
   await w.run("2026-12-01 11:57");
   await w.run("2026-12-01 11:58");
   check("you are told once, not every minute", [w.pushes.length, /Instagram post held/.test(w.pushes[0])], [1, true]);
@@ -177,7 +177,7 @@ console.log("\nlive: the checks before a container");
   const wrong = world({ accounts: async () => [{ userId: "999", username: "someone_else" }] });
   await wrong.run("2026-12-01 11:56");
   await wrong.run("2026-12-01 12:00");
-  check("token belongs to another account: held, nothing created or published", [row().status, row().hold_reason, wrong.client.count("createImageContainer"), wrong.client.count("publishContainer")], ["pending", `the stored token is for @someone_else, not @${ACCOUNT}`, 0, 0]);
+  check("token belongs to another account: held, nothing created or published", [row().status, row().hold_reason, wrong.client.count("createContainer"), wrong.client.count("publishContainer")], ["pending", `the stored token is for @someone_else, not @${ACCOUNT}`, 0, 0]);
 
   fresh();
   const noToken = world({ accounts: async () => { throw new InstagramApiError("account check: no Instagram token is stored", { ambiguous: false }); } });
@@ -187,18 +187,18 @@ console.log("\nlive: the checks before a container");
   fresh();
   const full = world({ publishingLimit: async () => ({ durationSec: 86400, total: 50, used: 50 }) });
   await full.run("2026-12-01 11:56");
-  check("Instagram's quota used up: held", [/publishing limit is used up \(50 of 50\)/.test(row().hold_reason), full.client.count("createImageContainer")], [true, 0]);
+  check("Instagram's quota used up: held", [/publishing limit is used up \(50 of 50\)/.test(row().hold_reason), full.client.count("createContainer")], [true, 0]);
 
   fresh();
   const ins = rawDb.prepare("INSERT INTO instagram_posts (id, post_id, surface, account, publish_at, publish_local, tz, expires_at, status, published_at, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
   for (let i = 0; i < 6; i++) ins.run(`done-${i}`, "X", "feed", ACCOUNT, "2026-12-01T10:00:00.000Z", "x", "America/New_York", "2026-12-01T12:00:00.000Z", "published", "2026-12-01T15:00:00.000Z", "x", "x");
   const cap = world();
   await cap.run("2026-12-01 11:56");
-  check("this install's own ceiling of six a day: held", [/ceiling of 6 posts a day/.test(row().hold_reason), cap.client.count("createImageContainer")], [true, 0]);
+  check("this install's own ceiling of six a day: held", [/ceiling of 6 posts a day/.test(row().hold_reason), cap.client.count("createContainer")], [true, 0]);
 
   fresh();
   let tries = 0;
-  const flaky = world({ createImageContainer: async () => { tries++; throw new InstagramApiError("create container: the connection failed", { ambiguous: true }); } });
+  const flaky = world({ createContainer: async () => { tries++; throw new InstagramApiError("create container: the connection failed", { ambiguous: true }); } });
   await flaky.run("2026-12-01 11:56");
   await flaky.run("2026-12-01 11:57");
   check("a failed container is simply made again: nothing public exists yet", [row().status, row().attempts, tries], ["pending", 2, 2]);
@@ -221,7 +221,7 @@ console.log("\nTHE RULE: an unknown publish outcome is reconciled, never blindly
   await w.run("2026-12-01 12:01");
   check("Meta says PUBLISHED: recorded as published, with the recovered id", [row().status, row().published_media_id, row().published_at], ["published", "M900", "2026-12-01T17:00:00.000Z"]);
   check("publish was sent exactly once", publishes, 1);
-  check("and only one container was ever made", w.client.count("createImageContainer"), 1);
+  check("and only one container was ever made", w.client.count("createContainer"), 1);
 
   // The publish answer was lost and two new posts are on the account: do not guess which.
   fresh();
@@ -249,7 +249,7 @@ console.log("\nTHE RULE: an unknown publish outcome is reconciled, never blindly
   await again.run("2026-12-01 12:03");
   check("and it is published", [row().status, row().published_media_id, publishes], ["published", "M77", 2]);
   const sent = again.client.calls.filter((c) => c.name === "publishContainer").map((c) => c.args[1]);
-  check("both sends used the SAME container", [sent, again.client.count("createImageContainer")], [["C1", "C1"], 1]);
+  check("both sends used the SAME container", [sent, again.client.count("createContainer")], [["C1", "C1"], 1]);
 
   // Timeout on publish, and Meta cannot be asked. Nothing is sent, for as long as that lasts.
   fresh();
@@ -259,7 +259,7 @@ console.log("\nTHE RULE: an unknown publish outcome is reconciled, never blindly
   await blind.run("2026-12-01 12:00");
   blind.client.over.containerStatus = async () => { throw new InstagramApiError("container status: the connection failed", { ambiguous: true }); };
   for (const t of ["12:01", "12:02", "12:03", "12:04", "12:05"]) await blind.run(`2026-12-01 ${t}`);
-  check("status unreadable for five sweeps: still not retried", [row().status, publishes, blind.client.count("createImageContainer")], ["publishing", 1, 1]);
+  check("status unreadable for five sweeps: still not retried", [row().status, publishes, blind.client.count("createContainer")], ["publishing", 1, 1]);
   check("you are told once that its fate is unknown", blind.pushes.filter((p) => /cannot be asked whether it went out/.test(p)).length, 1);
   await blind.run("2026-12-03 12:00");
   check("even days past its window it is not skipped or resent: it needs an answer", [row().status, publishes], ["publishing", 1]);
@@ -286,7 +286,7 @@ console.log("\nTHE RULE: an unknown publish outcome is reconciled, never blindly
   dead.client.over.containerStatus = undefined;
   await dead.run("2026-12-01 12:02");
   await dead.run("2026-12-01 12:03");
-  check("a second container is made and published", [row().status, dead.client.count("createImageContainer"), publishes], ["published", 2, 2]);
+  check("a second container is made and published", [row().status, dead.client.count("createContainer"), publishes], ["published", 2, 2]);
 }
 
 console.log("\na definite refusal is not a mystery");
@@ -330,17 +330,17 @@ console.log("\n'live now' is held unless the stream is live");
   await w.run("2026-12-04 18:56");
   check("no early container for a live-gated row", [row(LID).status, w.client.calls.length], ["pending", 0]);
   await w.run("2026-12-04 19:00");
-  check("stream offline at the slot: held, no container", [row(LID).status, row(LID).hold_reason, w.client.count("createImageContainer")], ["pending", "the stream is not live (status: offline)", 0]);
+  check("stream offline at the slot: held, no container", [row(LID).status, row(LID).hold_reason, w.client.count("createContainer")], ["pending", "the stream is not live (status: offline)", 0]);
   check("this expected hold does not push a notification", w.pushes.length, 0);
   w.f.live = "starting_soon";
   await w.run("2026-12-04 19:05");
-  check("'starting_soon' is not live", [row(LID).status, w.client.count("createImageContainer")], ["pending", 0]);
+  check("'starting_soon' is not live", [row(LID).status, w.client.count("createContainer")], ["pending", 0]);
   w.f.live = new Error("status page down");
   await w.run("2026-12-04 19:10");
-  check("status page unreachable: a no, not a guess", [row(LID).hold_reason, w.client.count("createImageContainer")], ["the stream status could not be read", 0]);
+  check("status page unreachable: a no, not a guess", [row(LID).hold_reason, w.client.count("createContainer")], ["the stream status could not be read", 0]);
   w.f.live = "live";
   await w.run("2026-12-04 19:20");
-  check("stream live: the Story container is made", [row(LID).status, w.client.calls.find((c) => c.name === "createImageContainer").args[1].story], ["container", true]);
+  check("stream live: the Story container is made", [row(LID).status, w.client.calls.find((c) => c.name === "createContainer").args[1].story], ["container", true]);
   w.f.live = "offline";
   await w.run("2026-12-04 19:21");
   check("stream dropped before publish: still held", [row(LID).status, w.client.count("publishContainer")], ["container", 0]);
@@ -352,13 +352,13 @@ console.log("\n'live now' is held unless the stream is live");
   const never = world();
   await never.run("2026-12-04 19:00");
   await never.run("2026-12-04 21:00");
-  check("the stream never came up: skipped when its window ends", [row(LID).status, /the stream is not live/.test(row(LID).last_error), never.client.count("createImageContainer")], ["skipped", true, 0]);
+  check("the stream never came up: skipped when its window ends", [row(LID).status, /the stream is not live/.test(row(LID).last_error), never.client.count("createContainer")], ["skipped", true, 0]);
 
   fresh(occ, [LID]);
   const noUrl = world({}, { ...LIVE, instagram: { account: ACCOUNT, enabled: true, publish: true } });
   noUrl.f.live = "live";
   await noUrl.run("2026-12-04 19:00");
-  check("no status URL configured: held, never assumed live", [row(LID).status, /cannot be confirmed live/.test(row(LID).hold_reason), noUrl.client.count("createImageContainer")], ["pending", true, 0]);
+  check("no status URL configured: held, never assumed live", [row(LID).status, /cannot be confirmed live/.test(row(LID).hold_reason), noUrl.client.count("createContainer")], ["pending", true, 0]);
 }
 
 console.log("\npublishNow: one approved row, ahead of its slot");
@@ -367,7 +367,7 @@ console.log("\npublishNow: one approved row, ahead of its slot");
   const w = world();
   const out = await publishNow(ID, { client: w.client, fetch: w.f, notify: w.notify, now: at("2026-11-30 15:00"), policy: LIVE });
   check("container and publish in one go", [row().status, /published \(media M2\)/.test(out)], ["published", true]);
-  check("with the same checks as the sweep", w.client.calls.map((c) => c.name).slice(0, 3), ["accounts", "publishingLimit", "createImageContainer"]);
+  check("with the same checks as the sweep", w.client.calls.map((c) => c.name).slice(0, 3), ["accounts", "publishingLimit", "createContainer"]);
   fresh([{ at: SLOT, post: "E1" }], []);
   const u = world();
   const refusedOut = await publishNow(ID, { client: u.client, fetch: u.f, now: at("2026-11-30 15:00"), policy: LIVE });
@@ -381,7 +381,7 @@ console.log("\none bad row does not stop the others");
   const B = "2026-12-01T12:00/F1/feed";
   fresh([{ at: SLOT, post: "E1" }, { at: SLOT, post: "F1" }], [A, B]);
   let calls = 0;
-  const w = world({ createImageContainer: async () => { if (++calls === 1) throw new TypeError("a bug"); return "C9"; } });
+  const w = world({ createContainer: async () => { if (++calls === 1) throw new TypeError("a bug"); return "C9"; } });
   await w.run("2026-12-01 11:56");
   check("the first row is left as it was, the second goes ahead", [row(A).status, row(B).status], ["pending", "container"]);
 }

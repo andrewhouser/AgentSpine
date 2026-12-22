@@ -118,7 +118,7 @@ import { modeOf as socialModeOf } from "./social/runner.ts";
 import { createCalendarSync, reportLine as socialCalendarLine } from "./social/calendar.ts";
 import * as igEdit from "./instagram/edit.ts";
 import * as igMedia from "./instagram/media.ts";
-import { IMAGE_MAX_BYTES } from "./instagram/rules.ts";
+import { IMAGE_MAX_BYTES, VIDEO_MAX_BYTES as IG_VIDEO_MAX_BYTES } from "./instagram/rules.ts";
 import * as igQueue from "./instagram/queue.ts";
 import { INTERVAL_HOURS as CHECKIN_INTERVAL_HOURS } from "./checkin/rules.ts";
 import { shownLabels, sortInbox, sweepInboxSort } from "./checkin/buckets.ts";
@@ -1437,12 +1437,13 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
     // content: the screen sends the content hash it showed, and a row that changed since is refused. Row ids contain
     // slashes, so the client encodes them and they are decoded here.
     // POST /api/instagram/upload?surface=feed|story — the editor's file picker (src/instagram/media.ts). The body is
-    // the JPEG itself. It is checked as the queue checks an image, hosted under a name made from its content, and
+    // the JPEG itself, or for a Story an MP4 (up to 100 MB, so only a Story is allowed that much). It is checked as the queue checks an image, hosted under a name made from its content, and
     // the public address comes back for the editor to put in the post. Nothing is queued or approved here.
     if (seg[1] === "instagram" && seg[2] === "upload" && m === "POST" && seg.length === 3) {
       try {
-        const bytes = await readBinary(req, IMAGE_MAX_BYTES);
-        const r = await igMedia.uploadImage(bytes, url.searchParams.get("surface") === "story" ? "story" : "feed");
+        const surface = url.searchParams.get("surface") === "story" ? "story" : "feed";
+        const bytes = await readBinary(req, surface === "story" ? IG_VIDEO_MAX_BYTES : IMAGE_MAX_BYTES);
+        const r = await igMedia.uploadImage(bytes, surface);
         return r.ok ? sendJson(res, 200, { sha256: r.sha256, url: r.url }) : sendJson(res, 409, { error: r.reason });
       } catch (err) {
         return sendJson(res, err instanceof TooLargeError ? 413 : 400, { error: (err as Error).message });

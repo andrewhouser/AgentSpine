@@ -23,6 +23,11 @@ export const GRAPH_VERSION = "v27.0";
  * that an approval pulled an hour before the slot never produced a container at all.
  */
 export const CONTAINER_LEAD_MS = 5 * 60_000;
+/**
+ * A Story video is transcoded by Meta before it can be published, and the container reads IN_PROGRESS until then.
+ * Fifteen minutes gives that room so a video due at noon is not late. A "live now" row still waits for its slot.
+ */
+export const VIDEO_CONTAINER_LEAD_MS = 15 * 60_000;
 
 /**
  * How long a post stays publishable after its slot, by kind, when the plan gives no window.
@@ -70,6 +75,18 @@ export const CAPTION_MAX_MENTIONS = 20;
 export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 export const FEED_ASPECT_MIN = 4 / 5;
 export const FEED_ASPECT_MAX = 1.91;
+
+/**
+ * Content publishing guide, Story video specifications: MP4 or MOV, at most 100 MB, 3 to 60 seconds. Both are taken:
+ * the kit makes MP4, and a video picked from an iPhone's library is a MOV. Stories only for now (added 2026-12-22): a
+ * feed video is a Reel, a different container, and is not built yet. Taken from Meta's reference, not yet confirmed
+ * by a live publish.
+ */
+export const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+export const STORY_VIDEO_MIN_SECONDS = 3;
+export const STORY_VIDEO_MAX_SECONDS = 60;
+/** Fetching up to 100 MB to hash it takes longer than an image does. */
+export const VIDEO_FETCH_TIMEOUT_MS = 180_000;
 
 /** A row's title is a private label on the queue screen, so its length is only about the layout. */
 export const TITLE_MAX_CHARS = 80;

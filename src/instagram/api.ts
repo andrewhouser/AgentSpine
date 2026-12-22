@@ -14,7 +14,7 @@
  * caller picks the one the policy names with `pickAccount`. Every other call takes that
  * account's id in its path.
  *
- * There are exactly two writes, `createImageContainer` and `publishContainer`, and there is no
+ * There are exactly two writes, `createContainer` and `publishContainer`, and there is no
  * delete, no comment, no message and no profile edit. The request helper is typed to GET and
  * POST so that adding one is a visible change (test/architecture.test.mjs pins the method set
  * and the endpoints).
@@ -122,7 +122,8 @@ export interface InstagramClient {
   /** The Instagram accounts this token was given. Empty when it was given none. */
   accounts(): Promise<Account[]>;
   containerStatus(containerId: string): Promise<{ detail: null | string; statusCode: ContainerStatus }>;
-  createImageContainer(igUserId: string, o: { caption?: string; imageUrl: string; story?: boolean }): Promise<string>;
+  /** One of `imageUrl` and `videoUrl`. A video is taken only as a Story (2026-12-22); a feed video would be a Reel. */
+  createContainer(igUserId: string, o: { caption?: string; imageUrl?: string; story?: boolean; videoUrl?: string }): Promise<string>;
   media(mediaId: string): Promise<MediaItem>;
   mediaInsights(mediaId: string, metrics: readonly string[]): Promise<Record<string, null | number>>;
   publishContainer(igUserId: string, containerId: string): Promise<string>;
@@ -240,8 +241,11 @@ export const createClient = (opts: ClientOptions): InstagramClient => {
       return out;
     },
 
-    createImageContainer: async (igUserId, o) => {
-      const params: Record<string, string> = { image_url: o.imageUrl };
+    createContainer: async (igUserId, o) => {
+      if (Boolean(o.imageUrl) === Boolean(o.videoUrl)) throw new InstagramApiError("create container: give an image or a video, not both or neither", { ambiguous: false });
+      if (o.videoUrl && !o.story) throw new InstagramApiError("create container: a video is only sent as a Story", { ambiguous: false });
+      // Same endpoint and same media_type for both: Meta tells a Story's video from its image by which URL is given.
+      const params: Record<string, string> = o.videoUrl ? { video_url: o.videoUrl } : { image_url: o.imageUrl! };
       // Stories take no caption through the API ("Publishing stickers ... is not supported", and
       // no caption parameter is documented for them), so one is never sent.
       if (o.story) params.media_type = "STORIES";

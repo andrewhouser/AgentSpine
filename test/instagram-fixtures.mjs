@@ -55,6 +55,36 @@ export const jpeg = (w, h, fill = 0) =>
     Buffer.from([0xff, 0xd9]),
   ]);
 
+/**
+ * The smallest MP4 the queue's checks read: an `ftyp` box, a stand-in `mdat`, and a `moov` holding a movie header
+ * that says how long it is. `brand: "qt  "` makes it a QuickTime movie, `v1` writes the 64-bit header, `moovLast`
+ * puts the header after the media as a file that was not made "fast start" has it. `fill` changes the bytes.
+ */
+export const mp4 = (seconds, o = {}) => {
+  const box = (type, body) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(8 + body.length);
+    head.write(type, 4, "latin1");
+    return Buffer.concat([head, body]);
+  };
+  const ftyp = box("ftyp", Buffer.concat([Buffer.from(o.brand ?? "isom", "latin1"), Buffer.alloc(4), Buffer.from("isommp42", "latin1")]));
+  const scale = 1000;
+  let mvhd;
+  if (o.v1) {
+    mvhd = Buffer.alloc(112);
+    mvhd[0] = 1;
+    mvhd.writeUInt32BE(scale, 20);
+    mvhd.writeBigUInt64BE(BigInt(Math.round(seconds * scale)), 24);
+  } else {
+    mvhd = Buffer.alloc(100);
+    mvhd.writeUInt32BE(scale, 12);
+    mvhd.writeUInt32BE(Math.round(seconds * scale), 16);
+  }
+  const moov = box("moov", box("mvhd", mvhd));
+  const mdat = box("mdat", Buffer.alloc(o.mediaBytes ?? 64, o.fill ?? 0));
+  return Buffer.concat(o.moovLast ? [ftyp, mdat, moov] : [ftyp, moov, mdat]);
+};
+
 export const ACCOUNT = "exampleshow";
 export const BASE_URL = "https://media.example.test/kit/";
 export const LIVE_URL = "https://show.example.test/api/status";
@@ -133,7 +163,7 @@ export const fakeClient = (over = {}) => {
   let n = 0;
   const base = {
     containerStatus: async () => ({ detail: null, statusCode: "FINISHED" }),
-    createImageContainer: async () => `C${++n}`,
+    createContainer: async () => `C${++n}`,
     accounts: async () => [{ userId: "1784", username: ACCOUNT }],
     media: async (id) => ({ id, mediaType: "IMAGE", permalink: `https://www.instagram.com/p/${id}/`, timestamp: null }),
     mediaInsights: async (_id, metrics) => Object.fromEntries(metrics.map((m) => [m, 1])),
