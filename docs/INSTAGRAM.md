@@ -139,7 +139,8 @@ What keeps it as safe as the image path:
   the container reads `IN_PROGRESS` until it can be published. The runner already waited on that.
   A "live now" Story still waits for its slot, so its video may go out a few minutes late.
 - **The kit names it as `story_video`**, which is used in place of `story_image`. The Bluesky and
-  Threads queues do not read it, so a live-now post with only a video gets no image there.
+  Threads queues read it too since the same day, for a post that has no `image` or `video` of its own
+  (`docs/SOCIAL.md`, "Video").
 - **The editor and the picker take one for a Story**, on web, iPhone and Mac. An upload is hosted as
   `uploads/<sha256>.mp4` or `.mov` with its own content type. The phone's library hands over a MOV,
   sent byte for byte; nothing is re-encoded on the device.

@@ -201,6 +201,7 @@
   "test/social-text.test.mjs",
   "test/social-queue.test.mjs",
   "test/social-runner.test.mjs",
+  "test/social-video.test.mjs",
   "test/social-calendar.test.mjs",
   "test/search-files.test.mjs",
   "test/learn-signals.test.mjs",

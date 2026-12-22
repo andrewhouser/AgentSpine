@@ -2,12 +2,14 @@
  * The two platforms behind one shape, so the runner has one set of rules (docs/SOCIAL.md).
  *
  * Bluesky is "direct": one write makes the post, under a record key chosen first. Threads is
- * "container": make a container, wait, publish it. Each adapter answers the reconcile question
+ * "container": make a container, wait, publish it. A video (2026-12-22) rides the same two shapes:
+ * Threads' container holds it, and Bluesky's is sent to its video service first (`sendVideo`,
+ * `videoJob`), which makes nothing public, and then embedded by the one write. Each adapter answers the reconcile question
  * for its own kind of write. Only the runner calls `post` and `releaseContainer`
  * (test/architecture.test.mjs).
  */
 import { createBlueskyClient, isTid, makeTid, postPermalink } from "../bluesky/api.ts";
-import type { BlueskyClient } from "../bluesky/api.ts";
+import type { Blob, BlueskyClient, VideoJob } from "../bluesky/api.ts";
 import { withAuth } from "../bluesky/session.ts";
 import { sessionState } from "../bluesky/token.ts";
 import { createThreadsClient } from "../threads/api.ts";
@@ -36,13 +38,20 @@ interface Common {
   /** The platform's own count against its limit, when it has one to ask. */
   quota: () => Promise<Check<object>>;
 }
+/** What a direct post carries: a picture's bytes, or a video the platform has already processed. */
+export type DirectMedia = { image: Uint8Array } | { size: null | { height: number; width: number }; video: Blob };
+
 export interface DirectPublisher extends Common {
   kind: "direct";
   /** Is there a post under this key? null when the platform says no; throws when it cannot tell. */
   find: (r: SocialRow) => Promise<null | Published>;
   newKey: (now: Date) => string;
   /** The write. `r.remote_key` is already on disk. */
-  post: (r: SocialRow, image: Uint8Array, now: Date) => Promise<Published>;
+  post: (r: SocialRow, media: DirectMedia, now: Date) => Promise<Published>;
+  /** Hand a video's bytes to the platform to process. Not a post: nothing is public until `post` embeds the result. */
+  sendVideo: (r: SocialRow, bytes: Uint8Array, now: Date) => Promise<VideoJob>;
+  /** How that processing is going. Throws when it cannot tell. */
+  videoJob: (jobId: string) => Promise<VideoJob>;
 }
 export interface ContainerPublisher extends Common {
   containerStatus: (containerId: string) => Promise<{ error: null | string; status: ContainerStatus }>;
@@ -73,26 +82,21 @@ export const blueskyPublisher = (o: { client?: BlueskyClient; fetch?: FetchLike 
     kind: "direct",
     newKey: (now) => makeTid(now),
     platform: "bluesky",
-    post: async (r, image, now) => {
+    post: async (r, media, now) => {
       const rkey = r.remote_key ?? "";
       if (!isTid(rkey)) throw new Error("the row has no record key; refusing to post without one");
-      const size = jpegSize(image);
       return withAuth(
         async (a) => {
-          const blob = await client.uploadBlob(a.accessJwt, image, "image/jpeg");
-          const res = await client.createPost(a.accessJwt, a.did, rkey, {
-            alt: r.alt_text,
-            aspectRatio: size,
-            createdAt: now.toISOString(),
-            facets: blueskyFacets(r.text),
-            image: blob,
-            text: r.text,
-          });
+          const embed = "video" in media ? { aspectRatio: media.size, video: media.video } : { aspectRatio: jpegSize(media.image), image: await client.uploadBlob(a.accessJwt, media.image, "image/jpeg") };
+          const res = await client.createPost(a.accessJwt, a.did, rkey, { alt: r.alt_text, createdAt: now.toISOString(), facets: blueskyFacets(r.text), text: r.text, ...embed });
           return { id: res.uri, permalink: postPermalink(a.handle, rkey) };
         },
         { client, now },
       );
     },
+    // The file is named by its digest: the service wants a name, and the kit's own file name is nobody's business.
+    sendVideo: (r, bytes, now) => withAuth(async (a) => client.uploadVideo(a.accessJwt, a.did, await client.pdsDid(a.accessJwt), bytes, `${r.image_sha256 ?? "video"}.mp4`, now), { client, now }),
+    videoJob: (jobId) => client.videoJob(jobId),
     // Bluesky publishes no per-account post quota to ask; this install's own daily cap applies.
     quota: async () => ({ ok: true }),
   };
@@ -126,7 +130,8 @@ export const threadsPublisher = (o: { client?: ThreadsClient; fetch?: FetchLike 
     },
     containerStatus: (id) => client.containerStatus(id),
     kind: "container",
-    makeContainer: async (r) => client.createThreadsContainer(await userId(), { alt: r.alt_text, imageUrl: r.image_url!, text: r.text }),
+    makeContainer: async (r) =>
+      client.createThreadsContainer(await userId(), { alt: r.alt_text, text: r.text, ...(r.media_type === "video" ? { videoUrl: r.image_url! } : { imageUrl: r.image_url! }) }),
     permalink: (id) => client.permalink(id),
     platform: "threads",
     releaseContainer: async (r) => {

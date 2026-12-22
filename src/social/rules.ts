@@ -15,6 +15,11 @@ export const PLATFORM_LABEL: Record<Platform, string> = { bluesky: "Bluesky", th
  * writes to the account's own PDS. A self-hosted PDS would need its own host here.
  */
 export const BSKY_HOST = "https://bsky.social";
+/**
+ * Bluesky's video service: a video is sent here to be processed before the post that shows it is written
+ * (docs.bsky.app "Uploading Video", the recommended method; decision of 2026-12-22 in docs/SOCIAL.md).
+ */
+export const BSKY_VIDEO_HOST = "https://video.bsky.app";
 
 /** Threads Graph API host and version ("Get started with the Threads API"). */
 export const THREADS_HOST = "https://graph.threads.net";
@@ -40,6 +45,38 @@ export const MAX_TAGS: Record<Platform, number> = { bluesky: 3, threads: 0 };
  * Threads takes JPEG or PNG up to 8 MB from a public URL.
  */
 export const IMAGE_MAX_BYTES: Record<Platform, number> = { bluesky: 1_000_000, threads: 8 * 1024 * 1024 };
+
+/**
+ * Video (added 2026-12-22). A post is a picture or a video, never both.
+ *
+ * Bluesky: app.bsky.embed.video takes `video/mp4` only, "up to 300mb" (maxSize 300,000,000), read from the lexicon
+ * that day. The lexicon gives no length. Ten minutes is what Bluesky's own app allows (`VIDEO_MAX_DURATION_MS` in
+ * bluesky-social/social-app `src/lib/constants.ts`, read the same day); the video service is what enforces a length,
+ * and a file it refuses fails there, before any post is written.
+ *
+ * Threads ("Video Specifications", read that day): MOV or MP4, "moov atom at the front of the file", at most 300
+ * seconds and longer than 0, 1 GB. The size used here is this install's own, far under Threads': the file is held in
+ * memory whole while it is hashed, on a machine with 16 GB.
+ */
+export const VIDEO_MAX_BYTES: Record<Platform, number> = { bluesky: 300_000_000, threads: 300 * 1024 * 1024 };
+export const VIDEO_MAX_SECONDS: Record<Platform, number> = { bluesky: 600, threads: 300 };
+/** Fetching the hosted video to hash it, and sending it to Bluesky's video service: 300 MB at 10 Mbit/s is 4 minutes. */
+export const VIDEO_FETCH_TIMEOUT_MS = 300_000;
+export const VIDEO_UPLOAD_TIMEOUT_MS = 600_000;
+/**
+ * How long before its slot a video row is started, so the platform has processed it by then: Threads' container is
+ * made, Bluesky's file is sent to its video service. Neither is public until the publish at the slot. A "live now"
+ * row gets no lead, since whether there is a stream is only known at the slot, so its video goes out a little late.
+ */
+export const VIDEO_LEAD_MS = 10 * 60_000;
+/**
+ * How long past its slot (or past when it was sent, if that was later) a video may still be processing before you
+ * are told. Threads: "poll once a minute for no more than 5 minutes". Nothing is given up at this point: the row is
+ * held with the reason, and posts when the processing ends or is skipped when its window passes.
+ */
+export const VIDEO_STUCK_NOTIFY_MS = 5 * 60_000;
+/** Bluesky asks for a service token that lasts "a slightly longer expiry - 30 minutes is recommended". */
+export const BSKY_SERVICE_TOKEN_SECONDS = 30 * 60;
 
 /** Alt text: app.bsky.embed.images `alt` has no grapheme cap that matters here; Threads caps alt_text at 1,000 characters. */
 export const ALT_MAX_CHARS = 1000;

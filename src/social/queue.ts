@@ -22,8 +22,9 @@ import path from "node:path";
 import { rawDb } from "../memory/store.ts";
 import { outgoingEnforce } from "../modes.ts";
 import { describeFindings, scanOutgoing } from "../outgoing.ts";
+import { isMp4, isQuickTime, mp4MoovFirst, mp4Seconds } from "../instagram/mp4.ts";
 import { zonedLabel, zonedToUtc } from "../instagram/time.ts";
-import { ALT_MAX_CHARS, DEFAULT_WINDOW_MINUTES, IMAGE_MAX_BYTES, PLATFORM_LABEL, WINDOW_MINUTES_BY_KIND } from "./rules.ts";
+import { ALT_MAX_CHARS, DEFAULT_WINDOW_MINUTES, IMAGE_MAX_BYTES, PLATFORM_LABEL, VIDEO_MAX_BYTES, VIDEO_MAX_SECONDS, WINDOW_MINUTES_BY_KIND } from "./rules.ts";
 import type { Platform } from "./rules.ts";
 import { deriveAlt, deriveText, linksIn } from "./text.ts";
 
@@ -73,7 +74,15 @@ rawDb.exec(`
 {
   const have = new Set((rawDb.prepare("PRAGMA table_info(social_posts)").all() as { name: string }[]).map((c) => c.name));
   if (!have.has("edited_at")) rawDb.exec("ALTER TABLE social_posts ADD COLUMN edited_at TEXT");
+  // Video (2026-12-22). Every row before it was a picture, so the default is the truth for them. Like the Instagram
+  // queue's column, the type is read off the bytes that `image_sha256` already pins, so it is not in `contentHash`.
+  if (!have.has("media_type")) rawDb.exec("ALTER TABLE social_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'");
+  // Bluesky only: the video service's job for this row's file, so a later sweep asks about it and does not send the
+  // file again. Bookkeeping, cleared when the job fails; see `videoJobOf`.
+  if (!have.has("media_job")) rawDb.exec("ALTER TABLE social_posts ADD COLUMN media_job TEXT");
 }
+
+export type MediaType = "image" | "video";
 
 /**
  * pending     waiting for its slot (approved or not)
@@ -106,6 +115,10 @@ export interface SocialRow {
   image_url: null | string;
   kind: string;
   last_error: null | string;
+  /** Bluesky's video job for this row, as JSON (`videoJobOf`). Null for a picture, on Threads, and before the upload. */
+  media_job: null | string;
+  /** What the file at `image_url` is. The `image_*` columns name a video too, as in the Instagram queue. */
+  media_type: MediaType;
   note: null | string;
   permalink: null | string;
   platform: Platform;
@@ -171,8 +184,9 @@ export const isApproved = (r: SocialRow): boolean => r.approved === 1 && r.appro
 export const blockers = (r: SocialRow): string[] => {
   const out: string[] = [];
   if (r.problem) out.push(r.problem);
-  if (!r.image_sha256) out.push(r.image_path ? "the image file was not found when the queue was seeded" : "the row has no image");
-  if (!r.image_url) out.push("the image has no public URL yet (seed again with --base-url)");
+  const what = r.media_type === "video" ? "video" : "image";
+  if (!r.image_sha256) out.push(r.image_path ? `the ${what} file was not found when the queue was seeded` : "the row has no image");
+  if (!r.image_url) out.push(`the ${what} has no public URL yet (seed again with --base-url)`);
   return out;
 };
 
@@ -191,13 +205,26 @@ export const approve = (id: string, by: string, now: Date = new Date()): Outcome
   return { ok: true, row: getRow(r.id)! };
 };
 
-/** Take an approval back, while nothing has been sent that could already be public. */
+/**
+ * Take an approval back, while nothing has been sent that could already be public.
+ *
+ * A row with a container goes back to waiting and lets the container go, as an Instagram row does: a container that
+ * is never published does nothing and expires. Before video that state lasted thirty seconds; a video's container
+ * waits ten minutes, and a row left in it could be neither edited nor approved again. A pending Bluesky row keeps
+ * its record key, which is what stops a second post after a failed try.
+ */
 export const revoke = (id: string, now: Date = new Date()): Outcome => {
   const r = getRow(id);
   if (!r) return { ok: false, reason: `no queue row "${id}"` };
   if (r.status !== "pending" && r.status !== "container") return { ok: false, reason: `"${id}" is ${r.status}; it is too late to pull it here` };
   rawDb
-    .prepare("UPDATE social_posts SET approved = 0, approved_hash = NULL, approved_at = NULL, approved_by = NULL, updated = ? WHERE id = ?")
+    .prepare(
+      `UPDATE social_posts SET approved = 0, approved_hash = NULL, approved_at = NULL, approved_by = NULL,
+         remote_key = CASE WHEN status = 'container' THEN NULL ELSE remote_key END,
+         remote_created_at = CASE WHEN status = 'container' THEN NULL ELSE remote_created_at END,
+         status = 'pending', updated = ?
+       WHERE id = ? AND status IN ('pending', 'container')`,
+    )
     .run(iso(now), r.id);
   return { ok: true, row: getRow(r.id)! };
 };
@@ -262,6 +289,7 @@ export const rowForClient = (r: SocialRow) => ({
   imageUrl: r.image_url,
   lastError: r.last_error,
   links: linksIn(r.text, r.platform),
+  mediaType: r.media_type === "video" ? "video" : "image",
   note: r.note,
   permalink: r.permalink,
   platform: r.platform,
@@ -282,6 +310,7 @@ const SETTABLE = [
   "hold_notified",
   "hold_reason",
   "last_error",
+  "media_job",
   "permalink",
   "publish_attempted_at",
   "published_at",
@@ -334,7 +363,7 @@ export const describeRow = (r: SocialRow): string => {
     `  Account:   @${r.account}`,
     `  Due:       ${zonedLabel(new Date(r.publish_at), r.tz)}`,
     `  Window:    not published after ${zonedLabel(new Date(r.expires_at), r.tz)}${r.require_live ? `; held until the stream status is live (${r.kind === "replay" ? "and a replay" : "not a replay"})` : ""}`,
-    `  Image:     ${r.image_url ?? "(no public URL yet)"}`,
+    `  ${r.media_type === "video" ? "Video:  " : "Image:  "}   ${r.image_url ?? "(no public URL yet)"}`,
     `             ${r.image_path ? `file ${r.image_path}` : "no kit file"}, sha256 ${r.image_sha256 ?? "(not hashed)"}`,
     `  Alt text:  ${r.alt_text}`,
     `  Approved:  ${isApproved(r) ? `yes, ${r.approved_at} by ${r.approved_by}` : r.approved ? "NO: the content changed after it was approved" : "no"}`,
@@ -360,7 +389,11 @@ export interface SeedPost {
   image?: null | string;
   kind?: string;
   story_image?: null | string;
+  /** An MP4 or MOV for a live-now Story. Used here only when the post has no `image` and no `video`. */
+  story_video?: null | string;
   threads?: null | string;
+  /** An MP4 (or for Threads a MOV): the Reel's file. Posted here in place of `image` when it fits the platform. */
+  video?: null | string;
 }
 export interface SeedFile {
   posts: SeedPost[];
@@ -425,18 +458,92 @@ export const jpegSize = (buf: Uint8Array): null | { height: number; width: numbe
   return null;
 };
 
-const imageFacts = (file: string, platform: Platform): { problems: string[]; sha256: null | string } => {
-  let buf: Buffer;
-  try {
-    buf = fs.readFileSync(file);
-  } catch {
-    return { problems: [], sha256: null };
+interface Facts {
+  kind: MediaType;
+  problems: string[];
+  sha256: null | string;
+}
+
+/** What is wrong with a video for this platform, or [] when it can be posted there. */
+export const videoProblems = (buf: Uint8Array, platform: Platform): string[] => {
+  const label = PLATFORM_LABEL[platform];
+  const problems: string[] = [];
+  if (platform === "bluesky" && isQuickTime(buf)) problems.push("the video is a MOV; Bluesky takes MP4 only");
+  const max = VIDEO_MAX_BYTES[platform];
+  if (buf.length > max) problems.push(`the video is ${Math.round(buf.length / 1048576)} MB, over the ${Math.round(max / 1048576)} MB taken for ${label}`);
+  const seconds = mp4Seconds(buf);
+  if (seconds == null) problems.push("the video's length could not be read (no movie header)");
+  else if (seconds <= 0) problems.push("the video has no length");
+  else if (seconds > VIDEO_MAX_SECONDS[platform] + 0.05) problems.push(`the video is ${seconds.toFixed(1)} seconds, over the ${VIDEO_MAX_SECONDS[platform] / 60} minutes ${label} takes`);
+  if (platform === "threads" && mp4MoovFirst(buf) === false) {
+    problems.push('the video\'s header is at the end of the file; Threads needs it at the front (export it with "fast start" or "optimize for web")');
   }
+  return problems;
+};
+
+/** The same facts from bytes in hand. What a file is comes from its bytes: an MP4 or MOV is a video, anything else is held to being a JPEG. */
+export const mediaFactsOf = (buf: Uint8Array, platform: Platform): { kind: MediaType; problems: string[]; sha256: string } => {
+  const sha256 = createHash("sha256").update(buf).digest("hex");
+  if (isMp4(buf)) return { kind: "video", problems: videoProblems(buf, platform), sha256 };
   const problems: string[] = [];
   if (!jpegSize(buf)) problems.push("the image is not a JPEG");
   const max = IMAGE_MAX_BYTES[platform];
   if (buf.length > max) problems.push(`the image is ${buf.length} bytes, over ${PLATFORM_LABEL[platform]}'s ${max}`);
-  return { problems, sha256: createHash("sha256").update(buf).digest("hex") };
+  return { kind: "image", problems, sha256 };
+};
+
+const mediaFacts = (file: string, platform: Platform): Facts => {
+  try {
+    return mediaFactsOf(fs.readFileSync(file), platform);
+  } catch {
+    return { kind: /\.(mp4|mov)$/i.test(file) ? "video" : "image", problems: [], sha256: null };
+  }
+};
+
+/**
+ * Which of a kit post's files goes out here, and why if it is not the obvious one.
+ *
+ * A post with a `video` (Instagram's Reel) is a video here too, when the file fits this platform. When it does not
+ * (too long for Bluesky, say) and the post has a picture, the picture is posted and the row's note says so: the card
+ * a person approves shows the picture, so nothing goes out that was not read. With no picture to fall back on, the
+ * video stays and its problems block the row. A live-now Story with only a `story_video` goes out as that video.
+ */
+const chooseMedia = (post: SeedPost, kitDir: string, platform: Platform): { facts: Facts; note: string; path: string } => {
+  const picture = String(post.image ?? post.story_image ?? "");
+  const video = String(post.video || (!post.image ? post.story_video : "") || "");
+  const none: Facts = { kind: "image", problems: [], sha256: null };
+  if (!video) return { facts: picture ? mediaFacts(path.join(kitDir, picture), platform) : none, note: "", path: picture };
+  const facts = mediaFacts(path.join(kitDir, video), platform);
+  if (!facts.problems.length || !picture) return { facts, note: "", path: video };
+  return { facts: mediaFacts(path.join(kitDir, picture), platform), note: `the picture is posted, not the video: ${facts.problems.join("; ")}`, path: picture };
+};
+
+export interface VideoJobRecord {
+  /** When the file was sent. */
+  at: null | string;
+  /** The processed video, once the service has said so: what the post embeds. Kept so it is not asked for again. */
+  blob: null | Record<string, unknown>;
+  height: null | number;
+  /** Empty when the service answered a file it already had with the video and named no job. */
+  jobId: string;
+  width: null | number;
+}
+
+/**
+ * Bluesky's video job for a row, if it is for the file the row holds now. The job is tied to the file's digest, so a
+ * row whose video was replaced by a seed after an upload never posts the job of the file it had before.
+ */
+export const videoJobOf = (r: Pick<SocialRow, "image_sha256" | "media_job">): null | VideoJobRecord => {
+  try {
+    const j = JSON.parse(r.media_job ?? "null");
+    if (!j || j.sha256 !== r.image_sha256) return null;
+    const blob = typeof j.blob?.ref?.$link === "string" && j.blob.ref.$link ? (j.blob as Record<string, unknown>) : null;
+    const jobId = typeof j.jobId === "string" ? j.jobId : "";
+    if (!jobId && !blob) return null;
+    return { at: typeof j.at === "string" ? j.at : null, blob, height: Number.isFinite(j.height) ? Number(j.height) : null, jobId, width: Number.isFinite(j.width) ? Number(j.width) : null };
+  } catch {
+    return null;
+  }
 };
 
 const publicUrl = (baseUrl: null | string | undefined, imagePath: string): null | string => {
@@ -476,11 +583,11 @@ export const seed = (
   const posts = new Map((file.posts ?? []).map((p) => [p.id, p]));
   const seen = new Set<string>();
   const insert = rawDb.prepare(
-    `INSERT INTO social_posts (id, platform, post_id, kind, account, text, alt_text, image_path, image_url, image_sha256, publish_at, publish_local, tz, expires_at, require_live, note, problem, created, updated)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO social_posts (id, platform, post_id, kind, account, text, alt_text, image_path, image_url, image_sha256, media_type, publish_at, publish_local, tz, expires_at, require_live, note, problem, created, updated)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const update = rawDb.prepare(
-    `UPDATE social_posts SET kind = ?, text = ?, alt_text = ?, image_path = ?, image_url = ?, image_sha256 = ?, publish_at = ?, publish_local = ?, tz = ?, expires_at = ?, require_live = ?, note = ?, problem = ?, approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, updated = ?
+    `UPDATE social_posts SET kind = ?, text = ?, alt_text = ?, image_path = ?, image_url = ?, image_sha256 = ?, media_type = ?, publish_at = ?, publish_local = ?, tz = ?, expires_at = ?, require_live = ?, note = ?, problem = ?, approved = ?, approved_hash = ?, approved_at = ?, approved_by = ?, updated = ?
      WHERE id = ? AND status = 'pending'`,
   );
 
@@ -511,10 +618,11 @@ export const seed = (
       continue;
     }
 
-    const imagePath = String(post.image ?? post.story_image ?? "");
+    const chosen = chooseMedia(post, o.kitDir, platform);
+    const imagePath = chosen.path;
+    const facts = chosen.facts;
     const rowProblems: string[] = [];
-    if (!imagePath) rowProblems.push("the post has no image");
-    const facts = imagePath ? imageFacts(path.join(o.kitDir, imagePath), platform) : { problems: [], sha256: null };
+    if (!imagePath) rowProblems.push("the post has no image or video");
     rowProblems.push(...facts.problems);
     const derived = deriveText(platform, String(post.caption ?? ""), post[platform]);
     rowProblems.push(...derived.problems);
@@ -530,7 +638,8 @@ export const seed = (
       image_sha256: facts.sha256,
       image_url: imagePath ? publicUrl(o.baseUrl, imagePath) : null,
       kind,
-      note: [occ.note && (occ.surface ?? "feed") === "feed" ? String(occ.note) : "", outgoing.note].filter(Boolean).join(" · ") || null,
+      media_type: facts.kind,
+      note: [occ.note && (occ.surface ?? "feed") === "feed" ? String(occ.note) : "", chosen.note, outgoing.note].filter(Boolean).join(" · ") || null,
       platform,
       problem: rowProblems.length ? rowProblems.join("; ") : null,
       publish_at: iso(at),
@@ -545,7 +654,7 @@ export const seed = (
         report.past.push(id);
         continue;
       }
-      insert.run(id, platform, occ.post, kind, acct, next.text, next.alt_text, next.image_path, next.image_url, next.image_sha256, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.note, next.problem, iso(now), iso(now));
+      insert.run(id, platform, occ.post, kind, acct, next.text, next.alt_text, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.note, next.problem, iso(now), iso(now));
       report.inserted.push(id);
       continue;
     }
@@ -566,6 +675,7 @@ export const seed = (
       sameContent &&
       existing.kind === next.kind &&
       existing.image_path === next.image_path &&
+      existing.media_type === next.media_type &&
       (existing.note ?? null) === next.note &&
       (existing.problem ?? null) === next.problem &&
       existing.publish_local === next.publish_local;
@@ -576,7 +686,7 @@ export const seed = (
     const keep = isApproved(existing) && sameContent && !next.problem;
     if (isApproved(existing) && !keep) report.voided.push(id);
     update.run(
-      next.kind, next.text, next.alt_text, next.image_path, next.image_url, next.image_sha256, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.note, next.problem,
+      next.kind, next.text, next.alt_text, next.image_path, next.image_url, next.image_sha256, next.media_type, next.publish_at, next.publish_local, tz, next.expires_at, next.require_live, next.note, next.problem,
       keep ? 1 : 0, keep ? existing.approved_hash : null, keep ? existing.approved_at : null, keep ? existing.approved_by : null,
       iso(now), id,
     );

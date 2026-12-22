@@ -83,6 +83,32 @@ export const requestJson = async (doFetch: FetchLike, url: string, init: FetchIn
   throw new SocialApiError(`${what}: HTTP ${res.status}${err.message ? `, ${err.message.slice(0, 200)}` : ""}`, { ambiguous, code: err.code, httpStatus: res.status });
 };
 
+/**
+ * One request whose answer is read whatever its status, for the one service that puts what the caller needs in an
+ * error body: Bluesky's video service answers a file it has seen before with an error that still names the job, and
+ * the job's blob (docs.bsky.app "Uploading Video"). Throws only when there was no answer at all. `timeoutMs` is the
+ * caller's, since a video upload outlasts every other call here.
+ */
+export const requestAny = async (doFetch: FetchLike, url: string, init: FetchInit, what: string, timeoutMs: number = API_TIMEOUT_MS): Promise<{ body: any; ok: boolean; status: number }> => {
+  let res: FetchResponse;
+  try {
+    res = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    throw new SocialApiError(`${what}: no answer (${e instanceof Error ? e.name : "network error"})`, { ambiguous: true });
+  }
+  let body: any = null;
+  try {
+    const text = await res.text();
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = null;
+  }
+  return { body, ok: res.ok, status: res.status };
+};
+
+/** The platform's own words for a refusal, cut short, for a message a person will read. */
+export const refusalText = (body: any): string => errorOf(body).message.slice(0, 200);
+
 export const formBody = (fields: Record<string, null | string | undefined>): string =>
   Object.entries(fields)
     .filter(([, v]) => v != null && v !== "")

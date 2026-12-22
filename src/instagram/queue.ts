@@ -44,7 +44,11 @@ import {
   STORY_VIDEO_MIN_SECONDS,
   WINDOW_MINUTES_BY_KIND,
 } from "./rules.ts";
+import { isMp4, mp4MoovFirst, mp4Seconds } from "./mp4.ts";
 import { zonedLabel, zonedToUtc } from "./time.ts";
+
+// The MP4 readers lived here first; the suites and media.ts still reach them through this module.
+export { isMp4, isQuickTime, mp4Dimensions, mp4MoovFirst, mp4Seconds, videoContentType } from "./mp4.ts";
 
 rawDb.exec(`
   CREATE TABLE IF NOT EXISTS instagram_posts (
@@ -523,68 +527,6 @@ export const captionCheck = (caption: string): { note: string; problems: string[
   const enforce = outgoingEnforce();
   if (outgoing && enforce) problems.push(outgoing);
   return { note: outgoing && !enforce ? `outgoing check, log only: ${outgoing}` : "", problems };
-};
-
-/** An ISO base media file (MP4, MOV) has an `ftyp` box first. */
-export const isMp4 = (buf: Uint8Array): boolean => buf.length >= 12 && buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70;
-/** A QuickTime movie's major brand is "qt  ". Served as video/quicktime and named .mov; every other brand is an MP4. */
-export const isQuickTime = (buf: Uint8Array): boolean => isMp4(buf) && String.fromCharCode(buf[8], buf[9], buf[10], buf[11]) === "qt  ";
-/** The type a hosted video must be served as, read off its bytes. */
-export const videoContentType = (buf: Uint8Array): string => (isQuickTime(buf) ? "video/quicktime" : "video/mp4");
-
-/**
- * Length in seconds from an MP4's movie header (`moov` > `mvhd`), or null when there is none. The `moov` box can sit
- * after the media data when the file was not made "fast start", so the whole buffer is walked, box by box.
- */
-export const mp4Seconds = (buf: Uint8Array): null | number => {
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const name = (at: number): string => String.fromCharCode(buf[at], buf[at + 1], buf[at + 2], buf[at + 3]);
-  const walk = (from: number, to: number): null | number => {
-    let i = from;
-    while (i + 8 <= to) {
-      let size = view.getUint32(i);
-      let head = 8;
-      if (size === 1) {
-        if (i + 16 > to) return null;
-        size = Number(view.getBigUint64(i + 8));
-        head = 16;
-      } else if (size === 0) size = to - i;
-      if (size < head || i + size > to) return null;
-      const type = name(i + 4);
-      if (type === "moov") return walk(i + head, i + size);
-      if (type === "mvhd") {
-        const v = buf[i + head];
-        const at = i + head + (v === 1 ? 20 : 12);
-        if (at + (v === 1 ? 12 : 8) > i + size) return null;
-        const scale = view.getUint32(at);
-        const length = v === 1 ? Number(view.getBigUint64(at + 4)) : view.getUint32(at + 4);
-        return scale > 0 ? length / scale : null;
-      }
-      i += size;
-    }
-    return null;
-  };
-  return walk(0, buf.length);
-};
-
-/**
- * Whether the `moov` box comes before the media (`mdat`), as Meta requires of a Reel: a "fast start" file. Null when
- * either is missing, which the length check already reports.
- */
-export const mp4MoovFirst = (buf: Uint8Array): boolean | null => {
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  let i = 0;
-  while (i + 8 <= buf.length) {
-    let size = view.getUint32(i);
-    if (size === 1 && i + 16 <= buf.length) size = Number(view.getBigUint64(i + 8));
-    else if (size === 0) size = buf.length - i;
-    const type = String.fromCharCode(buf[i + 4], buf[i + 5], buf[i + 6], buf[i + 7]);
-    if (type === "moov") return true;
-    if (type === "mdat") return false;
-    if (size < 8) return null;
-    i += size;
-  }
-  return null;
 };
 
 const imageFacts = (file: string, surface: Surface): { kind: MediaType; problems: string[]; sha256: null | string } => {

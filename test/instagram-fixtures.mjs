@@ -80,7 +80,20 @@ export const mp4 = (seconds, o = {}) => {
     mvhd.writeUInt32BE(scale, 12);
     mvhd.writeUInt32BE(Math.round(seconds * scale), 16);
   }
-  const moov = box("moov", box("mvhd", mvhd));
+  // `size: { width, height, turned?, v1? }` adds a video track's header, where a file's shown size is kept.
+  let trak = Buffer.alloc(0);
+  if (o.size) {
+    const tkhd = Buffer.alloc(o.size.v1 ? 96 : 84);
+    tkhd[0] = o.size.v1 ? 1 : 0;
+    const matrix = o.size.v1 ? 52 : 40;
+    // The identity matrix, or a quarter turn (a phone's portrait video, stored sideways).
+    const m = o.size.turned ? [0, 0x10000, 0, -0x10000, 0, 0, 0, 0, 0x40000000] : [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000];
+    m.forEach((v, i) => tkhd.writeInt32BE(v, matrix + i * 4));
+    tkhd.writeUInt32BE(o.size.width * 65536, matrix + 36);
+    tkhd.writeUInt32BE(o.size.height * 65536, matrix + 40);
+    trak = box("trak", box("tkhd", tkhd));
+  }
+  const moov = box("moov", Buffer.concat([box("mvhd", mvhd), trak]));
   const mdat = box("mdat", Buffer.alloc(o.mediaBytes ?? 64, o.fill ?? 0));
   return Buffer.concat(o.moovLast ? [ftyp, mdat, moov] : [ftyp, moov, mdat]);
 };

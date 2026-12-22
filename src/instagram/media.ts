@@ -25,7 +25,8 @@ import { createHash, createHmac } from "node:crypto";
 import fs from "node:fs";
 import { MEDIA_STORE_PATH } from "../config.ts";
 import type { Surface } from "./queue.ts";
-import { imageFactsOf, isQuickTime, videoContentType } from "./queue.ts";
+import { isQuickTime, videoContentType } from "./mp4.ts";
+import { imageFactsOf } from "./queue.ts";
 
 export interface MediaStore {
   access_key_id: string;

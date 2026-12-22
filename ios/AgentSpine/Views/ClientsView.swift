@@ -1182,8 +1182,8 @@ struct SocialChannelView: View {
 
     private func row(_ post: SocialPost) -> some View {
         HStack(alignment: .top, spacing: Spine.Space.md) {
-            InstagramPicture(link: post.imageLink)
-                .frame(width: 56, height: 70)
+            InstagramPicture(link: post.imageLink, video: post.isVideo)
+                .frame(width: 56, height: post.isVideo ? 100 : 70)
             VStack(alignment: .leading, spacing: 4) {
                 SocialChips(post: post)
                 Text(post.postId)
@@ -1242,6 +1242,7 @@ private struct SocialChips: View {
                     tone: post.approved ? .ok : .warn
                 )
             }
+            if post.isVideo { StatusChip(text: SocialWords.video) }
             if post.edited { StatusChip(text: SocialWords.editedHere) }
             if post.requireLive == "live" { StatusChip(text: SocialWords.waitsForLive) }
             if post.requireLive == "replay" { StatusChip(text: SocialWords.waitsForReplay) }
@@ -1335,8 +1336,8 @@ struct SocialPostView: View {
         } else {
             quiet("When last loaded: \(SocialWords.statusLine(post))")
         }
-        InstagramPicture(link: post.imageLink)
-            .frame(maxWidth: 420, minHeight: 120, maxHeight: 420, alignment: .leading)
+        InstagramPicture(link: post.imageLink, video: post.isVideo, playable: true)
+            .frame(maxWidth: 420, minHeight: post.isVideo ? 320 : 120, maxHeight: 420, alignment: .leading)
             .accessibilityLabel(post.altText)
         VStack(alignment: .leading, spacing: 4) {
             Text(post.postId)

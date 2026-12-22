@@ -226,7 +226,7 @@ check("the credential file names appear only where config sets them", filesMatch
 check("the Bluesky session is written only by session.ts", filesMatching(/\bsaveSession\s*\(/).filter((f) => f !== "src/bluesky/token.ts"), ["src/bluesky/session.ts"]);
 check("the Threads token is written only by social/index.ts", filesMatching(/\bsaveThreadsToken\s*\(/).filter((f) => f !== "src/threads/token.ts"), ["src/social/index.ts"]);
 check("no tool imports anything from src/bluesky, src/threads or src/social", filesMatching(/from\s+"[^"]*\/(bluesky|threads|social)\//).filter((f) => f.startsWith("src/tools/")), []);
-check("both hosts are named in one place", filesMatching(/bsky\.social|graph\.threads\.net/), ["src/social/rules.ts"]);
+check("both hosts, and Bluesky's video service, are named in one place", filesMatching(/bsky\.social|video\.bsky\.app|graph\.threads\.net/), ["src/social/rules.ts"]);
 
 console.log("\nBLUESKY AND THREADS: WHAT THE CLIENTS CAN ASK FOR");
 const bskyApi = sources["src/bluesky/api.ts"];
@@ -236,8 +236,16 @@ check("Bluesky's client calls only these XRPC methods", [...new Set([...bskyApi.
   "com.atproto.repo.getRecord",
   "com.atproto.repo.uploadBlob",
   "com.atproto.server.createSession",
+  // Video (docs/SOCIAL.md, decision of 2026-12-22): a token that can only upload a blob, and where the account's data is kept.
+  "com.atproto.server.getServiceAuth",
+  "com.atproto.server.getSession",
   "com.atproto.server.refreshSession",
 ]);
+check("and asks Bluesky's video service only to take a video and to say how it is going", [...new Set([...bskyApi.matchAll(/videoXrpc\("([\w.]+)"\)/g)].map((m) => m[1]))].sort(), [
+  "app.bsky.video.getJobStatus",
+  "app.bsky.video.uploadVideo",
+]);
+check("the upload token is asked for one thing, uploading a blob", [...bskyApi.matchAll(/lxm: "([\w.]+)"/g)].map((m) => m[1]), ["com.atproto.repo.uploadBlob"]);
 check("Bluesky's client has no delete, put, like, repost, follow or reply", /deleteRecord|putRecord|applyWrites|feed\.like|feed\.repost|graph\.follow|\breply\b/.test(bskyApi), false);
 check("Threads' client posts to exactly two endpoints: make a container, publish one", [...threadsApi.matchAll(/\bpost\(`\$\{userId\}\/(\w+)`/g)].map((m) => m[1]), ["threads", "threads_publish"]);
 check("Threads' client has no delete, reply, quote or manage call", /DELETE|reply_to_id|quote_post_id|manage_replies|\/replies\b|hide\b/.test(threadsApi), false);
@@ -245,9 +253,9 @@ check("the clients are built only by the publishers, the Bluesky session and the
 
 console.log("\nBLUESKY AND THREADS: ONE RUNNER POSTS, AND IT CLAIMS FIRST");
 const socialRunner = sources["src/social/runner.ts"];
-check("the platform writes are called from the publishers alone", filesMatching(/\.(createPost|uploadBlob|createThreadsContainer|publishThreadsContainer)\s*\(/), ["src/social/publishers.ts"]);
-check("the publishers' posting steps are called from the runner alone", filesMatching(/\bp\.(post|releaseContainer|makeContainer)\s*\(/), ["src/social/runner.ts"]);
-check("each from exactly one line of it", ["post", "releaseContainer", "makeContainer"].map((m) => (socialRunner.match(new RegExp(`\\bp\\.${m}\\s*\\(`, "g")) ?? []).length), [1, 1, 1]);
+check("the platform writes are called from the publishers alone", filesMatching(/\.(createPost|uploadBlob|uploadVideo|createThreadsContainer|publishThreadsContainer)\s*\(/), ["src/social/publishers.ts"]);
+check("the publishers' posting steps are called from the runner alone", filesMatching(/\bp\.(post|releaseContainer|makeContainer|sendVideo)\s*\(/), ["src/social/runner.ts"]);
+check("each from exactly one line of it", ["post", "releaseContainer", "makeContainer", "sendVideo"].map((m) => (socialRunner.match(new RegExp(`\\bp\\.${m}\\s*\\(`, "g")) ?? []).length), [1, 1, 1, 1]);
 const bskyClaim = socialRunner.search(/transition\(r\.id,\s*"pending",\s*"publishing"/);
 check("a Bluesky row is claimed, with its record key, before the post is sent", bskyClaim > 0 && bskyClaim < socialRunner.search(/\bp\.post\s*\(/) && /"publishing",\s*\{[^}]*remote_key: key/.test(socialRunner), true);
 const thClaim = socialRunner.search(/transition\(r\.id,\s*"container",\s*"publishing"/);

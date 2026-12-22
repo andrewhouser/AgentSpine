@@ -6,7 +6,8 @@
  * call that is. Permissions: threads_basic for the reads, threads_content_publish for the writes.
  *
  * Publishing is two steps, like Instagram: make a media container, wait (Meta: "on average 30
- * seconds"), then publish it. There are exactly two writes, `createThreadsContainer` and
+ * seconds"), then publish it. The container holds a picture or, since 2026-12-22, a video
+ * (`media_type` VIDEO with `video_url`); a video's reads IN_PROGRESS until Threads has processed it. There are exactly two writes, `createThreadsContainer` and
  * `publishThreadsContainer`, and no delete, reply, quote or profile edit (test/architecture.test.mjs).
  *
  * A container's status answers the reconcile question: PUBLISHED means a lost publish answer
@@ -50,9 +51,11 @@ export const createThreadsClient = (o: { fetch?: FetchLike; token: () => null | 
       return { total: Number.isFinite(d?.config?.quota_total) ? Number(d.config.quota_total) : null, used: Number(d?.quota_usage ?? 0) };
     },
 
-    /** Write 1 of 2: an image post's container. Meta fetches the image from the public URL. */
-    createThreadsContainer: async (userId: string, p: { alt: string; imageUrl: string; text: string }): Promise<string> => {
-      const b = await post(`${userId}/threads`, { alt_text: p.alt, image_url: p.imageUrl, media_type: "IMAGE", text: p.text }, "create the container");
+    /** Write 1 of 2: a post's container, for a picture or a video. Meta fetches the file from the public URL. */
+    createThreadsContainer: async (userId: string, p: { alt: string; imageUrl?: string; text: string; videoUrl?: string }): Promise<string> => {
+      if (Boolean(p.imageUrl) === Boolean(p.videoUrl)) throw new SocialApiError("create the container: give an image or a video, not both or neither", { ambiguous: false });
+      const media = p.videoUrl ? { media_type: "VIDEO", video_url: p.videoUrl } : { image_url: p.imageUrl, media_type: "IMAGE" };
+      const b = await post(`${userId}/threads`, { alt_text: p.alt, ...media, text: p.text }, "create the container");
       if (!b?.id) throw new SocialApiError("create the container: the answer had no id", { ambiguous: true });
       return String(b.id);
     },

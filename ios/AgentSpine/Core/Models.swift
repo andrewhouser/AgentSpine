@@ -3887,6 +3887,8 @@ struct SocialPost: Codable, Identifiable, Hashable {
     let lastError: String?
     /// Where the post's links go (Bluesky tags each with ?src=bluesky).
     let links: [String]
+    /// What the file at `imageUrl` is: "image" or "video". Missing from a server older than video posts.
+    let mediaType: String?
     let note: String?
     let permalink: String?
     let platform: SocialPlatform
@@ -3902,11 +3904,13 @@ struct SocialPost: Codable, Identifiable, Hashable {
 
     /// The web shows its buttons on the same terms.
     var canApprove: Bool { status == "pending" && !approved && blockers.isEmpty && !hash.isEmpty }
-    var canTakeBack: Bool { status == "pending" && approved }
+    /// Also while it is being prepared: a video waits there ten minutes, and taking it back returns it to waiting.
+    var canTakeBack: Bool { (status == "pending" || status == "container") && approved }
     var canEdit: Bool { status == "pending" }
     var canDelete: Bool { status == "pending" || status == "container" }
     var isClosed: Bool { status == "published" || status == "skipped" }
-    /// The picture, asked for by fingerprint as an Instagram post's is.
+    var isVideo: Bool { mediaType == "video" }
+    /// The picture or video, asked for by fingerprint as an Instagram post's is.
     var imageLink: URL? {
         guard let address = imageUrl else { return nil }
         guard let sha = imageSha256, !sha.isEmpty else { return InstagramWords.pictureLink(address) }
@@ -3938,6 +3942,7 @@ nonisolated enum SocialWords {
     static let posting = "posting, outcome being checked"
     static let skipped = "skipped"
     static let editedHere = "edited here"
+    static let video = "Video"
     static let waitsForLive = "waits for the live show, not a replay"
     static let waitsForReplay = "waits for the replay to start"
     static let noText = "(no text)"

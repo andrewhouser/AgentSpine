@@ -10,7 +10,8 @@ write is the test post in the setup steps.
 The same kit that feeds Instagram (`djlive/docs/marketing/instagram-posts.json` and
 `instagram-plan.json`) is seeded into a second queue, one row per platform per dated occurrence.
 A person reads each row, exactly as it will be posted, and approves it. On the minute tick the
-runner posts approved rows at their slot, with the poster image and alt text.
+runner posts approved rows at their slot, with the poster image and alt text. A post whose kit
+entry has a `video` goes out as that video where it fits the platform (see "Video" below).
 
 | | Bluesky | Threads |
 |---|---|---|
@@ -20,11 +21,14 @@ runner posts approved rows at their slot, with the poster image and alt text.
 | How a post is made | upload the image blob, then `createRecord` under a record key chosen first | make an IMAGE container, wait 30 s, publish it |
 | Text limit | 300 graphemes | 500 characters (an emoji counts as its UTF-8 bytes) |
 | Image limit used | 1,000,000 bytes (the kit's posters are ~350 KB) | 8 MB, fetched by Meta from the public URL |
+| Video taken | MP4 only, 10 minutes, 300,000,000 bytes | MP4 or MOV with its header at the front, 5 minutes, 300 MB (Threads' own limit is 1 GB) |
+| How a video is made ready | sent to Bluesky's video service, which processes it into the account's repo | a VIDEO container, which Threads processes |
 | Reconcile question | does a record exist under the stored key? (`getRecord`) | the container's status: PUBLISHED, FINISHED, ERROR, EXPIRED |
 
 ## Files
 
-- `src/social/rules.ts`: every number and both hosts.
+- `src/social/rules.ts`: every number, both hosts and Bluesky's video service.
+- `src/instagram/mp4.ts`: reading an MP4 or MOV's own header (kind, length, size, where the header sits). No imports, shared with the Instagram queue.
 - `src/social/text.ts`: the text rule, grapheme counting, Bluesky facets.
 - `src/social/queue.ts`: the `social_posts` table, seeding, approval, compare-and-set moves.
 - `src/social/publishers.ts`: one adapter per platform behind one shape.
@@ -32,7 +36,7 @@ runner posts approved rows at their slot, with the poster image and alt text.
 - `src/social/index.ts`: the minute tick (`src/server.ts`), storing and verifying credentials, the Threads token refresh.
 - `src/social/cli.ts`: `npm run bluesky -- <command>` and `npm run threads -- <command>`.
 - `src/bluesky/{api,token,session}.ts`, `src/threads/{api,token}.ts`: the clients and credential files.
-- Tests: `test/social-text.test.mjs`, `test/social-queue.test.mjs`, `test/social-runner.test.mjs`; tripwires in `test/architecture.test.mjs`.
+- Tests: `test/social-text.test.mjs`, `test/social-queue.test.mjs`, `test/social-runner.test.mjs`, `test/social-video.test.mjs`; tripwires in `test/architecture.test.mjs`.
 
 ## Decisions (2026-12-12)
 
@@ -105,6 +109,85 @@ runner posts approved rows at their slot, with the poster image and alt text.
     saved edit; in the Mac app the three tabs, a post's page, the editor opening, Delete and
     take back, with the list right on the way back. Not yet seen on either: the held Approve on
     these two channels.
+
+## Video (decision of 2026-12-22)
+
+A Bluesky or Threads post is a picture or a video, never both. Instagram got video the same day
+(`docs/INSTAGRAM.md`); this is the same idea on these two, with each platform's own steps.
+
+- **Which file goes out.** A kit post with a `video` (Instagram's Reel) is a video here too, when the
+  file fits the platform. When it does not and the post has a picture, the picture is posted and the
+  row's note says why ("the picture is posted, not the video: ..."), so the card a person approves
+  shows what will go out. With no picture to fall back on, the video stays and its problem blocks the
+  row. A post with only a `story_video` goes out as that video. What a file is comes from its bytes
+  (`mediaFactsOf`), and the row records it in `media_type`. That column is not in the content hash:
+  the digest already pins the bytes, so approvals made before the column still count.
+- **The limits, checked at seed time.** Bluesky: `app.bsky.embed.video` accepts `video/mp4` only, up
+  to 300,000,000 bytes (the lexicon, read 2026-12-22), so a MOV is refused there. The lexicon gives no
+  length; 10 minutes is what Bluesky's own app allows (`VIDEO_MAX_DURATION_MS` in
+  bluesky-social/social-app, read the same day), and the video service is what enforces one. Threads ("Video
+  Specifications", read the same day): MOV or MP4, "moov atom at the front of the file", at most 300
+  seconds, 1 GB. The size used for Threads is 300 MB, this install's own: the file is held in memory
+  whole while it is hashed, on a machine with 16 GB. Frame rate, codec and width are not read here;
+  the platform refuses those itself, and nothing is public when it does.
+- **A video is started ten minutes before its slot** (`VIDEO_LEAD_MS`), so it is processed by then.
+  Neither step is a post. The publish still waits for the slot. A "live now" row gets no lead,
+  because whether there is a stream is only known at the slot, so its video goes out a little late.
+- **Threads** is the same two writes: the container is made with `media_type` VIDEO and `video_url`,
+  reads IN_PROGRESS until Threads has processed it, and is published at the slot. A row with a
+  container cannot be edited or re-seeded, so the container always holds what was approved.
+  Taking the approval back while the container waits returns the row to waiting and lets the
+  container go (it expires unpublished), as an Instagram row's does, so the row can be edited and
+  approved again; before video that state lasted thirty seconds and `revoke` left the row in it.
+  The web card and the iPhone and Mac pages offer "Take the approval back" in that state too.
+- **Bluesky gets a second way to upload media, and no third kind of write.** `uploadVideo` sends the
+  file to Bluesky's video service (`https://video.bsky.app`, named in `rules.ts`), which processes it
+  and stores the result in the account's repo as a blob: what `uploadBlob` does for a picture, and
+  like a picture's blob nothing shows it until `createPost` embeds it. This is the method Bluesky
+  recommends ("Uploading Video"); the other, sending the MP4 through `uploadBlob`, leaves the post
+  without its video for some seconds after it goes out. It costs four calls the client did not make
+  before, pinned in `test/architecture.test.mjs`: `getSession` (to read the account's data server from
+  its DID document), `getServiceAuth` (a token that allows `uploadBlob` on that server and nothing
+  else, for 30 minutes, used once and never stored), and the video service's `uploadVideo` and
+  `getJobStatus`.
+- **The job is bookkeeping, and the post is still the one claimed write.** The upload happens with
+  the row still `pending`: no claim, no record key, because nothing public can come of it. Its job id
+  is written on the row (`media_job`) with the file's digest, so later sweeps ask about the job and do
+  not send the file again, and a job is never used for a file the row no longer holds. At the slot the
+  processed blob is embedded by `createPost`, claimed first and under the stored record key, exactly
+  as a picture's post is; an unknown outcome is reconciled the same way and a retry reuses the same
+  key and the same job. An upload that fails or gets no answer is simply tried again (a try is
+  counted): an upload is not a post, so there is nothing to reconcile. A file the service has seen
+  before is answered with an error that still carries its blob, and that blob is used. Once the
+  service has given the processed blob it is written on the row with the job, so it is not asked
+  for again (and an answer with a blob and no job id still counts).
+- **Nothing posts from an older copy.** Fetching and sending a video takes minutes, long enough for
+  a person to edit a post and approve it again, or to pull its approval. Right before each move that
+  matters (recording a Threads container, claiming a row to post or publish) the runner reads the
+  row again and goes on only if it is in the same state, approved, and the same content it set out
+  with (`unchanged` in the runner); otherwise the row is left for the next sweep. A sweep also reads
+  each row afresh as it reaches it. The Instagram runner's check before making a container compares
+  content the same way since this change.
+- **One long upload holds that platform's sweep, not the other's.** The minute tick runs Bluesky and
+  then Threads, and a sweep already running is not started again. While a Bluesky video is fetched
+  and sent (at worst the two timeouts, 5 and 10 minutes), other Bluesky rows wait for it and Threads
+  is swept by the next tick. Posts can be late by that much, never doubled; the ten-minute lead is
+  what keeps a video's own post on time.
+- **A video that never finishes is not left to end as "window passed".** Five minutes after it was
+  due (`VIDEO_STUCK_NOTIFY_MS`) the row is held with the reason and you are told once. It still posts
+  if the processing ends inside its window. A job that failed, or a post that was refused, drops the
+  job so the next try sends the file again; three tries and the row is failed.
+- **Screens.** The web page, the iPhone and the Mac show the video on the card (a Video chip, the
+  player on the post's page).
+- **Not yet run against either platform.** `test/social-video.test.mjs` plays both. Resting on the
+  documentation alone: that `getSession` returns the DID document with the `#atproto_pds` service,
+  that `getJobStatus` answers without a credential, the exact shape of the "already exists" answer,
+  that a processed blob is still there when the post is written minutes or hours later, that the
+  video service takes a 10 minute file through this one-request upload (Bluesky's own app now sends
+  its videos in parts, a newer route this client does not use), and that Threads reports a video
+  still processing as IN_PROGRESS. Bluesky also
+  needs the account's email verified before it takes a video, and has a daily video allowance; a
+  refusal for either is shown on the row in Bluesky's words. The first video on each is the test.
 
 ## The calendar of queued posts
 

@@ -96,6 +96,13 @@ Nothing below has run against real systems yet. F3 and F4 from section 0 are fix
    same day: host `graph.facebook.com`, a system user token that does not expire, the account picked from
    `GET /me/assigned_instagram_accounts`, and no token refresh (`docs/INSTAGRAM.md`, decisions).
 
+6. Video on Threads and Bluesky (built 2026-12-22, `docs/SOCIAL.md` "Video"). The last of the "still to build" under
+   Instagram publishing, after video Stories and Reels the same day. A kit post with a `video` is a video on both
+   platforms when the file fits (Bluesky: MP4, 10 minutes, 300,000,000 bytes; Threads: MP4 or MOV, 5 minutes,
+   header at the front), and otherwise the post's picture with a note saying why. Threads makes a VIDEO container;
+   Bluesky sends the file to its video service and embeds the processed blob in the one claimed post. Both start
+   ten minutes before the slot and publish at it. Web, iPhone and Mac show the video. `test/social-video.test.mjs`.
+
 ---
 
 ## 2. Outbox (`docs/archive/PLAN-outbox.md` has the design)

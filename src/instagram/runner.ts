@@ -319,9 +319,10 @@ const makeContainer = async (deps: RunnerDeps, ctx: Context, r: QueueRow, now: D
   const image = await ctx.image(r);
   if (!image.ok) return hold(deps, r, image.reason, now);
 
-  // The checks above waited on the network. An approval pulled in that time must win.
+  // The checks above waited on the network (minutes, for a video). An approval pulled in that time must win, and so
+  // must an edit that was approved again: the container below is made from `r`, so `r` must still be the row.
   const fresh = q.getRow(r.id);
-  if (!fresh || fresh.status !== "pending" || !q.isApproved(fresh)) return "changed while it was being checked; left alone";
+  if (!fresh || fresh.status !== "pending" || !q.isApproved(fresh) || q.contentHash(fresh) !== q.contentHash(r)) return "changed while it was being checked; left alone";
 
   let containerId: string;
   try {

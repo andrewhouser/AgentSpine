@@ -1227,6 +1227,8 @@ export interface SocialQueueRow {
   lastError: null | string;
   /** Where the post's links go (Bluesky tags each with ?src=bluesky). */
   links: string[];
+  /** What the file at `imageUrl` is, read off its bytes. */
+  mediaType: "image" | "video";
   note: null | string;
   permalink: null | string;
   platform: SocialPlatform;

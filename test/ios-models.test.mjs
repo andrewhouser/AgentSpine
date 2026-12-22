@@ -358,7 +358,7 @@ const socialRows = [
   socialRow,
   { ...socialRow, approved: 1, approved_hash: socialSeen },
   { ...socialRow, approved: 1, approved_hash: socialSeen, edited_at: "2026-11-21T00:00:00.000Z", text: "Edited" },
-  { ...socialRow, kind: "replay", require_live: 1, status: "container" },
+  { ...socialRow, approved: 1, approved_hash: socialQueue.contentHash({ ...socialRow, require_live: 1 }), kind: "replay", require_live: 1, status: "container" },
   { ...socialRow, status: "skipped" },
 ].map(socialQueue.rowForClient);
 fs.writeFileSync(path.join(root, "social.json"), JSON.stringify({ account: "example.studio", credential: "an app password, saved 2026-11-20", enabled: true, live: false, rows: socialRows }));
@@ -616,7 +616,7 @@ const main = [
   "    let social = try dec.decode(SocialQueue.self, from: load(CommandLine.arguments[18]))",
   "    let sp = social.rows[0]",
   `    check("a Bluesky queue decodes, hash and text untouched", social.rows.count == 5 && sp.platform == .bluesky && sp.hash == ${JSON.stringify(socialSeen)} && sp.text == ${JSON.stringify(socialRow.text)} && sp.links == ${JSON.stringify(socialRows[0].links)})`,
-  '    check("only a waiting, unapproved post can be approved", social.rows.map(\\.canApprove) == [true, false, true, false, false] && social.rows.map(\\.canTakeBack) == [false, true, false, false, false])',
+  '    check("only a waiting, unapproved post can be approved", social.rows.map(\\.canApprove) == [true, false, true, false, false] && social.rows.map(\\.canTakeBack) == [false, true, false, true, false])',
   '    check("a waiting post is edited; a waiting or prepared one deleted", social.rows.map(\\.canEdit) == [true, true, true, false, false] && social.rows.map(\\.canDelete) == [true, true, true, true, false])',
   '    check("an edited post says so and its approval is stale", social.rows[2].edited && social.rows[2].staleApproval && social.rows[3].requireLive == "replay" && social.rows[4].isClosed)',
   '    check("its picture is asked for by fingerprint", sp.imageLink?.absoluteString == "https://img.example/a.jpg?v=ab")',

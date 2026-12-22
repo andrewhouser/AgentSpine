@@ -117,14 +117,15 @@ interface PostCardProps {
   row: SocialQueueRow;
 }
 
-/** One post: the picture, when it goes, and the text word for word, because Approve means "exactly this". */
+/** One post: the picture or video, when it goes, and the text word for word, because Approve means "exactly this". */
 const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }: PostCardProps) => {
   const waiting = r.status === "pending";
+  const video = r.mediaType === "video";
   return (
     <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
       {r.imageUrl ? (
-        <a className={own.thumb} href={r.imageUrl} rel="noreferrer" target="_blank" title="Open the full picture">
-          <img alt={r.altText} loading="lazy" src={thumbSrc(r)} />
+        <a className={`${own.thumb} ${video ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title={video ? "Open the video" : "Open the full picture"}>
+          {video ? <video aria-label={r.altText} muted playsInline preload="metadata" src={thumbSrc(r)} /> : <img alt={r.altText} loading="lazy" src={thumbSrc(r)} />}
         </a>
       ) : (
         <div className={`${own.thumb} ${own.noImage}`}>No picture yet</div>
@@ -137,6 +138,7 @@ const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }
               {r.approved ? "approved" : r.staleApproval ? "approval no longer matches: the post changed" : "not approved"}
             </span>
           )}
+          {video && <span className={own.chip}>Video</span>}
           {r.edited && <span className={own.chip}>edited here</span>}
           {r.requireLive === "live" && <span className={own.chip}>waits for the live show, not a replay</span>}
           {r.requireLive === "replay" && <span className={own.chip}>waits for the replay to start</span>}
@@ -158,7 +160,8 @@ const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }
               Approve this post
             </button>
           )}
-          {waiting && r.approved && (
+          {/* Also while it is being prepared: a video waits there ten minutes, and taking it back returns it to waiting. */}
+          {(waiting || r.status === "container") && r.approved && (
             <button className={styles.button} disabled={busy} onClick={onRevoke} type="button">
               Take the approval back
             </button>
@@ -209,9 +212,9 @@ const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }
               <dd>{r.lastError}</dd>
             </>
           )}
-          <dt>Picture address</dt>
+          <dt>{video ? "Video address" : "Picture address"}</dt>
           <dd>{r.imageUrl ?? "(none yet)"}</dd>
-          <dt>Picture fingerprint</dt>
+          <dt>{video ? "Video fingerprint" : "Picture fingerprint"}</dt>
           <dd>{r.imageSha256 ?? "(none)"}</dd>
         </dl>
       </details>
