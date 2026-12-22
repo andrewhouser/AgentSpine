@@ -81,12 +81,13 @@ export const createThreadsClient = (o: { fetch?: FetchLike; token: () => null | 
      * to the account: it changes only the token, which the caller then stores.
      */
     refreshToken: async (): Promise<{ accessToken: string; expiresInSeconds: null | number }> => {
-      const b = await requestJson(
-        doFetch,
-        `${THREADS_HOST}/refresh_access_token?grant_type=th_refresh_token`,
-        { headers: auth(), method: "GET" },
-        "refresh the token",
-      );
+      // This endpoint, unlike the Graph calls above, reads the token only from the query string:
+      // sent as a Bearer header it answered HTTP 400 "The parameter access_token is required"
+      // on every tick from 2026-12-12, while posting with the same header worked.
+      const { authorization } = auth();
+      const token = authorization.slice("Bearer ".length);
+      const query = new URLSearchParams({ access_token: token, grant_type: "th_refresh_token" });
+      const b = await requestJson(doFetch, `${THREADS_HOST}/refresh_access_token?${query.toString()}`, { method: "GET" }, "refresh the token");
       if (!b?.access_token) throw new SocialApiError("refresh the token: the answer had no token", { ambiguous: false });
       return { accessToken: String(b.access_token), expiresInSeconds: Number.isFinite(b.expires_in) ? Number(b.expires_in) : null };
     },

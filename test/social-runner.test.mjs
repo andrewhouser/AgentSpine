@@ -292,4 +292,23 @@ b = fakeBluesky();
 for (let i = 0; i < 7; i++) await run("bluesky", b, at(`2026-12-01 1${i}:05`));
 check("the seventh post in a day is held, not sent", [b.posts.length, /limit of 6 posts a day/.test(row("2026-12-01T16:00/E1/bluesky").hold_reason ?? "")], [6, true]);
 
+console.log("\n8. THREADS TOKEN REFRESH");
+{
+  // Meta's refresh endpoint reads the token from the query string only; a Bearer header got
+  // HTTP 400 "The parameter access_token is required" on every tick (2026-12-12 to 12-22).
+  const { createThreadsClient } = await import("../src/threads/api.ts");
+  const seen = [];
+  const client = createThreadsClient({
+    fetch: async (url, init) => {
+      seen.push({ headers: init?.headers ?? {}, url: String(url) });
+      return new Response(JSON.stringify({ access_token: "fresh-token", expires_in: 5184000 }), { headers: { "content-type": "application/json" }, status: 200 });
+    },
+    token: () => "old-token",
+  });
+  const r = await client.refreshToken();
+  const u = new URL(seen[0].url);
+  check("refresh sends the token as access_token in the query", [u.pathname, u.searchParams.get("grant_type"), u.searchParams.get("access_token")], ["/refresh_access_token", "th_refresh_token", "old-token"]);
+  check("refresh answer is read", [r.accessToken, r.expiresInSeconds], ["fresh-token", 5184000]);
+}
+
 done();
