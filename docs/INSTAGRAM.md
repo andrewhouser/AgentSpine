@@ -236,8 +236,14 @@ destroys anything, so it is recorded here. It is still one module, reached only 
   that is remade fetches the file again. A state the code does not know holds too.
 - **A finished row holds it for seven days** (`MEDIA_KEEP_DAYS`): from when it was posted, or for a
   skipped or failed row from when its window closed. Nothing revives a failed row.
-- **A file no row names is held until it has been in the bucket seven days**, by the date the host
-  reports. The editor uploads first and saves second, so a new file has no row yet.
+- **A file no row names goes only if this database uploaded it**, and has been in the bucket seven
+  days by the date the host reports. The editor uploads first and saves second, so a new file has
+  no row yet. Each upload is now recorded in a small table (`hosted_uploads`), and a file this
+  database neither names nor recorded is never removed. Without that, a dashboard started on any
+  other database (a development run on a temporary one, a restored backup, a second machine) would
+  read its own empty queue as "nothing needs these" and empty a bucket the real queue posts from:
+  it reads the same `policy.json` and the same storage key. The cost is that unused files
+  uploaded before 2026-12-23 stay; the full list names them, and they can be removed by hand.
 - **Anything unreadable keeps everything.** If either queue cannot be read, a listing page fails or
   a date will not parse, nothing is removed.
 - **The rows are read again right before each delete**, so a post saved after the listing wins.
@@ -257,6 +263,11 @@ destroys anything, so it is recorded here. It is still one module, reached only 
   seven days are the margin for the second.
 - **Not covered:** files in the kit's own hosting, which AgentSpine never wrote and never removes.
   A file uploaded and then removed from a post before it was saved is caught as one no row names.
+- **Still possible to get wrong:** a database restored from an old backup holds old rows. A post
+  that was waiting in the backup and has since been published is safe (a waiting row holds its
+  file). A post the backup shows as finished long ago, whose file a newer post reuses that the
+  backup does not have, would lose that file. Switch `delete` off before running on a restored
+  database, and read the dry run first.
 
 ## How it works
 
@@ -524,6 +535,7 @@ Not verified, because nothing has been published through the API yet:
   slot when its time is edited.
 - Pictures hosted from the editor are cleaned up only when `mediaCleanup` is switched on (2026-12-23), and then
   not before seven days. The listing stops at 10,000 files a pass. The cleanup has not run against R2.
+  Unused files uploaded before 2026-12-23 are never removed, because nothing recorded who uploaded them.
 - The image host was written for and tested against Cloudflare R2 only (region `auto`, path-style address).
 - A video's codec and frame rate are not checked before approval. A Reel's cover is a picture only:
   a frame of the video cannot be chosen by its time (`thumb_offset` is not built), and a cover's

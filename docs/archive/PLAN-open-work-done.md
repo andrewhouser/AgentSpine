@@ -114,7 +114,8 @@ Nothing below has run against real systems yet. F3 and F4 from section 0 are fix
 6. Cleaning up hosted files (built 2026-12-23, `docs/INSTAGRAM.md`, "hosted files nothing needs are cleaned up").
    Item 6 said nothing cleaned up pictures that end up unused. A daily pass in `src/instagram/media.ts` lists the
    bucket's uploads and removes a file once no row in either queue could still publish it and seven days have
-   passed. Off without a `mediaCleanup` section, a dry run when enabled, live only with `delete` exactly true.
+   passed. A file no row names goes only if this database recorded uploading it (`hosted_uploads`), so a dashboard
+   on another database cannot empty the bucket. Off without a `mediaCleanup` section, a dry run when enabled, live only with `delete` exactly true.
    `test/instagram-cleanup.test.mjs`. Switching it on is left in item 6.
 
 ---

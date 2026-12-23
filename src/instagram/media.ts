@@ -27,7 +27,11 @@
  * - A file is held by any row, in the Instagram queue or the Bluesky and Threads one, that names its address or its
  *   digest, as a post's file or as a Reel's cover, until that row has been finished for `MEDIA_KEEP_DAYS`. A row
  *   that could still publish holds it for good.
- * - A file no row names is held until it has been in the bucket that long: an upload comes before the save.
+ * - A file no row names goes only if this database recorded uploading it, and has been in the bucket that long: an
+ *   upload comes before the save. The record is what stops a dashboard on another database (a development run on a
+ *   temporary one, a restored backup) from reading its own empty queue as "nothing needs these" and emptying a
+ *   bucket the real queue still posts from: it reads the same policy.json and the same storage key. So a file that
+ *   this database neither names nor uploaded is never removed, which includes anything uploaded before 2026-12-23.
  * - Anything unreadable means keep: a queue that will not read, a listing that fails, a date that will not parse.
  * - The rows are read again right before each delete, so a post saved since the listing wins.
  * A deleted file has no undo here. A finished post's screens then show no picture; the post itself is untouched.
@@ -40,6 +44,7 @@
 import { createHash, createHmac } from "node:crypto";
 import fs from "node:fs";
 import { MEDIA_STORE_PATH } from "../config.ts";
+import { rawDb } from "../memory/store.ts";
 import { uploadRefs as socialUploadRefs } from "../social/queue.ts";
 import type { Policy } from "../types.ts";
 import type { Surface, UploadRef } from "./queue.ts";
@@ -58,11 +63,29 @@ export interface MediaStore {
   secret_access_key: string;
 }
 
+// What this database uploaded: the cleanup's proof that a file no post names is its own to remove. A row is written
+// after the host accepts a file and is never removed by a post being deleted; the cleanup drops it with the file.
+rawDb.exec(`
+  CREATE TABLE IF NOT EXISTS hosted_uploads (
+    key TEXT PRIMARY KEY,
+    uploaded_at TEXT NOT NULL
+  )
+`);
+const recordUpload = (key: string, now: Date): void => {
+  rawDb.prepare("INSERT INTO hosted_uploads (key, uploaded_at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET uploaded_at = excluded.uploaded_at").run(key, now.toISOString());
+};
+const recordedUploads = (): Set<string> => new Set((rawDb.prepare("SELECT key FROM hosted_uploads").all() as { key: string }[]).map((r) => r.key));
+const forgetUpload = (key: string): void => {
+  rawDb.prepare("DELETE FROM hosted_uploads WHERE key = ?").run(key);
+};
+
 export interface MediaDeps {
   fetch?: typeof fetch;
   /** Where the cleanup's lines go. The server's console by default. */
   log?: (line: string) => void;
   now?: Date;
+  /** Test seam for the names this database uploaded. Its own table by default. */
+  recorded?: () => Set<string>;
   /** Test seam for the rows that may hold a file. Both queues by default. */
   refs?: () => UploadRef[];
   store?: MediaStore | null;
@@ -190,6 +213,12 @@ export const uploadImage = async (buf: Uint8Array, surface: "cover" | Surface, d
     return { ok: false, reason: `the image host could not be reached: ${err instanceof Error ? err.name : "error"}` };
   }
   const base = store.public_base.endsWith("/") ? store.public_base : `${store.public_base}/`;
+  // The file is hosted either way. Without its record the cleanup will simply never remove it, which is the safe side.
+  try {
+    recordUpload(key, deps.now ?? new Date());
+  } catch {
+    /* kept for good is the cost of a record that did not write */
+  }
   return { ok: true, sha256: facts.sha256, url: new URL(key, base).toString() };
 };
 
@@ -269,12 +298,14 @@ const keep = (why: string): Verdict => ({ action: "keep", why });
  * Whether one hosted file may go. Pure, so every rule in the header is a check in test/instagram-cleanup.test.mjs.
  * The order matters only for the reason given: any single hold keeps the file.
  */
-export const judge = (file: HostedFile, refs: UploadRef[], publicBase: string, now: Date): Verdict => {
+export const judge = (file: HostedFile, refs: UploadRef[], recorded: Set<string>, publicBase: string, now: Date): Verdict => {
   const name = UPLOAD_KEY.exec(file.key);
   if (!name) return keep("not a file this host uploaded");
   const base = publicBase.endsWith("/") ? publicBase : `${publicBase}/`;
   const url = new URL(file.key, base).toString();
   const users = refs.filter((r) => r.sha256s.includes(name[1]) || r.urls.includes(url));
+  // Neither named nor uploaded here: this database knows nothing about it, and another one may be posting from it.
+  if (!users.length && !recorded.has(file.key)) return keep("no post here names it and it was not uploaded from this database");
   const keepMs = MEDIA_KEEP_DAYS * 86_400_000;
   for (const r of users) {
     if (!FINISHED.has(r.status)) return keep(`${r.label} is ${r.status} and still needs it`);
@@ -338,15 +369,17 @@ export const sweepUploads = async (policy: Pick<Policy, "mediaCleanup">, deps: M
   if (!store) return stop("no image hosting is set up on this machine");
   const readRefs = deps.refs ?? bothQueues;
   let refs: UploadRef[];
+  let recorded: Set<string>;
   try {
     refs = readRefs();
+    recorded = (deps.recorded ?? recordedUploads)();
   } catch {
     return stop("the queues could not be read, so nothing was removed");
   }
   const listed = await listUploads({ ...deps, store });
   if (!listed.ok) return stop(listed.reason);
   report.truncated = listed.truncated;
-  report.items = listed.files.map((file) => ({ key: file.key, size: file.size, ...judge(file, refs, store.public_base, now) }));
+  report.items = listed.files.map((file) => ({ key: file.key, size: file.size, ...judge(file, refs, recorded, store.public_base, now) }));
 
   if (mode === "dry") {
     // Said when the list changes, not every day: the same three names each morning would be noise.
@@ -365,7 +398,7 @@ export const sweepUploads = async (policy: Pick<Policy, "mediaCleanup">, deps: M
     // A post saved since the listing wins: the rows are read again for each file, right before it would go.
     let again: Verdict;
     try {
-      again = judge(listed.files[n], readRefs(), store.public_base, now);
+      again = judge(listed.files[n], readRefs(), recorded, store.public_base, now);
     } catch {
       report.problem = "the queues could not be read part way through, so the rest was left";
       break;
@@ -379,6 +412,14 @@ export const sweepUploads = async (policy: Pick<Policy, "mediaCleanup">, deps: M
     const gone = await deleteUpload(item.key, { ...deps, store });
     if (gone.ok) {
       report.removed.push(item.key);
+      // Only the real table: a stand-in's names are not in it.
+      if (!deps.recorded) {
+        try {
+          forgetUpload(item.key);
+        } catch {
+          /* a record of a file that is gone is harmless: the file is not listed again */
+        }
+      }
       log(`[media] removed ${item.key} (${item.why})`);
     } else {
       report.failed.push(item.key);

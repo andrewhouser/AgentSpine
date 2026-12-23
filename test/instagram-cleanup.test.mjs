@@ -7,7 +7,9 @@
  *   2. Only the names the uploader makes are touched. Anything else in the bucket is listed and left.
  *   3. A row that could still publish holds its file, in either queue, by address or by digest, as the post's file
  *      or as a Reel's cover. A finished row holds it for seven days.
- *   4. A file no row names is held until it has been in the bucket seven days: the editor uploads before it saves.
+ *   4. A file no row names goes only if this database recorded uploading it, and has been in the bucket seven days:
+ *      the editor uploads before it saves. A dashboard on another database (a development run, a restored backup)
+ *      reads the same policy.json and storage key, so its empty queue must not read as "nothing needs these".
  *   5. Anything unreadable keeps everything: a queue that will not read, a listing that fails, a date that will not
  *      parse.
  *   6. A row saved between the listing and the delete wins.
@@ -17,7 +19,7 @@
  */
 import { createHash, createHmac } from "node:crypto";
 
-import { ACCOUNT, checker, isolate } from "./instagram-fixtures.mjs";
+import { ACCOUNT, checker, isolate, jpeg } from "./instagram-fixtures.mjs";
 
 isolate("ig-cleanup");
 const { rawDb } = await import("../src/memory/store.ts");
@@ -25,7 +27,7 @@ const q = await import("../src/instagram/queue.ts");
 const social = await import("../src/social/queue.ts");
 const m = await import("../src/instagram/media.ts");
 const rules = await import("../src/instagram/rules.ts");
-const { check, done } = checker(80);
+const { check, done } = checker(90);
 
 const STORE = { access_key_id: "AKIDEXAMPLE", bucket: "example-media", endpoint: "https://0123abcd.store.example.test", public_base: "https://media.example.test", secret_access_key: "not-a-real-secret" };
 const NOW = new Date("2026-12-23T15:00:00.000Z");
@@ -38,6 +40,8 @@ const file = (n, days, o = {}) => ({ key: key(n, o.ext), lastModified: days == n
 const ref = (o) => ({ expiresAt: ago(0), label: "Instagram row", publishedAt: null, sha256s: [], status: "pending", urls: [], ...o });
 const ON = { mediaCleanup: { delete: true, enabled: true } };
 const DRY = { mediaCleanup: { enabled: true } };
+/** A stand-in for "this database uploaded every file in the bucket", for the checks that are about something else. */
+const ALL = () => ({ has: () => true });
 
 /**
  * The store. `files` is what the bucket holds; a listing is paged `pageSize` at a time. Every request is recorded.
@@ -59,6 +63,10 @@ const host = (files, o = {}) => {
         .map((x) => `<Contents><Key>${x.key.replace(/&/g, "&amp;")}</Key>${x.lastModified ? `<LastModified>${x.lastModified}</LastModified>` : ""}<ETag>&quot;e&quot;</ETag><Size>${x.size}</Size></Contents>`)
         .join("");
       return { ok: true, status: 200, text: async () => `<?xml version="1.0"?><ListBucketResult><Name>example-media</Name>${body}<IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${start + slice.length}</NextContinuationToken>` : ""}</ListBucketResult>` };
+    }
+    if (init.method === "PUT") {
+      f.files.push({ key: decodeURIComponent(u.pathname.replace("/example-media/", "")), lastModified: NOW.toISOString(), size: init.body.length });
+      return { ok: true, status: 200, text: async () => "" };
     }
     if (init.method === "DELETE") {
       if (o.fail?.DELETE) return { ok: false, status: o.fail.DELETE, text: async () => "" };
@@ -85,7 +93,7 @@ console.log("the switch");
   check('delete as the word "true": still a dry run', m.cleanupMode({ mediaCleanup: { delete: "true", enabled: true } }), "dry");
   check("both exactly true: live", m.cleanupMode(ON), "live");
   const f = host([file(1, 30)]);
-  check("off makes no request and reports nothing", [await m.sweepUploads({}, { fetch: f, now: NOW, refs: () => [], store: STORE }), f.calls.length, m.lastCleanup()], [null, 0, null]);
+  check("off makes no request and reports nothing", [await m.sweepUploads({}, { fetch: f, now: NOW, recorded: ALL, refs: () => [], store: STORE }), f.calls.length, m.lastCleanup()], [null, 0, null]);
 }
 
 console.log("\nthe two new requests, signed as the upload is");
@@ -117,12 +125,15 @@ console.log("\nthe two new requests, signed as the upload is");
 
 console.log("\nwhich file may go");
 {
-  const judge = (f, refs) => m.judge(f, refs, STORE.public_base, NOW);
+  // Unless a check says otherwise, the file is one this database uploaded.
+  const judge = (f, refs, uploadedHere = true) => m.judge(f, refs, new Set(uploadedHere ? [f.key] : []), STORE.public_base, NOW);
   check("seven days is the number", rules.MEDIA_KEEP_DAYS, 7);
   check("a name the uploader did not make is never touched", [judge({ key: "uploads/notes.txt", lastModified: ago(400), size: 1 }, []), judge({ key: "kit/poster.jpg", lastModified: ago(400), size: 1 }, [])].map((v) => v.action), ["keep", "keep"]);
   check("nor one that only looks close", judge({ key: `uploads/${hex(1)}.png`, lastModified: ago(400), size: 1 }, []).why, "not a file this host uploaded");
   check("no post names it, six days old: kept, the editor may not have saved yet", judge(file(1, 6), []), { action: "keep", why: "uploaded less than 7 days ago" });
   check("no post names it, eight days old: may go", judge(file(1, 8), []), { action: "delete", why: "no post names it" });
+  check("no post names it and this database did not upload it: kept however old", judge(file(1, 400), [], false), { action: "keep", why: "no post here names it and it was not uploaded from this database" });
+  check("a finished post here names it, though it was uploaded elsewhere: may go", judge(file(1, 60), [ref({ publishedAt: ago(30), sha256s: [hex(1)], status: "published" })], false).action, "delete");
   check("no upload date from the host: kept", judge(file(1, null), []).action, "keep");
   check("a date that is not a date: kept", judge({ ...file(1, 8), lastModified: "last Tuesday" }, []).action, "keep");
 
@@ -164,15 +175,32 @@ console.log("\nwhat each queue says it names");
   check("the Bluesky and Threads queue answers in the same shape", social.uploadRefs(), [{ expiresAt: "2026-12-31T05:00:00.000Z", label: "Threads thread", publishedAt: null, sha256s: [hex(4)], status: "pending", urls: [url(key(4))] }]);
 
   // With no stand-in for the rows, a pass reads both real tables.
-  const f = host([file(1, 60, { ext: "mp4" }), file(2, 60), file(3, 60), file(4, 60), file(5, 60)]);
+  // File 5 was uploaded from this database and no post names it. File 6 is just as old and just as unnamed, and
+  // this database knows nothing about it.
+  const record = rawDb.prepare("INSERT INTO hosted_uploads (key, uploaded_at) VALUES (?, ?)");
+  record.run(key(5), ago(60));
+  const f = host([file(1, 60, { ext: "mp4" }), file(2, 60), file(3, 60), file(4, 60), file(5, 60), file(6, 60)]);
   const lines = [];
   const r = await m.sweepUploads(ON, { fetch: f, log: (l) => lines.push(l), now: NOW, store: STORE });
   check("a waiting Reel keeps its video", r.items[0], { key: key(1, "mp4"), size: 1048576, action: "keep", why: "Instagram reel is pending and still needs it" });
   check("and its cover, which no other column names", r.items[1].why, "Instagram reel is pending and still needs it");
   check("a waiting Threads post keeps its picture", r.items[3].why, "Threads thread is pending and still needs it");
-  check("the long-posted picture and the orphan go, and nothing else", [r.removed, f.files.map((x) => x.key)], [[key(3), key(5)], [key(1, "mp4"), key(2), key(4)]]);
+  check("the long-posted picture and this database's own orphan go, and nothing else", [r.removed, f.files.map((x) => x.key)], [[key(3), key(5)], [key(1, "mp4"), key(2), key(4), key(6)]]);
+  check("a file this database never uploaded is left, and the list says why", r.items[5].why, "no post here names it and it was not uploaded from this database");
+  check("the record of a removed file goes with it", rawDb.prepare("SELECT count(*) AS n FROM hosted_uploads").get().n, 0);
   check("each removal is logged with its reason", lines, [`[media] removed ${key(3)} (Instagram posted finished more than 7 days ago)`, `[media] removed ${key(5)} (no post names it)`]);
   check("the screens' sentence", m.cleanupLine(r), "Cleanup: removed 2 hosted files (2.0 MB) on 2026-12-23.");
+
+  // The editor's upload is what writes the record.
+  const up = await m.uploadImage(jpeg(1080, 1350, 9), "feed", { fetch: f, now: NOW, store: STORE });
+  const mine = `uploads/${up.sha256}.jpg`;
+  check("an upload is recorded in this database", [up.ok, rawDb.prepare("SELECT key, uploaded_at FROM hosted_uploads").all()], [true, [{ key: mine, uploaded_at: NOW.toISOString() }]]);
+  const sameDay = await m.sweepUploads(ON, { fetch: f, log: () => {}, now: NOW, store: STORE });
+  check("unsaved and new: it stays", [sameDay.removed, sameDay.items.at(-1).why], [[], "uploaded less than 7 days ago"]);
+  const later = await m.sweepUploads(ON, { fetch: f, log: () => {}, now: new Date(NOW.getTime() + 8 * DAY), store: STORE });
+  check("still unsaved eight days on: it goes, and only it", [later.removed, f.files.map((x) => x.key)], [[mine], [key(1, "mp4"), key(2), key(4), key(6)]]);
+  const refused = await m.uploadImage(jpeg(1080, 1350, 8), "feed", { fetch: async () => ({ ok: false, status: 403, text: async () => "" }), now: NOW, store: STORE });
+  check("an upload the host refused is not recorded", [refused.ok, rawDb.prepare("SELECT count(*) AS n FROM hosted_uploads").get().n], [false, 0]);
   rawDb.exec("DROP TABLE social_posts");
   const broken = host([file(5, 60)]);
   const stopped = await m.sweepUploads(ON, { fetch: broken, now: NOW, store: STORE });
@@ -220,57 +248,66 @@ console.log("\na pass");
 
   const dryHost = host(bucket());
   const said = [];
-  const dry = await m.sweepUploads(DRY, { fetch: dryHost, log: (l) => said.push(l), now: NOW, refs, store: STORE });
+  const dry = await m.sweepUploads(DRY, { fetch: dryHost, log: (l) => said.push(l), now: NOW, recorded: ALL, refs, store: STORE });
   check("a dry run lists and decides", dry.items.map((i) => i.action), ["delete", "keep", "keep", "keep"]);
   check("and sends no delete, and removes nothing", [dryHost.count("DELETE"), dryHost.files.length, dry.removed], [0, 4, []]);
   check("it says what it would remove", said, [`[media] dry run: would remove ${key(1)} (no post names it)`]);
   check("in the screens' sentence too", m.cleanupLine(dry), "Cleanup dry run: 1 hosted file (1.0 MB) of 4 would be removed. Nothing is deleted until policy.json sets mediaCleanup.delete to true.");
-  await m.sweepUploads(DRY, { fetch: dryHost, log: (l) => said.push(l), now: NOW, refs, store: STORE });
+  await m.sweepUploads(DRY, { fetch: dryHost, log: (l) => said.push(l), now: NOW, recorded: ALL, refs, store: STORE });
   check("the same list the next day is not said again", said.length, 1);
   check("the last pass is what the screens are given", m.lastCleanup()?.mode, "dry");
-  const none = await m.sweepUploads(DRY, { fetch: host([file(2, 3)]), log: () => {}, now: NOW, refs, store: STORE });
+  const none = await m.sweepUploads(DRY, { fetch: host([file(2, 3)]), log: () => {}, now: NOW, recorded: ALL, refs, store: STORE });
   check("a dry run with nothing to remove says so", m.cleanupLine(none), "Cleanup dry run: nothing to remove among 1 hosted file.");
 
   const liveHost = host(bucket());
-  const live = await m.sweepUploads(ON, { fetch: liveHost, log: () => {}, now: NOW, refs, store: STORE });
+  const live = await m.sweepUploads(ON, { fetch: liveHost, log: () => {}, now: NOW, recorded: ALL, refs, store: STORE });
   check("live removes the one old orphan", [live.removed, liveHost.count("DELETE")], [[key(1)], 1]);
   check("and leaves the new upload, the waiting post's file and the stranger", liveHost.files.map((x) => x.key), [key(2), key(3), "uploads/readme.txt"]);
-  const quiet = await m.sweepUploads(ON, { fetch: liveHost, log: () => {}, now: NOW, refs, store: STORE });
+  const quiet = await m.sweepUploads(ON, { fetch: liveHost, log: () => {}, now: NOW, recorded: ALL, refs, store: STORE });
   check("a second pass finds nothing to do", [quiet.removed, m.cleanupLine(quiet)], [[], "Cleanup: nothing to remove among 3 hosted files on 2026-12-23."]);
 
   const failHost = host(bucket(), { fail: { GET: 403 } });
-  const noList = await m.sweepUploads(ON, { fetch: failHost, log: () => {}, now: NOW, refs, store: STORE });
+  const noList = await m.sweepUploads(ON, { fetch: failHost, log: () => {}, now: NOW, recorded: ALL, refs, store: STORE });
   check("a listing that fails removes nothing", [noList.items, failHost.count("DELETE"), /^Cleanup of hosted files did not run: the image host refused the listing/.test(m.cleanupLine(noList))], [[], 0, true]);
-  const noStore = await m.sweepUploads(ON, { fetch: failHost, log: () => {}, now: NOW, refs, store: null });
+  const noStore = await m.sweepUploads(ON, { fetch: failHost, log: () => {}, now: NOW, recorded: ALL, refs, store: null });
   check("no credential file: it says so and asks the host nothing", [noStore.problem, failHost.calls.length], ["no image hosting is set up on this machine", 1]);
   const unread = host(bucket());
-  const threw = await m.sweepUploads(ON, { fetch: unread, log: () => {}, now: NOW, refs: () => { throw new Error("database is locked"); }, store: STORE });
+  const threw = await m.sweepUploads(ON, { fetch: unread, log: () => {}, now: NOW, recorded: ALL, refs: () => { throw new Error("database is locked"); }, store: STORE });
   check("rows that cannot be read: nothing is even listed", [threw.problem, unread.calls.length], ["the queues could not be read, so nothing was removed", 0]);
 
   // The editor saves a post that names the file after the listing was read and before the delete.
   let reads = 0;
   const lateRefs = () => (++reads > 1 ? [ref({ label: "Instagram just saved", sha256s: [hex(1)] })] : []);
   const raceHost = host([file(1, 30), file(4, 30)]);
-  const race = await m.sweepUploads(ON, { fetch: raceHost, log: () => {}, now: NOW, refs: lateRefs, store: STORE });
+  const race = await m.sweepUploads(ON, { fetch: raceHost, log: () => {}, now: NOW, recorded: ALL, refs: lateRefs, store: STORE });
   check("a post saved since the listing wins", [race.items[0], race.removed, raceHost.files.map((x) => x.key)], [{ key: key(1), size: 1048576, action: "keep", why: "Instagram just saved is pending and still needs it" }, [key(4)], [key(1)]]);
   let n = 0;
   const midway = () => { if (++n > 2) throw new Error("locked"); return []; };
   const stopHost = host([file(1, 30), file(4, 30), file(5, 30)]);
-  const stopped = await m.sweepUploads(ON, { fetch: stopHost, log: () => {}, now: NOW, refs: midway, store: STORE });
+  const stopped = await m.sweepUploads(ON, { fetch: stopHost, log: () => {}, now: NOW, recorded: ALL, refs: midway, store: STORE });
   check("rows that stop reading part way: what is left is left", [stopped.removed, stopHost.files.length, stopped.problem], [[key(1)], 2, "the queues could not be read part way through, so the rest was left"]);
+
+  // Another database: a development run on a temporary one, pointed at the same bucket by the same policy.json.
+  const elsewhere = host([file(1, 400), file(4, 60), file(5, 8, { ext: "mp4" })]);
+  const empty = await m.sweepUploads(ON, { fetch: elsewhere, log: () => {}, now: NOW, recorded: () => new Set(), refs: () => [], store: STORE });
+  check("an empty database against a full bucket removes nothing", [empty.removed, elsewhere.count("DELETE"), elsewhere.files.length], [[], 0, 3]);
+  check("and says there is nothing to remove", m.cleanupLine(empty), "Cleanup: nothing to remove among 3 hosted files on 2026-12-23.");
+  const noRecord = host(bucket());
+  const lost = await m.sweepUploads(ON, { fetch: noRecord, log: () => {}, now: NOW, recorded: () => { throw new Error("no such table"); }, refs, store: STORE });
+  check("a record of uploads that cannot be read: nothing is even listed", [lost.problem, noRecord.calls.length], ["the queues could not be read, so nothing was removed", 0]);
 
   const lots = Array.from({ length: rules.MEDIA_SWEEP_MAX_DELETES + 3 }, (_, i) => file(100 + i, 30, { size: 2048 }));
   const capHost = host(lots);
-  const capped = await m.sweepUploads(ON, { fetch: capHost, log: () => {}, now: NOW, refs: () => [], store: STORE });
+  const capped = await m.sweepUploads(ON, { fetch: capHost, log: () => {}, now: NOW, recorded: ALL, refs: () => [], store: STORE });
   check("one pass removes at most its cap", [capped.removed.length, capHost.files.length], [rules.MEDIA_SWEEP_MAX_DELETES, 3]);
   check("and says the rest will follow", m.cleanupLine(capped), `Cleanup: removed ${rules.MEDIA_SWEEP_MAX_DELETES} hosted files (200 KB) on 2026-12-23. 3 more will go on a later pass.`);
 
   const denyHost = host([file(1, 30), file(4, 30)], { fail: { DELETE: 403 } });
-  const denied = await m.sweepUploads(ON, { fetch: denyHost, log: () => {}, now: NOW, refs: () => [], store: STORE });
+  const denied = await m.sweepUploads(ON, { fetch: denyHost, log: () => {}, now: NOW, recorded: ALL, refs: () => [], store: STORE });
   check("a key that may not delete: nothing is lost and the reason is given once", [denied.removed, denied.failed.length, denyHost.files.length], [[], 2, 2]);
   check("in words a person can act on", m.cleanupLine(denied), "Cleanup: nothing to remove among 2 hosted files on 2026-12-23. 2 could not be removed: the image host refused the delete (HTTP 403): the storage key may not be allowed to delete in this bucket.");
 
-  await m.sweepUploads({}, { fetch: denyHost, now: NOW, refs: () => [], store: STORE });
+  await m.sweepUploads({}, { fetch: denyHost, now: NOW, recorded: ALL, refs: () => [], store: STORE });
   check("switching it off clears what the screens were told", m.lastCleanup(), null);
 }
 
