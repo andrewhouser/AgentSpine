@@ -535,7 +535,7 @@ private struct InstagramPicture: View {
 
 /// A post's video, played where it stands. The player is kept in state: made in `body`, as it first was,
 /// every redraw of the page swapped in a new one, back at the start. The file is asked whether it can be
-/// played before a player is shown, because `VideoPlayer` says nothing when it cannot: it stays black.
+/// played before a player is shown, because the system's player says nothing when it cannot: it stays black.
 private struct PostVideo: View {
     let link: URL
 
@@ -543,6 +543,8 @@ private struct PostVideo: View {
     /// Why there is no player. Shown in its place, with the way to the file itself.
     @State private var problem: String?
     @State private var tries = 0
+    /// Filling the iPhone's screen, which can count as this page going away.
+    @State private var full = false
 
     /// What the loading answers to: another address, or Try again.
     private struct Request: Equatable {
@@ -553,7 +555,7 @@ private struct PostVideo: View {
     var body: some View {
         Group {
             if let player {
-                VideoPlayer(player: player)
+                PlayerSurface(player: player, full: $full)
                     .accessibilityLabel("The video for this post")
             } else {
                 VStack(spacing: Spine.Space.sm) {
@@ -578,6 +580,7 @@ private struct PostVideo: View {
         .task(id: Request(link: link, tries: tries)) { await load() }
         // Leaving the page must stop the sound.
         .onDisappear {
+            guard !full else { return }
             player?.pause()
             #if os(iOS)
             Self.giveAudioBack()
@@ -636,6 +639,75 @@ private struct PostVideo: View {
         }
     }
 }
+
+/// The system's own player, with its full screen button: a Story or a Reel is watched full screen, so that is
+/// how it has to be checked. SwiftUI's `VideoPlayer` has no setting for that button on either platform, which is
+/// why this wraps the AVKit view itself.
+#if os(iOS)
+private struct PlayerSurface: UIViewControllerRepresentable {
+    let player: AVPlayer
+    @Binding var full: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(full: $full) }
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        context.coordinator.full = $full
+        if controller.player !== player { controller.player = player }
+    }
+
+    @MainActor final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
+        var full: Binding<Bool>
+
+        init(full: Binding<Bool>) { self.full = full }
+
+        func playerViewController(
+            _ playerViewController: AVPlayerViewController,
+            willBeginFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator
+        ) {
+            full.wrappedValue = true
+            // A pinch that is let go early never got there.
+            coordinator.animate(alongsideTransition: nil) { context in
+                if context.isCancelled { self.full.wrappedValue = false }
+            }
+        }
+
+        func playerViewController(
+            _ playerViewController: AVPlayerViewController,
+            willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator
+        ) {
+            // Likewise a swipe down that springs back is still full screen.
+            coordinator.animate(alongsideTransition: nil) { context in
+                if !context.isCancelled { self.full.wrappedValue = false }
+            }
+        }
+    }
+}
+#else
+private struct PlayerSurface: NSViewRepresentable {
+    let player: AVPlayer
+    /// The Mac's full screen is a window of its own and the page stays where it is, so nothing sets this.
+    @Binding var full: Bool
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.showsFullScreenToggleButton = true
+        view.player = player
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
+}
+#endif
 
 /// A video in a list row: its first frame, which is also what Instagram shows for a Reel without a cover,
 /// under a play mark. The plain tile stands in until the frame is read, and stays if it cannot be.
