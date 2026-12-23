@@ -597,15 +597,24 @@ private struct PostVideo: View {
     }
 
     /// Lets whatever the video interrupted carry on. Never for a session that records or reads aloud.
+    /// The category goes back to the app's default too: a meeting's "Play from here" sets none of its own,
+    /// so after a video it would have played a meeting out loud on a silenced phone.
     private static func giveAudioBack() {
-        guard AVAudioSession.sharedInstance().category == .playback else { return }
+        let session = AVAudioSession.sharedInstance()
+        guard session.category == .playback else { return }
+        try? session.setCategory(.soloAmbient, mode: .default)
         AudioSessionGate.deactivate()
     }
     #endif
 
     private func load() async {
         // Runs again on the way back to the page: the same video keeps its player and its place.
-        if let asset = player?.currentItem?.asset as? AVURLAsset, asset.url == link { return }
+        if let asset = player?.currentItem?.asset as? AVURLAsset, asset.url == link {
+            #if os(iOS)
+            Self.soundInSilentMode()
+            #endif
+            return
+        }
         player?.pause()
         player = nil
         problem = nil
