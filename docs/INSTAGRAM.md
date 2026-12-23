@@ -474,7 +474,8 @@ Not verified, because nothing has been published through the API yet:
   a frame of the video cannot be chosen by its time (`thumb_offset` is not built), and a cover's
   colour space is left to Meta, which converts it. A long Reel is held in memory whole while it is
   hashed (up to 300 MB). A list row on iPhone and Mac shows a video's first frame (since 2026-12-23;
-  a plain tile when it cannot be read) or the Reel's cover, and a post's page says why when a video will not play. A kit cover seeded without a hosting base URL has no address, so
+  a plain tile when it cannot be read) or the Reel's cover, and a post's page says why when a video will not play.
+  On iPhone a post's video is heard in Silent Mode too. A kit cover seeded without a hosting base URL has no address, so
   the editor's cover field shows empty for it and cannot take it off; seed again with the base
   URL. If that row was also changed by hand, a seed leaves it alone: delete the row and seed again.
 

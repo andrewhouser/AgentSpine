@@ -577,8 +577,31 @@ private struct PostVideo: View {
         .clipShape(RoundedRectangle(cornerRadius: Spine.Radius.sm))
         .task(id: Request(link: link, tries: tries)) { await load() }
         // Leaving the page must stop the sound.
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            #if os(iOS)
+            Self.giveAudioBack()
+            #endif
+        }
     }
+
+    #if os(iOS)
+    /// iOS mutes an app's sound in Silent Mode unless the app says it is playing media, and nothing here had:
+    /// a post's video ran without sound on a silenced phone (found 2026-12-23). Asking takes nothing from
+    /// another app's audio until Play is pressed. A play-and-record session is heard in Silent Mode already,
+    /// and it may be a meeting being recorded, so that one is left exactly as it is.
+    private static func soundInSilentMode() {
+        let session = AVAudioSession.sharedInstance()
+        guard session.category != .playAndRecord else { return }
+        try? session.setCategory(.playback, mode: .moviePlayback)
+    }
+
+    /// Lets whatever the video interrupted carry on. Never for a session that records or reads aloud.
+    private static func giveAudioBack() {
+        guard AVAudioSession.sharedInstance().category == .playback else { return }
+        AudioSessionGate.deactivate()
+    }
+    #endif
 
     private func load() async {
         // Runs again on the way back to the page: the same video keeps its player and its place.
@@ -591,6 +614,9 @@ private struct PostVideo: View {
             let playable = try await asset.load(.isPlayable)
             guard !Task.isCancelled else { return }
             if playable {
+                #if os(iOS)
+                Self.soundInSilentMode()
+                #endif
                 player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             } else {
                 problem = "This device cannot play this video."
