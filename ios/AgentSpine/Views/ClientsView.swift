@@ -496,24 +496,16 @@ private struct InstagramModeLine: View {
 /// address is the public one Meta fetches, not an `/api` path behind the dashboard token.
 private struct InstagramPicture: View {
     let link: URL?
-    /// A Story's video. A list row shows a tile for it; a page or the editor plays it.
+    /// The file is a video. A list row shows its first frame; a page or the editor plays it.
     var video = false
     var playable = false
 
     var body: some View {
         if let link, video {
             if playable {
-                VideoPlayer(player: AVPlayer(url: link))
-                    .clipShape(RoundedRectangle(cornerRadius: Spine.Radius.sm))
-                    .accessibilityLabel("The video for this post")
+                PostVideo(link: link)
             } else {
-                Label(InstagramWords.video, systemImage: "play.rectangle.fill")
-                    .labelStyle(.iconOnly)
-                    .font(.title2)
-                    .foregroundStyle(Spine.Palette.textDim)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
-                    .accessibilityLabel("A video Story")
+                PostVideoFrame(link: link)
             }
         } else if let link {
             AsyncImage(url: link) { phase in
@@ -538,6 +530,121 @@ private struct InstagramPicture: View {
             .padding(4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
+    }
+}
+
+/// A post's video, played where it stands. The player is kept in state: made in `body`, as it first was,
+/// every redraw of the page swapped in a new one, back at the start. The file is asked whether it can be
+/// played before a player is shown, because `VideoPlayer` says nothing when it cannot: it stays black.
+private struct PostVideo: View {
+    let link: URL
+
+    @State private var player: AVPlayer?
+    /// Why there is no player. Shown in its place, with the way to the file itself.
+    @State private var problem: String?
+    @State private var tries = 0
+
+    /// What the loading answers to: another address, or Try again.
+    private struct Request: Equatable {
+        let link: URL
+        let tries: Int
+    }
+
+    var body: some View {
+        Group {
+            if let player {
+                VideoPlayer(player: player)
+                    .accessibilityLabel("The video for this post")
+            } else {
+                VStack(spacing: Spine.Space.sm) {
+                    if let problem {
+                        Text(problem)
+                            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                            .foregroundStyle(Spine.Palette.textDim)
+                            .multilineTextAlignment(.center)
+                        // Borderless, or in the editor's form a tap anywhere in the row presses both.
+                        Button("Try again") { tries += 1 }.buttonStyle(.borderless)
+                        Link("Open the video", destination: link).buttonStyle(.borderless)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .padding(Spine.Space.md)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Spine.Palette.bgInset)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Spine.Radius.sm))
+        .task(id: Request(link: link, tries: tries)) { await load() }
+        // Leaving the page must stop the sound.
+        .onDisappear { player?.pause() }
+    }
+
+    private func load() async {
+        // Runs again on the way back to the page: the same video keeps its player and its place.
+        if let asset = player?.currentItem?.asset as? AVURLAsset, asset.url == link { return }
+        player?.pause()
+        player = nil
+        problem = nil
+        let asset = AVURLAsset(url: link)
+        do {
+            let playable = try await asset.load(.isPlayable)
+            guard !Task.isCancelled else { return }
+            if playable {
+                player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+            } else {
+                problem = "This device cannot play this video."
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            problem = "The video did not load: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// A video in a list row: its first frame, which is also what Instagram shows for a Reel without a cover,
+/// under a play mark. The plain tile stands in until the frame is read, and stays if it cannot be.
+private struct PostVideoFrame: View {
+    let link: URL
+
+    @State private var frame: CGImage?
+
+    /// Rows come and go as the list scrolls and the queue reloads; each frame costs a trip to the host.
+    private static let kept: NSCache<NSURL, CGImage> = {
+        let cache = NSCache<NSURL, CGImage>()
+        cache.countLimit = 100
+        return cache
+    }()
+
+    var body: some View {
+        ZStack {
+            if let frame {
+                Image(decorative: frame, scale: 1).resizable().scaledToFit()
+            } else {
+                Spine.Palette.bgInset
+            }
+            Image(systemName: "play.circle.fill")
+                .font(.title2)
+                .foregroundStyle(frame == nil ? Spine.Palette.textDim : .white)
+                .shadow(radius: frame == nil ? 0 : 3)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Spine.Radius.sm))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("A video")
+        .task(id: link) { await load() }
+    }
+
+    private func load() async {
+        frame = Self.kept.object(forKey: link as NSURL)
+        guard frame == nil else { return }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: link))
+        // A phone's portrait video is stored sideways, with a rotation beside it.
+        generator.appliesPreferredTrackTransform = true
+        // Three times the row's 56 by 100 points, so a 4K video is not kept at full size.
+        generator.maximumSize = CGSize(width: 300, height: 300)
+        guard let made = try? await generator.image(at: .zero).image, !Task.isCancelled else { return }
+        Self.kept.setObject(made, forKey: link as NSURL)
+        frame = made
     }
 }
 
