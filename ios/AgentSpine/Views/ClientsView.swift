@@ -545,6 +545,12 @@ private struct PostVideo: View {
     @State private var tries = 0
     /// Filling the iPhone's screen, which can count as this page going away.
     @State private var full = false
+    #if os(iOS)
+    @State private var id = UUID()
+    /// The players on screen now. The editor opens over a post's page with a player of its own, and closing it
+    /// used to give the audio back while the page's video was still there, which Silent Mode then muted again.
+    private static var shown: Set<UUID> = []
+    #endif
 
     /// What the loading answers to: another address, or Try again.
     private struct Request: Equatable {
@@ -578,11 +584,15 @@ private struct PostVideo: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Spine.Radius.sm))
         .task(id: Request(link: link, tries: tries)) { await load() }
+        #if os(iOS)
+        .onAppear { Self.shown.insert(id) }
+        #endif
         // Leaving the page must stop the sound.
         .onDisappear {
             guard !full else { return }
             player?.pause()
             #if os(iOS)
+            Self.shown.remove(id)
             Self.giveAudioBack()
             #endif
         }
@@ -604,7 +614,7 @@ private struct PostVideo: View {
     /// so after a video it would have played a meeting out loud on a silenced phone.
     private static func giveAudioBack() {
         let session = AVAudioSession.sharedInstance()
-        guard session.category == .playback else { return }
+        guard shown.isEmpty, session.category == .playback else { return }
         try? session.setCategory(.soloAmbient, mode: .default)
         AudioSessionGate.deactivate()
     }
@@ -662,7 +672,7 @@ private struct PlayerSurface: UIViewControllerRepresentable {
         if controller.player !== player { controller.player = player }
     }
 
-    @MainActor final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
+    @MainActor final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
         var full: Binding<Bool>
 
         init(full: Binding<Bool>) { self.full = full }
