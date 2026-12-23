@@ -109,6 +109,22 @@ export const MAX_BYTES_BY_SURFACE = { feed: REEL_VIDEO_MAX_BYTES, story: STORY_V
 /** Fetching up to 300 MB to hash it: about 4 minutes at 10 Mbit/s, so 5. */
 export const VIDEO_FETCH_TIMEOUT_MS = 300_000;
 
+/**
+ * Cleaning up hosted uploads (src/instagram/media.ts, decision of 2026-12-23). A file is removed only when nothing
+ * that could still publish names it and everything that did finished at least this many days ago. The same number is
+ * the floor on a file no post names: the editor uploads first and saves second, so a new file has no row yet, and a
+ * draft left open over a weekend must find its file still there. Seven days is a guess at "long enough to notice a
+ * post went out wrong and want its file back"; storage for a week costs next to nothing.
+ */
+export const MEDIA_KEEP_DAYS = 7;
+/** Once a day: listing a bucket is a billed request and nothing here is urgent. The first pass waits out a restart. */
+export const MEDIA_SWEEP_EVERY_MS = 24 * 3600_000;
+export const MEDIA_SWEEP_FIRST_MS = 2 * 60_000;
+/** The most one pass removes. A backlog clears over a few days, and a wrong rule is noticed before it empties a bucket. */
+export const MEDIA_SWEEP_MAX_DELETES = 100;
+/** A listing page holds 1000 names. Past this many pages the rest waits for the next pass. */
+export const MEDIA_LIST_MAX_PAGES = 10;
+
 /** A row's title is a private label on the queue screen, so its length is only about the layout. */
 export const TITLE_MAX_CHARS = 80;
 

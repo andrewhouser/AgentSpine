@@ -118,7 +118,7 @@ import { modeOf as socialModeOf } from "./social/runner.ts";
 import { createCalendarSync, reportLine as socialCalendarLine } from "./social/calendar.ts";
 import * as igEdit from "./instagram/edit.ts";
 import * as igMedia from "./instagram/media.ts";
-import { COVER_MAX_BYTES as IG_COVER_MAX_BYTES, MAX_BYTES_BY_SURFACE as IG_MAX_BYTES } from "./instagram/rules.ts";
+import { COVER_MAX_BYTES as IG_COVER_MAX_BYTES, MAX_BYTES_BY_SURFACE as IG_MAX_BYTES, MEDIA_SWEEP_EVERY_MS, MEDIA_SWEEP_FIRST_MS } from "./instagram/rules.ts";
 import * as igQueue from "./instagram/queue.ts";
 import { INTERVAL_HOURS as CHECKIN_INTERVAL_HOURS } from "./checkin/rules.ts";
 import { shownLabels, sortInbox, sweepInboxSort } from "./checkin/buckets.ts";
@@ -1452,12 +1452,22 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       }
     }
 
+    // GET /api/instagram/uploads — the cleanup's last pass in full: every hosted file and what was decided about it
+    // (src/instagram/media.ts). Read-only, and it makes no request to the host: a pass happens on the server's own
+    // timer, never because a page was opened.
+    if (seg[1] === "instagram" && seg[2] === "uploads" && m === "GET" && seg.length === 3) {
+      const mode = igMedia.cleanupMode(loadPolicy());
+      return sendJson(res, 200, { mode, report: mode === "off" ? null : igMedia.lastCleanup() });
+    }
+
     if (seg[1] === "instagram" && seg[2] === "queue") {
       if (m === "GET" && seg.length === 3) {
         const rows = igQueue.listRows({ limit: Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || 100)) });
         const policy = loadPolicy();
         return sendJson(res, 200, {
           canUpload: igMedia.mediaReady(),
+          // One sentence about the cleanup of hosted files, or null while it is off or has not run yet.
+          cleanup: igMedia.cleanupMode(policy) === "off" ? null : igMedia.cleanupLine(igMedia.lastCleanup()),
           enabled: policy.instagram?.enabled === true,
           live: policy.instagram?.enabled === true && policy.instagram.publish === true,
           rows: rows.map(igQueue.rowForClient),
@@ -3213,6 +3223,21 @@ const sweepInstagram = async (): Promise<void> => {
   }
 };
 setInterval(() => void sweepInstagram(), 60_000).unref();
+// Hosted post files nothing needs any more (src/instagram/media.ts, decision of 2026-12-23): code-only, and a no-op
+// unless policy.json has an enabled `mediaCleanup` section. Even then it only lists until `delete` is exactly
+// true. Its own timer and its own try, once a day, so a host that is down can never hold up a post.
+let mediaCleanupSaid = "";
+const sweepMedia = async (): Promise<void> => {
+  try {
+    const line = igMedia.cleanupLine(await igMedia.sweepUploads(loadPolicy())) ?? "";
+    if (line && line !== mediaCleanupSaid) console.log(`  ${line}`);
+    mediaCleanupSaid = line;
+  } catch (err) {
+    console.error("media cleanup error:", err instanceof Error ? err.message : err);
+  }
+};
+setTimeout(() => void sweepMedia(), MEDIA_SWEEP_FIRST_MS).unref();
+setInterval(() => void sweepMedia(), MEDIA_SWEEP_EVERY_MS).unref();
 // Bluesky and Threads (docs/SOCIAL.md): the same rules, its own queue. A no-op unless policy.json has an enabled
 // `bluesky` or `threads` section, and a dry run until that section's `publish` is exactly true.
 const sweepSocial = async (): Promise<void> => {

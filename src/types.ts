@@ -256,6 +256,12 @@ export interface Policy {
    */
   socialCalendar?: { calendar: string; enabled: boolean };
   /**
+   * Removing hosted post files once nothing needs them (src/instagram/media.ts, docs/INSTAGRAM.md, decision of
+   * 2026-12-23). Off without this section. With `enabled` exactly true it lists what it would remove and removes
+   * nothing; it deletes only when `delete` is exactly true as well. A deleted file cannot be brought back.
+   */
+  mediaCleanup?: { delete?: boolean; enabled: boolean };
+  /**
    * MCP servers whose tools the agent may call (docs/MCP.md). Absent = denied, like every
    * other optional surface. The URL and the allowlist live here, written by a human; nothing
    * the model can call edits policy.json, so it cannot add a server.

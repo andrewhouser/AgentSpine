@@ -485,10 +485,19 @@ private struct InstagramModeLine: View {
     let queue: InstagramQueue
 
     var body: some View {
-        Text(InstagramWords.mode(enabled: queue.enabled, live: queue.live))
-            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
-            .foregroundStyle(queue.live ? Spine.Palette.danger : Spine.Palette.textDim)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(InstagramWords.mode(enabled: queue.enabled, live: queue.live))
+                .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                .foregroundStyle(queue.live ? Spine.Palette.danger : Spine.Palette.textDim)
+                .fixedSize(horizontal: false, vertical: true)
+            // The server's own sentence about the cleanup of hosted files, as the web shows it under the mode line.
+            if let cleanup = queue.cleanup, !cleanup.isEmpty {
+                Text(verbatim: cleanup)
+                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

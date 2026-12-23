@@ -3722,6 +3722,9 @@ struct InstagramPost: Codable, Identifiable, Hashable {
 struct InstagramQueue: Codable, Hashable {
     /// The server has somewhere to host a picture, so the editor can take a file as well as an address.
     let canUpload: Bool?
+    /// One sentence from the server about the cleanup of hosted files (src/instagram/media.ts): what a
+    /// dry run would remove, or what the last pass removed. Nil while the cleanup is off, and from an older server.
+    let cleanup: String?
     let enabled: Bool
     let live: Bool
     let rows: [InstagramPost]

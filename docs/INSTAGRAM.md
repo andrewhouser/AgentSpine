@@ -112,7 +112,8 @@ and a second credential, so it is recorded here (`src/instagram/media.ts`):
   alone names the credential file; `test/architecture.test.mjs` pins both.
 - **A picture is public as soon as it uploads**, before any approval. That is the person at the
   dashboard choosing to publish a file. Nobody is told its address until a post uses it.
-- **There is no delete.** Deleting a post leaves its picture in the bucket.
+- **There was no delete.** Deleting a post still leaves its picture in the bucket. Since 2026-12-23
+  a separate cleanup can remove files nothing needs; see that decision below.
 - **No new dependency.** The request is signed (AWS Signature Version 4) with `node:crypto`.
 - **Off unless the file exists.** Without `r2-upload.json` in the config directory the editor
   offers the address field alone.
@@ -214,6 +215,48 @@ parameter of the existing write, not a new one.
   Not known: whether Meta refuses a cover it dislikes at container creation or shows the
   container as `ERROR` later (either is handled as any container failure is), and whether the
   feed grid really shows the cover's middle square as the reference says.
+
+### 2026-12-23: hosted files nothing needs are cleaned up
+
+Asked for by the owner: every upload stayed in the bucket for good, and with video a file can be
+300 MB. `src/instagram/media.ts` can now list the bucket's `uploads/` names and delete one. That
+is a third kind of request on the upload key, and the first thing in the posting code that
+destroys anything, so it is recorded here. It is still one module, reached only from
+`src/server.ts`: no tool, no runner, no CLI, and no model decides anything in it.
+
+- **Off, then a dry run, then live.** Without a `mediaCleanup` section in `policy.json` nothing
+  happens. With `"enabled": true` a pass lists the bucket and says what it would remove, and
+  removes nothing. It deletes only when `"delete": true` is there as well, exactly. Taking the
+  section out is the way back.
+- **Only the uploader's own names.** A key that is not `uploads/<sha256>.jpg`, `.mp4` or `.mov`
+  is listed and left alone, and the delete call refuses any other name whoever asks.
+- **A row that could still publish holds its file for good.** Both queues are read (Instagram, and
+  Bluesky and Threads), and a row holds a file it names by address or by digest, as the post's file
+  or as a Reel's cover. A `pending`, `container` or `publishing` row always holds: a container
+  that is remade fetches the file again. A state the code does not know holds too.
+- **A finished row holds it for seven days** (`MEDIA_KEEP_DAYS`): from when it was posted, or for a
+  skipped or failed row from when its window closed. Nothing revives a failed row.
+- **A file no row names is held until it has been in the bucket seven days**, by the date the host
+  reports. The editor uploads first and saves second, so a new file has no row yet.
+- **Anything unreadable keeps everything.** If either queue cannot be read, a listing page fails or
+  a date will not parse, nothing is removed.
+- **The rows are read again right before each delete**, so a post saved after the listing wins.
+- **Once a day, on its own timer**, two minutes after the dashboard starts and every 24 hours
+  after. A pass removes at most 100 files and reads at most 10 listing pages (the numbers are in
+  `rules.ts`); the rest waits for the next pass.
+- **It says what it did.** Each removal is a log line with its reason. One sentence from the last
+  pass is shown under the mode line on the queue screen (web, iPhone, Mac), and
+  `GET /api/instagram/uploads` gives the whole list with what was decided about each file.
+  Neither asks the host anything: a pass happens on the timer, never because a page was opened.
+- **A deleted file cannot be brought back here.** A finished post is untouched, but its card then
+  has no picture to show. iPhone and Mac already said "The picture did not load"; the web card
+  says the same now.
+- **Not run against R2.** The listing and the delete have only met a stand-in. Not known: whether
+  the upload key is allowed to list and delete (a refusal is reported in words, and nothing is
+  lost by it), and whether Meta and Threads ever fetch a file again after publishing. The
+  seven days are the margin for the second.
+- **Not covered:** files in the kit's own hosting, which AgentSpine never wrote and never removes.
+  A file uploaded and then removed from a post before it was saved is caught as one no row names.
 
 ## How it works
 
@@ -378,6 +421,18 @@ nothing else. Then write `~/.config/agentspine/r2-upload.json`, mode 0600:
 
 Restart the dashboard and New post and Edit show a file picker under the image address.
 
+**Optional: clean up hosted files.** Add a section to `policy.json` and restart:
+
+```json
+"mediaCleanup": { "enabled": true }
+```
+
+That is a dry run. Two minutes after the restart, and daily after that, the queue screen and the
+dashboard's log say which hosted files would be removed and why. Read that list. When it is right,
+add `"delete": true` to the section and restart. If the line says the storage key may not list or
+delete, give the key those rights on that one bucket in the host's settings. Removing the section
+switches it off; a file already deleted stays deleted.
+
 ## A carousel kit for a gig (files only)
 
 `npm run carousel -- <facts.json>` (`src/carousel/`, section 14 U10 of the plan) draws a set of
@@ -467,8 +522,8 @@ Not verified, because nothing has been published through the API yet:
 
 - A new post gets the default 12 hour window, which the editor cannot change, and a row's id keeps its original
   slot when its time is edited.
-- Pictures hosted from the editor are never cleaned up. A post that is deleted, or a picture that is replaced
-  before saving, leaves its object in the bucket.
+- Pictures hosted from the editor are cleaned up only when `mediaCleanup` is switched on (2026-12-23), and then
+  not before seven days. The listing stops at 10,000 files a pass. The cleanup has not run against R2.
 - The image host was written for and tested against Cloudflare R2 only (region `auto`, path-style address).
 - A video's codec and frame rate are not checked before approval. A Reel's cover is a picture only:
   a frame of the video cannot be chosen by its time (`thumb_offset` is not built), and a cover's

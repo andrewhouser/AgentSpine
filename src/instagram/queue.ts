@@ -233,6 +233,35 @@ export const knownMediaIds = (): Set<string> =>
     ),
   );
 
+/**
+ * What a row says about the files it names, for the cleanup of hosted uploads (src/instagram/media.ts). Every row is
+ * returned, whatever its state: the cleanup decides which still hold a file, and a row left out here would be a file
+ * removed from under a post.
+ */
+export interface UploadRef {
+  expiresAt: string;
+  /** "Instagram <row id>", for the line that says why a file was kept or removed. */
+  label: string;
+  publishedAt: null | string;
+  sha256s: string[];
+  status: string;
+  urls: string[];
+}
+export const uploadRefs = (): UploadRef[] =>
+  (
+    rawDb.prepare("SELECT id, status, published_at, expires_at, image_url, image_sha256, cover_url, cover_sha256 FROM instagram_posts").all() as Pick<
+      QueueRow,
+      "cover_sha256" | "cover_url" | "expires_at" | "id" | "image_sha256" | "image_url" | "published_at" | "status"
+    >[]
+  ).map((r) => ({
+    expiresAt: r.expires_at,
+    label: `Instagram ${r.id}`,
+    publishedAt: r.published_at,
+    sha256s: [r.image_sha256, r.cover_sha256].filter((v): v is string => Boolean(v)),
+    status: r.status,
+    urls: [r.image_url, r.cover_url].filter((v): v is string => Boolean(v)),
+  }));
+
 // ---- approval ----------------------------------------------------------------------------
 
 /** A video on the feed, which goes out as a Reel: the only kind of row that takes a cover. */

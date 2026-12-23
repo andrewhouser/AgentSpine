@@ -343,7 +343,7 @@ const igRows = [
   // A Reel with a chosen cover (2026-12-22).
   { ...igRow, cover_sha256: "cd", cover_url: "https://img.example/c.jpg", image_url: "https://img.example/a.mp4", media_type: "video" },
 ].map(igQueue.rowForClient);
-fs.writeFileSync(path.join(root, "instagram.json"), JSON.stringify({ enabled: true, live: false, rows: igRows }));
+fs.writeFileSync(path.join(root, "instagram.json"), JSON.stringify({ cleanup: "Cleanup dry run: nothing to remove among 1 hosted file.", enabled: true, live: false, rows: igRows }));
 
 // The Bluesky and Threads queues, as the server builds them (src/social/queue.ts).
 const socialQueue = await import("../src/social/queue.ts");
@@ -613,6 +613,7 @@ const main = [
   '    draft.story = true',
   '    check("a Story never sends a caption", draft.changes(from: post).keys.sorted() == ["title"] && draft.created["caption"] as? String == "" && draft.created["surface"] as? String == "story")',
   '    check("a new post needs a time and a picture", !InstagramDraft().canSave)',
+  '    check("the cleanup\'s sentence arrives as the server wrote it", ig.cleanup == "Cleanup dry run: nothing to remove among 1 hosted file.")',
   '    let reel = ig.rows[5]',
   '    check("a Reel\'s cover decodes and is asked for by fingerprint", reel.isReel && reel.coverLink?.absoluteString == "https://img.example/c.jpg?v=cd" && post.coverUrl == nil && post.coverLink == nil && reel.hash != post.hash)',
   '    var cover = InstagramDraft(reel)',

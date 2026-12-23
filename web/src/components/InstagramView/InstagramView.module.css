@@ -166,6 +166,11 @@
   color: var(--danger);
 }
 
+/* The line about the cleanup of hosted files, under the mode line. */
+.cleanup {
+  margin: 0 0 12px;
+}
+
 .field {
   display: block;
   margin-bottom: 12px;

@@ -23,6 +23,7 @@ import { rawDb } from "../memory/store.ts";
 import { outgoingEnforce } from "../modes.ts";
 import { describeFindings, scanOutgoing } from "../outgoing.ts";
 import { isMp4, isQuickTime, mp4MoovFirst, mp4Seconds } from "../instagram/mp4.ts";
+import type { UploadRef } from "../instagram/queue.ts";
 import { zonedLabel, zonedToUtc } from "../instagram/time.ts";
 import { ALT_MAX_CHARS, DEFAULT_WINDOW_MINUTES, IMAGE_MAX_BYTES, PLATFORM_LABEL, VIDEO_MAX_BYTES, VIDEO_MAX_SECONDS, WINDOW_MINUTES_BY_KIND } from "./rules.ts";
 import type { Platform } from "./rules.ts";
@@ -142,6 +143,22 @@ export interface SocialRow {
 const iso = (d: Date): string => d.toISOString();
 
 // ---- reading -----------------------------------------------------------------------------
+
+/** Every row's files, for the cleanup of hosted uploads: the same shape and the same rule as the Instagram queue's. */
+export const uploadRefs = (): UploadRef[] =>
+  (
+    rawDb.prepare("SELECT id, platform, status, published_at, expires_at, image_url, image_sha256 FROM social_posts").all() as Pick<
+      SocialRow,
+      "expires_at" | "id" | "image_sha256" | "image_url" | "platform" | "published_at" | "status"
+    >[]
+  ).map((r) => ({
+    expiresAt: r.expires_at,
+    label: `${PLATFORM_LABEL[r.platform] ?? r.platform} ${r.id}`,
+    publishedAt: r.published_at,
+    sha256s: r.image_sha256 ? [r.image_sha256] : [],
+    status: r.status,
+    urls: r.image_url ? [r.image_url] : [],
+  }));
 
 export const getRow = (id: string): SocialRow | undefined =>
   rawDb.prepare("SELECT * FROM social_posts WHERE id = ?").get(String(id ?? "")) as SocialRow | undefined;

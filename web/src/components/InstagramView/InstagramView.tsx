@@ -234,14 +234,21 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
   const story = r.surface === "story";
   const video = r.mediaType === "video";
   const waiting = r.status === "pending";
+  // A finished post's file may have been cleaned up from the host (src/instagram/media.ts). Say so in words, as the
+  // iPhone and Mac do, in place of a broken picture.
+  // Remembered by address, so a post given a new file is tried again.
+  const [failed, setFailed] = useState("");
+  const missing = failed !== "" && failed === thumbSrc(r);
   return (
     <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
-      {r.imageUrl ? (
+      {missing ? (
+        <div className={`${own.thumb} ${own.noImage} ${story || video ? own.story : ""}`}>The picture did not load</div>
+      ) : r.imageUrl ? (
         <a className={`${own.thumb} ${story || video ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title={r.mediaType === "video" ? "Open the video" : "Open the full picture"}>
           {r.mediaType === "video" ? (
-            <video aria-label={`The video for ${r.title}`} muted playsInline poster={coverSrc(r)} preload="metadata" src={thumbSrc(r)} />
+            <video aria-label={`The video for ${r.title}`} muted onError={() => setFailed(thumbSrc(r))} playsInline poster={coverSrc(r)} preload="metadata" src={thumbSrc(r)} />
           ) : (
-            <img alt={`The picture for ${r.title}`} loading="lazy" src={thumbSrc(r)} />
+            <img alt={`The picture for ${r.title}`} loading="lazy" onError={() => setFailed(thumbSrc(r))} src={thumbSrc(r)} />
           )}
         </a>
       ) : (
@@ -408,6 +415,7 @@ export const InstagramView = ({ embedded = false }: { embedded?: boolean }) => {
           New post
         </button>
       </div>
+      {queue.cleanup && <p className={`${own.status} ${own.cleanup}`}>{queue.cleanup}</p>}
       {error && <p className={styles.error}>{error}</p>}
       {shown.length === 0 && <p className={styles.empty}>Nothing is waiting. Add a post here, or seed the queue with npm run instagram -- seed.</p>}
       {shown.map((r) => (

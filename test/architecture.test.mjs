@@ -189,6 +189,10 @@ check("the Gmail and Calendar APIs are called only from src/google and config", 
 console.log("\nTHE INSTAGRAM TOKEN: WHO CAN NAME IT");
 check("only config and media.ts name MEDIA_STORE_PATH", filesMatching(/\bMEDIA_STORE_PATH\b/), ["src/config.ts", "src/instagram/media.ts"]);
 check("only the dashboard's server can host a picture: no tool, no runner, no CLI", filesMatching(/instagram\/media(\.ts)?"/).concat(filesMatching(/"\.\/media\.ts"/).filter((f) => f.startsWith("src/instagram/"))).sort(), ["src/server.ts"]);
+// The cleanup of hosted files (2026-12-23) is the one thing here that destroys something, so its reach is pinned too.
+check("a hosted file is deleted from one line, inside the host module's own pass", [filesMatching(/\bdeleteUpload\s*\(/), (sources["src/instagram/media.ts"].match(/\bdeleteUpload\s*\(/g) ?? []).length], [["src/instagram/media.ts"], 1]);
+check("that pass is started by the server's timer and nothing else", filesMatching(/\bsweepUploads\s*\(/), ["src/server.ts"]);
+check("no tool names the cleanup or its policy section", Object.keys(sources).filter((f) => f.startsWith("src/tools/") && /mediaCleanup|sweepUploads|deleteUpload|listUploads/.test(sources[f])), []);
 check("only config and token.ts name INSTAGRAM_TOKEN_PATH", filesMatching(/\bINSTAGRAM_TOKEN_PATH\b/), ["src/config.ts", "src/instagram/token.ts"]);
 check("the token's file name appears only where config sets it", filesMatching(/instagram-token/), ["src/config.ts"]);
 check("token.ts is imported only inside src/instagram", filesMatching(/from\s+"[^"]*\/token(\.ts)?"/).filter((f) => /instagram/.test(sources[f])), ["src/instagram/index.ts", "src/instagram/insights.ts", "src/instagram/runner.ts"]);

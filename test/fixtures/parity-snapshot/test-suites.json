@@ -199,6 +199,7 @@
   "test/instagram-tool.test.mjs",
   "test/instagram-video.test.mjs",
   "test/instagram-cover.test.mjs",
+  "test/instagram-cleanup.test.mjs",
   "test/social-text.test.mjs",
   "test/social-queue.test.mjs",
   "test/social-runner.test.mjs",
