@@ -1412,11 +1412,29 @@ final class APIClient {
         try await answerSocial(post, action: "skip", body: [:])
     }
 
-    /// Change a waiting post's text and alt text. It names the hash of the post that was edited, so
+    /// Host a picture or video for a Bluesky or Threads post, checked against that platform's own limits, and get back
+    /// its public address. Nothing is queued by this.
+    func uploadSocialMedia(_ file: Data, platform: SocialPlatform, video: Bool) async throws -> InstagramUpload {
+        var req = try request("/api/social/\(platform.rawValue)/upload")
+        req.httpMethod = "POST"
+        req.setValue(video ? "video/mp4" : "image/jpeg", forHTTPHeaderField: "Content-Type")
+        req.httpBody = file
+        // As an Instagram video's: up to 300 MB goes to the server and on to the host before the answer comes back.
+        req.timeoutInterval = video ? 900 : 120
+        do {
+            return try await send(req, as: InstagramUpload.self, using: longSession)
+        } catch APIError.server(409, let reason) {
+            throw APIError.refused(reason)
+        }
+    }
+
+    /// Change a waiting post's text, alt text and, when `imageUrl` is given, its file. It names the hash of the post that was edited, so
     /// a post that changed meanwhile is refused; saving takes any approval back.
     @discardableResult
-    func editSocial(_ post: SocialPost, text: String, altText: String) async throws -> SocialPost {
-        try await answerSocial(post, action: "edit", body: ["altText": altText, "hash": post.hash, "text": text])
+    func editSocial(_ post: SocialPost, text: String, altText: String, imageUrl: String? = nil) async throws -> SocialPost {
+        var body: [String: Any] = ["altText": altText, "hash": post.hash, "text": text]
+        if let imageUrl { body["imageUrl"] = imageUrl }
+        return try await answerSocial(post, action: "edit", body: body)
     }
 
     private func answerSocial(_ post: SocialPost, action: String, body: [String: Any]) async throws -> SocialPost {

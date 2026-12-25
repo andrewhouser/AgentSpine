@@ -28,28 +28,60 @@ const lengthOn = (platform: SocialPlatform, s: string): number => {
   return n;
 };
 
+/** What each platform takes, in words (src/social/rules.ts has the numbers). */
+const FILE_HINT: Record<SocialPlatform, string> = {
+  bluesky: "Bluesky takes a JPEG of at most 1 MB, or an MP4 of at most 10 minutes and 286 MB.",
+  threads: "Threads takes a JPEG of at most 8 MB, or an MP4 or MOV of at most 5 minutes and 300 MB, saved with “fast start” so its header is at the front.",
+};
+/** Bluesky refuses a MOV, so its picker does not offer one. */
+const FILE_TYPES: Record<SocialPlatform, string> = { bluesky: "image/jpeg,video/mp4", threads: "image/jpeg,video/mp4,video/quicktime" };
+
+/** An address that names an MP4 or MOV. Only for the editor's preview: the server reads what a file is off its bytes. */
+const looksLikeVideo = (url: string): boolean => /\.(mp4|mov)($|[?#])/i.test(url);
+
 interface EditorProps {
+  /** The server can host a file, so offer a picker beside the address. */
+  canUpload: boolean;
   onClose: () => void;
   onSaved: () => void;
   platform: SocialPlatform;
   row: SocialQueueRow;
 }
 
-/** Change a waiting post's text and alt text. Saving takes any approval back, and a later seed from the kit leaves it alone. */
-const Editor = ({ onClose, onSaved, platform, row }: EditorProps) => {
+/** Change a waiting post's text, alt text, and picture or video. Saving takes any approval back, and a later seed from the kit leaves it alone. */
+const Editor = ({ canUpload, onClose, onSaved, platform, row }: EditorProps) => {
   const [text, setText] = useState(row.text);
   const [alt, setAlt] = useState(row.altText);
+  const [file, setFile] = useState(row.imageUrl ?? "");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState("");
+  const address = file.trim();
+  const newFile = address !== (row.imageUrl ?? "");
+  const video = looksLikeVideo(address) || (row.mediaType === "video" && !newFile);
   const used = lengthOn(platform, text.trim());
   const over = used > MAX[platform];
-  const unchanged = text === row.text && alt === row.altText;
+  const unchanged = text === row.text && alt === row.altText && !newFile;
+
+  // The file is hosted first and the post is saved second, so a failed save leaves the address in the field.
+  const upload = async (chosen: File | undefined): Promise<void> => {
+    if (!chosen) return;
+    setUploading(true);
+    setProblem("");
+    try {
+      setFile((await api.uploadSocialMedia(platform, chosen)).url);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const save = async (): Promise<void> => {
     setBusy(true);
     setProblem("");
     try {
-      await api.editSocial(platform, row.id, { altText: alt, hash: row.hash, text });
+      await api.editSocial(platform, row.id, { altText: alt, hash: row.hash, ...(newFile ? { imageUrl: address } : {}), text });
       onSaved();
       onClose();
     } catch (err) {
@@ -65,7 +97,7 @@ const Editor = ({ onClose, onSaved, platform, row }: EditorProps) => {
           <button className={dialog.secondary} disabled={busy} onClick={onClose} type="button">
             Cancel
           </button>
-          <button className={dialog.primary} disabled={busy || unchanged || over || !text.trim() || !alt.trim()} onClick={() => void save()} type="button">
+          <button className={dialog.primary} disabled={busy || uploading || unchanged || over || (newFile && !address) || !text.trim() || !alt.trim()} onClick={() => void save()} type="button">
             Save changes
           </button>
         </>
@@ -81,11 +113,34 @@ const Editor = ({ onClose, onSaved, platform, row }: EditorProps) => {
       </label>
       {over && <p className={own.problem}>That is over {LABEL[platform]}'s {MAX[platform]}.</p>}
       <label className={own.field}>
-        <span className={own.label}>Alt text, read aloud to people who cannot see the picture</span>
+        <span className={own.label}>{"Picture or video address (a public https link)"}</span>
+        <input
+          className={`${styles.input} ${styles.fullWidth}`}
+          onChange={(e) => setFile(e.target.value)}
+          placeholder="https://cdn.example.com/posts/my-post.mp4"
+          type="url"
+          value={file}
+        />
+        <span className={own.hint}>{FILE_HINT[platform]}</span>
+        {/^https:\/\//.test(address) &&
+          (video ? <video className={own.preview} controls muted playsInline preload="metadata" src={address} /> : <img alt="" className={own.preview} src={address} />)}
+      </label>
+      {canUpload && (
+        <label className={own.field}>
+          <span className={own.label}>Or choose a file from this computer</span>
+          <input accept={FILE_TYPES[platform]} className={styles.fullWidth} disabled={busy || uploading} onChange={(e) => void upload(e.target.files?.[0])} type="file" />
+          <span className={own.hint}>
+            {uploading ? "Uploading…" : "It is uploaded to your image host and its address is filled in above. The file is public as soon as it uploads."}
+          </span>
+        </label>
+      )}
+      <label className={own.field}>
+        <span className={own.label}>Alt text, read aloud to people who cannot see the picture or video</span>
         <textarea className={`${styles.input} ${styles.fullWidth}`} maxLength={ALT_MAX} onChange={(e) => setAlt(e.target.value)} rows={3} value={alt} />
+        {newFile && <span className={own.hint}>{"The file is new, so check that this still describes it."}</span>}
       </label>
       <p className={own.hint}>
-        {row.approved ? "Saving takes the approval back, so you approve the new text. " : ""}After this, seeding from the marketing kit leaves this post as you wrote it.
+        {row.approved ? "Saving takes the approval back, so you approve the post as it now stands. " : ""}After this, seeding from the marketing kit leaves this post as you wrote it.
       </p>
       {problem && <p className={own.problem}>{problem}</p>}
     </Dialog>
@@ -225,7 +280,7 @@ const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }
 /**
  * A Bluesky or Threads posting queue (docs/SOCIAL.md), one tab of Social Media. Approve sends the content hash that
  * was on screen, so a post that changed after the page loaded is refused rather than approved unread. Posts come
- * from the marketing kit (`npm run bluesky -- seed`); a waiting post's text can be changed here (Edit).
+ * from the marketing kit (`npm run bluesky -- seed`); a waiting post's text and file can be changed here (Edit).
  */
 export const SocialChannelView = ({ embedded = false, platform }: { embedded?: boolean; platform: SocialPlatform }) => {
   const label = LABEL[platform];
@@ -290,7 +345,7 @@ export const SocialChannelView = ({ embedded = false, platform }: { embedded?: b
           title="Delete from the queue"
         />
       )}
-      {editing && <Editor onClose={() => setEditing(null)} onSaved={reload} platform={platform} row={editing} />}
+      {editing && <Editor canUpload={queue.canUpload === true} onClose={() => setEditing(null)} onSaved={reload} platform={platform} row={editing} />}
     </div>
   );
 };

@@ -9,7 +9,7 @@
  *      voids it.
  *   2. Status only moves by compare-and-set (`transition`). The move into `publishing` is the
  *      claim, written before the request leaves, so a crash leaves evidence for the reconcile.
- *   3. Seeding never touches a row that has left `pending`, nor one whose text was edited on the
+ *   3. Seeding never touches a row that has left `pending`, nor one that was edited on the
  *      dashboard (`edited_at`), so an import cannot undo a person's change.
  *
  * `remote_key` is the handle a reconcile asks about. For Bluesky it is the record key, chosen
@@ -99,7 +99,7 @@ export interface SocialRow {
   account: string;
   alt_text: string;
   approved: number;
-  /** When the text or alt text was last changed on the dashboard; a seed leaves such a row alone. */
+  /** When the text, alt text or file was last changed on the dashboard; a seed leaves such a row alone. */
   edited_at?: null | string;
   approved_at: null | string;
   approved_by: null | string;
@@ -257,15 +257,28 @@ export const approveIfUnchanged = (id: string, hash: string, by: string, now: Da
   return approve(id, by, now);
 };
 
+/** How the seed's note starts when a kit post's video did not fit and its picture was taken (`chooseMedia`). */
+const PICTURE_INSTEAD = "the picture is posted, not the video:";
+
 /** Problems that came from a row's text rather than its picture, so an edit can clear them. */
 const isTextProblem = (p: string): boolean => p.startsWith("the post has no text") || p.startsWith("the text is ") || p.startsWith("the text contains ");
 
+/** A new picture or video for a post, already fetched from its public address and checked (src/social/edit.ts). */
+export interface NewMedia {
+  kind: MediaType;
+  sha256: string;
+  url: string;
+}
+
 /**
- * Change a waiting post's text and alt text from the dashboard. The page's `hash` must still match,
- * the new text gets the same checks a seed gives it (length, the outgoing scan), any approval is
+ * Change a waiting post's text and alt text from the dashboard, and its file when `media` is given. The page's `hash`
+ * must still match, the new text gets the same checks a seed gives it (length, the outgoing scan), any approval is
  * taken back because the content is new, and `edited_at` keeps a later seed from overwriting it.
+ *
+ * It waits on nothing, so the check of the hash and the write cannot be split: fetching a file takes minutes, and
+ * that is done before this is called.
  */
-export const editText = (id: string, fields: { altText: string; hash: string; text: string }, now: Date = new Date()): Outcome => {
+export const editText = (id: string, fields: { altText: string; hash: string; text: string }, now: Date = new Date(), media: null | NewMedia = null): Outcome => {
   const r = getRow(id);
   if (!r) return { ok: false, reason: `no queue row "${id}"` };
   if (r.status !== "pending") return { ok: false, reason: `"${id}" is ${r.status}; only a waiting post can be edited` };
@@ -279,14 +292,24 @@ export const editText = (id: string, fields: { altText: string; hash: string; te
   const outgoing = outgoingCheck([text, alt]);
   if (outgoing.problem) problems.push(outgoing.problem);
   if (problems.length) return { ok: false, reason: problems.join("; ") };
-  // The length message carries "; give the kit post its own ... text", so that tail goes before splitting on "; ".
-  const kept = (r.problem ?? "").replace(/; give the kit post its own "\w+" text/g, "").split("; ").filter((p) => p && !isTextProblem(p));
-  const note = [(r.note ?? "").split(" · ").filter((n) => n && !n.startsWith("outgoing check")).join(" · "), outgoing.note].filter(Boolean).join(" · ") || null;
+  // With a new file nothing of the old problem stands: the text was checked above and the file before this was called.
+  // Otherwise the file's problems stay. The length message carries "; give the kit post its own ... text", so that
+  // tail goes before splitting on "; ".
+  const kept = media ? [] : (r.problem ?? "").replace(/; give the kit post its own "\w+" text/g, "").split("; ").filter((p) => p && !isTextProblem(p));
+  // The seed's line on why the picture was chosen over the video is about the file this one replaces.
+  const oldNotes = (r.note ?? "").split(" · ").filter((n) => n && !n.startsWith("outgoing check") && !(media && n.startsWith(PICTURE_INSTEAD)));
+  const note = [...oldNotes, outgoing.note].filter(Boolean).join(" · ") || null;
+  // A kit file that is no longer what this row posts is not named any more. What was said about the old file (a hold, a
+  // refusal, the tries it used up, its video job) goes with it. `remote_key` stays: it is what stops a second Bluesky
+  // post after a try whose outcome was unknown, whatever the file is now.
+  const newFile = media
+    ? ", image_path = '', image_url = ?, image_sha256 = ?, media_type = ?, media_job = NULL, attempts = 0, last_error = NULL, hold_reason = NULL, hold_notified = NULL"
+    : "";
   rawDb
     .prepare(
-      "UPDATE social_posts SET text = ?, alt_text = ?, problem = ?, note = ?, approved = 0, approved_hash = NULL, approved_at = NULL, approved_by = NULL, edited_at = ?, updated = ? WHERE id = ? AND status = 'pending'",
+      `UPDATE social_posts SET text = ?, alt_text = ?, problem = ?, note = ?, approved = 0, approved_hash = NULL, approved_at = NULL, approved_by = NULL, edited_at = ?, updated = ?${newFile} WHERE id = ? AND status = 'pending'`,
     )
-    .run(text, alt, kept.length ? kept.join("; ") : null, note, iso(now), iso(now), r.id);
+    .run(text, alt, kept.length ? kept.join("; ") : null, note, iso(now), iso(now), ...(media ? [media.url, media.sha256, media.kind] : []), r.id);
   return { ok: true, row: getRow(r.id)! };
 };
 
@@ -429,7 +452,7 @@ export interface PlanFile {
   occurrences: PlanOccurrence[];
 }
 export interface SeedReport {
-  /** Rows whose text was changed on the dashboard, which a seed leaves as they are. */
+  /** Rows that were changed on the dashboard, which a seed leaves as they are. */
   edited: string[];
   inserted: string[];
   locked: string[];
@@ -532,7 +555,7 @@ const chooseMedia = (post: SeedPost, kitDir: string, platform: Platform): { fact
   if (!video) return { facts: picture ? mediaFacts(path.join(kitDir, picture), platform) : none, note: "", path: picture };
   const facts = mediaFacts(path.join(kitDir, video), platform);
   if (!facts.problems.length || !picture) return { facts, note: "", path: video };
-  return { facts: mediaFacts(path.join(kitDir, picture), platform), note: `the picture is posted, not the video: ${facts.problems.join("; ")}`, path: picture };
+  return { facts: mediaFacts(path.join(kitDir, picture), platform), note: `${PICTURE_INSTEAD} ${facts.problems.join("; ")}`, path: picture };
 };
 
 export interface VideoJobRecord {

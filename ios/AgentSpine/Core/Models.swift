@@ -3886,6 +3886,10 @@ nonisolated enum SocialPlatform: String, Codable, CaseIterable, Hashable {
     /// The platform's limit on a post's text (src/social/rules.ts `TEXT_MAX`).
     var textMax: Int { self == .bluesky ? SocialWords.blueskyMax : SocialWords.threadsMax }
 
+    /// The largest picture it takes (src/social/rules.ts `IMAGE_MAX_BYTES`): a bigger one is redrawn before it is sent.
+    var imageMax: Int { self == .bluesky ? SocialWords.blueskyImageMax : SocialWords.threadsImageMax }
+    var fileHint: String { self == .bluesky ? SocialWords.blueskyFileHint : SocialWords.threadsFileHint }
+
     /// A text's length counted the platform's way (src/social/text.ts): Bluesky in graphemes, Threads
     /// with an emoji as its UTF-8 bytes. Close enough to warn before saving; the server counts again
     /// and is the one that refuses.
@@ -3909,7 +3913,7 @@ struct SocialPost: Codable, Identifiable, Hashable {
     let approved: Bool
     let blockers: [String]
     let dueLabel: String
-    /// The text was changed on a queue screen, so a seed from the kit leaves it alone.
+    /// The post was changed on a queue screen, so a seed from the kit leaves it alone.
     let edited: Bool
     let expiresLabel: String
     /// The content digest an approval must name.
@@ -3954,6 +3958,9 @@ struct SocialPost: Codable, Identifiable, Hashable {
 
 struct SocialQueue: Codable, Hashable {
     let account: String
+    /// The server can host a file, so the editor offers a picker. Missing from a server that cannot change a post's
+    /// file at all (before 2026-12-25), which would drop a new address without a word: the editor then shows no field.
+    let canUpload: Bool?
     /// The stored credentials in one line, never the secret.
     let credential: String
     let enabled: Bool
@@ -3969,6 +3976,8 @@ nonisolated enum SocialWords {
     static let blueskyMax = 300
     static let threadsMax = 500
     static let altMax = 1000
+    static let blueskyImageMax = 1_000_000
+    static let threadsImageMax = 8_388_608
     static let preparing = "being prepared"
     static let failed = "failed"
     static let waiting = "waiting for its slot"
@@ -3985,8 +3994,13 @@ nonisolated enum SocialWords {
     static let dryHead = "Dry run: nothing is posted until policy.json sets "
     static let emptyHead = "Nothing is waiting. Seed the queue from the marketing kit with npm run "
     static let textLabel = "Text, exactly as it will be posted"
-    static let altLabel = "Alt text, read aloud to people who cannot see the picture"
-    static let approvedHint = "Saving takes the approval back, so you approve the new text. "
+    static let altLabel = "Alt text, read aloud to people who cannot see the picture or video"
+    static let fileLabel = "Picture or video address (a public https link)"
+    static let blueskyFileHint = "Bluesky takes a JPEG of at most 1 MB, or an MP4 of at most 10 minutes and 286 MB."
+    static let threadsFileHint = "Threads takes a JPEG of at most 8 MB, or an MP4 or MOV of at most 5 minutes and 300 MB, saved with “fast start” so its header is at the front."
+    static let uploadHint = "It is uploaded to your image host and its address is filled in above. The file is public as soon as it uploads."
+    static let newFileHint = "The file is new, so check that this still describes it."
+    static let approvedHint = "Saving takes the approval back, so you approve the post as it now stands. "
     static let seedHint = "After this, seeding from the marketing kit leaves this post as you wrote it."
     static let skipNote = "It is marked skipped, so seeding from the kit will not bring it back. Nothing on "
 

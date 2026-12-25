@@ -1219,7 +1219,7 @@ export interface SocialQueueRow {
   approved: boolean;
   blockers: string[];
   dueLabel: string;
-  /** The text was changed on the dashboard, so a seed from the kit leaves it alone. */
+  /** The post was changed on the dashboard, so a seed from the kit leaves it alone. */
   edited: boolean;
   expiresLabel: string;
   /** The content digest an approval must name. */
@@ -1249,6 +1249,8 @@ export interface SocialQueueRow {
 
 export interface SocialQueue {
   account: string;
+  /** This server has somewhere to host a file, so the editor can take one as well as an address. */
+  canUpload?: boolean;
   /** The stored credentials in one line, never the secret. */
   credential: string;
   enabled: boolean;

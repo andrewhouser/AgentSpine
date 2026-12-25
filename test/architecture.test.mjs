@@ -231,6 +231,7 @@ check("the credential file names appear only where config sets them", filesMatch
 check("the Bluesky session is written only by session.ts", filesMatching(/\bsaveSession\s*\(/).filter((f) => f !== "src/bluesky/token.ts"), ["src/bluesky/session.ts"]);
 check("the Threads token is written only by social/index.ts", filesMatching(/\bsaveThreadsToken\s*\(/).filter((f) => f !== "src/threads/token.ts"), ["src/social/index.ts"]);
 check("no tool imports anything from src/bluesky, src/threads or src/social", filesMatching(/from\s+"[^"]*\/(bluesky|threads|social)\//).filter((f) => f.startsWith("src/tools/")), []);
+check("only the dashboard's server can change a post's words or file: no tool, no runner, no CLI", filesMatching(/social\/edit(\.ts)?"/).concat(filesMatching(/"\.\/edit\.ts"/).filter((f) => f.startsWith("src/social/"))), ["src/server.ts"]);
 check("both hosts, and Bluesky's video service, are named in one place", filesMatching(/bsky\.social|video\.bsky\.app|graph\.threads\.net/), ["src/social/rules.ts"]);
 
 console.log("\nBLUESKY AND THREADS: WHAT THE CLIENTS CAN ASK FOR");

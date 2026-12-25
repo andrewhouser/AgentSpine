@@ -14,6 +14,7 @@
  *   same name and nothing is ever replaced by different bytes, so a cached copy cannot be stale
  *   and an approved post's picture cannot change underneath it.
  * - Only a JPEG, or an MP4 or MOV (a Story's video or a Reel), that passes the queue's own checks is uploaded.
+ * - A Bluesky or Threads post's file (2026-12-25) is hosted the same way, after that platform's own checks.
  * - A Reel's cover (2026-12-22) is hosted the same way, after the cover's own check: a JPEG of at most 8 MB.
  * - Removing a post still leaves its picture in the bucket. What takes a file out is the cleanup below, and only
  *   that.
@@ -45,7 +46,9 @@ import { createHash, createHmac } from "node:crypto";
 import fs from "node:fs";
 import { MEDIA_STORE_PATH } from "../config.ts";
 import { rawDb } from "../memory/store.ts";
-import { uploadRefs as socialUploadRefs } from "../social/queue.ts";
+import { mediaFactsOf as socialFactsOf, uploadRefs as socialUploadRefs } from "../social/queue.ts";
+import { PLATFORMS } from "../social/rules.ts";
+import type { Platform } from "../social/rules.ts";
 import type { Policy } from "../types.ts";
 import type { Surface, UploadRef } from "./queue.ts";
 import { isQuickTime, videoContentType } from "./mp4.ts";
@@ -185,20 +188,23 @@ export const signList = (store: MediaStore, now: Date, continuation?: string): {
 export const signDelete = (store: MediaStore, key: string, now: Date): { headers: Record<string, string>; url: string } =>
   sign(store, { body: NOTHING, method: "DELETE", now, pathName: objectPath(store, key) });
 
+const isPlatform = (s: string): s is Platform => (PLATFORMS as readonly string[]).includes(s);
+
 /**
  * Check a picture as the queue would, then host it and return its public address.
  *
- * The checks run first so a file Instagram would refuse is never made public. The caller still
+ * The checks run first so a file the platform would refuse is never made public. The caller still
  * passes the returned address through the editor's ordinary path, which fetches and hashes the
  * hosted copy, so what is approved is what is actually being served.
  */
-export const uploadImage = async (buf: Uint8Array, surface: "cover" | Surface, deps: MediaDeps = {}): Promise<UploadResult> => {
+export const uploadImage = async (buf: Uint8Array, surface: "cover" | Platform | Surface, deps: MediaDeps = {}): Promise<UploadResult> => {
   const store = "store" in deps ? deps.store : readStore();
   if (!store) return { ok: false, reason: "no image hosting is set up on this machine: paste a public https address instead" };
   if (!buf.length) return { ok: false, reason: "no image was received" };
   // A cover is not a post: it may be 9:16, which the feed's check refuses, and it may not be a video, which a Story's
   // check allows. So it has a check of its own.
-  const facts = surface === "cover" ? { kind: "image" as const, ...coverFactsOf(buf) } : imageFactsOf(buf, surface);
+  // A Bluesky or Threads post is held to that platform's limits, not Instagram's.
+  const facts = surface === "cover" ? { kind: "image" as const, ...coverFactsOf(buf) } : isPlatform(surface) ? socialFactsOf(buf, surface) : imageFactsOf(buf, surface);
   if (facts.problems.length) return { ok: false, reason: facts.problems.join("; ") };
 
   const video = facts.kind === "video";

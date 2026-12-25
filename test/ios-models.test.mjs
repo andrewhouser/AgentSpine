@@ -363,7 +363,7 @@ const socialRows = [
   { ...socialRow, approved: 1, approved_hash: socialQueue.contentHash({ ...socialRow, require_live: 1 }), kind: "replay", require_live: 1, status: "container" },
   { ...socialRow, status: "skipped" },
 ].map(socialQueue.rowForClient);
-fs.writeFileSync(path.join(root, "social.json"), JSON.stringify({ account: "example.studio", credential: "an app password, saved 2026-11-20", enabled: true, live: false, rows: socialRows }));
+fs.writeFileSync(path.join(root, "social.json"), JSON.stringify({ account: "example.studio", canUpload: true, credential: "an app password, saved 2026-11-20", enabled: true, live: false, rows: socialRows }));
 // Texts whose length the two platforms count differently, with the server's own counts.
 const socialSamples = ["Doors at eight", "Tonight 🎧🔥 two rooms", "Flag 🇺🇸 and thumbs 👍🏽", "#1 * 2", "naïve café"];
 const socialCounts = socialSamples.map((t) => [socialText.lengthOn("bluesky", t), socialText.lengthOn("threads", t)]);
@@ -635,7 +635,7 @@ const main = [
   '    check("a waiting post is edited; a waiting or prepared one deleted", social.rows.map(\\.canEdit) == [true, true, true, false, false] && social.rows.map(\\.canDelete) == [true, true, true, true, false])',
   '    check("an edited post says so and its approval is stale", social.rows[2].edited && social.rows[2].staleApproval && social.rows[3].requireLive == "replay" && social.rows[4].isClosed)',
   '    check("its picture is asked for by fingerprint", sp.imageLink?.absoluteString == "https://img.example/a.jpg?v=ab")',
-  `    check("the limits are the server's", SocialPlatform.bluesky.textMax == ${socialRules.TEXT_MAX.bluesky} && SocialPlatform.threads.textMax == ${socialRules.TEXT_MAX.threads} && SocialWords.altMax == ${socialRules.ALT_MAX_CHARS})`,
+  `    check("the limits are the server's", SocialPlatform.bluesky.textMax == ${socialRules.TEXT_MAX.bluesky} && SocialPlatform.threads.textMax == ${socialRules.TEXT_MAX.threads} && SocialWords.altMax == ${socialRules.ALT_MAX_CHARS} && SocialPlatform.bluesky.imageMax == ${socialRules.IMAGE_MAX_BYTES.bluesky} && SocialPlatform.threads.imageMax == ${socialRules.IMAGE_MAX_BYTES.threads})`,
   `    let samples = ${JSON.stringify(socialSamples)}`,
   `    let counts = ${JSON.stringify(socialCounts)}`,
   '    let mine = samples.map { [SocialPlatform.bluesky.length($0), SocialPlatform.threads.length($0)] }',

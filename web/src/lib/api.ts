@@ -327,7 +327,7 @@ export const api = {
   draftOutreach: (id: number) => post<{ conversationId: number; runId: number }>(`/api/clients/${id}/outreach`, {}),
   editInstagram: (id: string, fields: InstagramPostFields) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/edit`, fields),
   /** Change a waiting Bluesky or Threads post's text; refused (409) if it changed since the page loaded. */
-  editSocial: (platform: SocialPlatform, id: string, fields: { altText: string; hash: string; text: string }) =>
+  editSocial: (platform: SocialPlatform, id: string, fields: { altText: string; hash: string; imageUrl?: string; text: string }) =>
     post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/edit`, fields),
 
   /** Re-run extraction. Returns as soon as it has started; the event stream reports the end. */
@@ -805,6 +805,13 @@ export const api = {
     request<{ sha256: string; url: string }>(`/api/instagram/upload?${new URLSearchParams({ surface })}`, {
       body: file,
       // The server reads what the file is off its bytes; the type is only a label here.
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      method: "POST",
+    }),
+  /** The same for a Bluesky or Threads post: the file is checked against that platform's own limits (docs/SOCIAL.md). */
+  uploadSocialMedia: (platform: SocialPlatform, file: Blob) =>
+    request<{ sha256: string; url: string }>(`/api/social/${platform}/upload`, {
+      body: file,
       headers: { "Content-Type": file.type || "application/octet-stream" },
       method: "POST",
     }),

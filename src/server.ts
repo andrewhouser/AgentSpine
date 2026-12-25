@@ -111,6 +111,7 @@ import { VOICEPRINTS_ENABLED } from "./config.ts";
 import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from "./learn/versions.ts";
 import { tick as instagramTick } from "./instagram/index.ts";
 import { credentialLine as socialCredentialLine, tick as socialTick } from "./social/index.ts";
+import { editPost as editSocialPost, maxFileBytes as socialMaxFileBytes } from "./social/edit.ts";
 import * as socialQueue from "./social/queue.ts";
 import { CALENDAR_SYNC, PLATFORMS as SOCIAL_PLATFORMS } from "./social/rules.ts";
 import type { Platform as SocialPlatform } from "./social/rules.ts";
@@ -1505,6 +1506,18 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       }
     }
 
+    // POST /api/social/<bluesky|threads>/upload — the file picker of those two editors (2026-12-25). The body is a JPEG
+    // or a video, checked against that platform's limits before it is hosted, as Instagram's upload is.
+    if (seg[1] === "social" && SOCIAL_PLATFORMS.includes(seg[2] as SocialPlatform) && seg[3] === "upload" && m === "POST" && seg.length === 4) {
+      const platform = seg[2] as SocialPlatform;
+      try {
+        const r = await igMedia.uploadImage(await readBinary(req, socialMaxFileBytes(platform)), platform);
+        return r.ok ? sendJson(res, 200, { sha256: r.sha256, url: r.url }) : sendJson(res, 409, { error: r.reason });
+      } catch (err) {
+        return sendJson(res, err instanceof TooLargeError ? 413 : 400, { error: (err as Error).message });
+      }
+    }
+
     // /api/social/<bluesky|threads>/queue — the Bluesky and Threads queues for the Social Media screen
     // (docs/SOCIAL.md). The same rule as Instagram: approval is of the exact content the page loaded (the hash).
     if (seg[1] === "social" && SOCIAL_PLATFORMS.includes(seg[2] as SocialPlatform) && seg[3] === "queue") {
@@ -1514,6 +1527,8 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
         const rows = socialQueue.listRows(platform, { limit: Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || 100)) });
         return sendJson(res, 200, {
           account: policy[platform]?.account ?? "",
+          // Also how an app knows this server can change a post's file at all: one from before 2026-12-25 leaves it out.
+          canUpload: igMedia.mediaReady(),
           credential: socialCredentialLine(platform),
           enabled: policy[platform]?.enabled === true,
           live: socialModeOf(policy, platform) === "live",
@@ -1536,13 +1551,18 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
         const r = socialQueue.skipRow(id, "removed on the dashboard");
         return r.ok ? sendJson(res, 200, socialQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
       }
-      // Edit a waiting post's text and alt text; the approval goes, and a later seed leaves it alone.
+      // Edit a waiting post's text, alt text and picture or video; the approval goes, and a later seed leaves it alone.
       if (m === "POST" && seg.length === 6 && seg[5] === "edit") {
         const id = decodeURIComponent(seg[4]);
         const row = socialQueue.getRow(id);
         if (!row || row.platform !== platform) return sendJson(res, 404, { error: `no ${platform} row "${id}"` });
         const b = await readBody(req);
-        const r = socialQueue.editText(id, { altText: String(b?.altText ?? ""), hash: String(b?.hash ?? ""), text: String(b?.text ?? "") });
+        const r = await editSocialPost(id, {
+          altText: String(b?.altText ?? ""),
+          hash: String(b?.hash ?? ""),
+          text: String(b?.text ?? ""),
+          ...(typeof b?.imageUrl === "string" ? { imageUrl: b.imageUrl } : {}),
+        });
         return r.ok ? sendJson(res, 200, socialQueue.rowForClient(r.row)) : sendJson(res, 409, { error: r.reason });
       }
     }

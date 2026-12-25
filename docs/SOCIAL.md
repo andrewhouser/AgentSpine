@@ -31,12 +31,13 @@ entry has a `video` goes out as that video where it fits the platform (see "Vide
 - `src/instagram/mp4.ts`: reading an MP4 or MOV's own header (kind, length, size, where the header sits). No imports, shared with the Instagram queue.
 - `src/social/text.ts`: the text rule, grapheme counting, Bluesky facets.
 - `src/social/queue.ts`: the `social_posts` table, seeding, approval, compare-and-set moves.
+- `src/social/edit.ts`: a waiting post's words and file, changed on the dashboard. Only `src/server.ts` imports it.
 - `src/social/publishers.ts`: one adapter per platform behind one shape.
 - `src/social/runner.ts`: the sweep. The only caller of the posting steps.
 - `src/social/index.ts`: the minute tick (`src/server.ts`), storing and verifying credentials, the Threads token refresh.
 - `src/social/cli.ts`: `npm run bluesky -- <command>` and `npm run threads -- <command>`.
 - `src/bluesky/{api,token,session}.ts`, `src/threads/{api,token}.ts`: the clients and credential files.
-- Tests: `test/social-text.test.mjs`, `test/social-queue.test.mjs`, `test/social-runner.test.mjs`, `test/social-video.test.mjs`; tripwires in `test/architecture.test.mjs`.
+- Tests: `test/social-text.test.mjs`, `test/social-queue.test.mjs`, `test/social-runner.test.mjs`, `test/social-video.test.mjs`, `test/social-edit.test.mjs`; tripwires in `test/architecture.test.mjs`.
 
 ## Decisions (2026-12-12)
 
@@ -95,8 +96,9 @@ entry has a `video` goes out as that video where it fits the platform (see "Vide
     text of a waiting post only: the page's content hash must still match, the new text gets the
     seed's checks (length, the outgoing scan), any approval is taken back, and `edited_at` makes a
     later seed leave that row alone (reported as "edited"). Delete marks a waiting post skipped
-    ("removed on the dashboard") rather than erasing it, so a seed cannot bring it back. Time,
-    picture and new posts still come from the kit.
+    ("removed on the dashboard") rather than erasing it, so a seed cannot bring it back. Time
+    and new posts still come from the kit; since 2026-12-25 the picture or video can be changed too
+    ("Swapping the file" below).
     The iPhone and Mac apps have the same place since 2026-12-13 (`SocialMediaView` in
     `ClientsView.swift`), still the `instagram` menu entry so saved menu orders keep working. A
     post is approved on its own page by a held button, with the hash on screen, and Edit and
@@ -188,6 +190,26 @@ A Bluesky or Threads post is a picture or a video, never both. Instagram got vid
   still processing as IN_PROGRESS. Bluesky also
   needs the account's email verified before it takes a video, and has a daily video allowance; a
   refusal for either is shown on the row in Bluesky's words. The first video on each is the test.
+
+### Swapping the file (decision of 2026-12-25)
+
+Edit on a waiting Bluesky or Threads post takes another picture or video, on the web, the iPhone and the Mac, as
+Instagram's editor does. Before this only the kit could change a post's file.
+
+- **An https address, or a file.** A chosen file goes to the same host Instagram's does (`src/instagram/media.ts`),
+  through `POST /api/social/<platform>/upload`, which checks it against that platform's limits and not Instagram's.
+  Without a host set up the address field is still there.
+- **A file with a problem is refused, not stored**, so the post keeps the one it had. The approval goes, a later seed
+  leaves the row alone, and what was said about the old file (a hold, a refusal, its tries, its video job) is cleared.
+  Bluesky's record key is kept: it is what stops a second post.
+- **The page's hash is checked again after the fetch**, which can take minutes, in the same step as the write.
+- **One post at a time.** Bluesky and Threads have a row each, so a video for both is chosen on both.
+- **The apps make a phone's video fit.** An iPhone records a MOV with its header at the end; Bluesky refuses the first
+  and Threads the second. The apps put such a file into an MP4 with the header in front (`SocialMovie` in
+  `ClientsView.swift`), copying the picture and sound where they can, and shrink a photo over Bluesky's 1 MB. The web
+  page cannot, so there a MOV is refused with the reason.
+- **An app newer than its server** shows no address field: the old server would drop the new file without saying so.
+- The way back is Edit again; the old file's address is under Details until the save.
 
 ## The calendar of queued posts
 

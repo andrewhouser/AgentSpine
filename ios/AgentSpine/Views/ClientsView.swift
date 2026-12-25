@@ -1117,6 +1117,20 @@ private enum InstagramJPEG {
 
     static func data(from data: Data) -> Data? {
         if data.starts(with: [0xFF, 0xD8, 0xFF]) { return data }
+        return redraw(data, longSide: longSide, quality: quality)
+    }
+
+    /// The same, held to a platform's size: Bluesky takes 1 MB, which most photos are over. Each try is smaller than the last.
+    static func data(from data: Data, maxBytes: Int) -> Data? {
+        guard let first = Self.data(from: data) else { return nil }
+        if first.count <= maxBytes { return first }
+        for (side, quality) in [(2160, 0.8), (2000, 0.7), (1600, 0.7), (1200, 0.7), (1000, 0.6)] {
+            if let smaller = redraw(data, longSide: side, quality: quality), smaller.count <= maxBytes { return smaller }
+        }
+        return nil
+    }
+
+    private static func redraw(_ data: Data, longSide: Int, quality: Double) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -1128,6 +1142,81 @@ private enum InstagramJPEG {
         guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+}
+
+/// A video made ready for Bluesky and Threads. An iPhone records a QuickTime movie with its header at the end: Bluesky
+/// refuses the first and Threads the second. Such a file is put into an MP4 with its header in front. The picture and
+/// sound are copied as they are where the file allows it, and only encoded again where it does not. A file that is
+/// already an MP4 with its header in front goes up byte for byte.
+private enum SocialMovie {
+    static func ready(_ data: Data) async -> Data? {
+        if !needsWork(data) { return data }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("social-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let from = folder.appendingPathComponent("in.mov")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: from)
+        } catch {
+            return nil
+        }
+        let asset = AVURLAsset(url: from)
+        for (n, preset) in [AVAssetExportPresetPassthrough, AVAssetExportPresetHighestQuality].enumerated() {
+            let to = folder.appendingPathComponent("out-\(n).mp4")
+            if await export(asset, preset: preset, to: to), let out = try? Data(contentsOf: to), !needsWork(out) { return out }
+        }
+        return nil
+    }
+
+    private static func export(_ asset: AVURLAsset, preset: String, to url: URL) async -> Bool {
+        guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { return false }
+        session.shouldOptimizeForNetworkUse = true
+        #if os(macOS)
+        do {
+            try await session.export(to: url, as: .mp4)
+            return true
+        } catch {
+            return false
+        }
+        #else
+        // The call above needs iOS 18, and the app still runs on 17.
+        session.outputURL = url
+        session.outputFileType = .mp4
+        await session.export()
+        return session.status == .completed
+        #endif
+    }
+
+    /// A QuickTime movie, or a file whose media comes before its header. Walks the top-level boxes, as the server's
+    /// `mp4MoovFirst` does (src/instagram/mp4.ts).
+    static func needsWork(_ data: Data) -> Bool {
+        if name(data, at: 8) == "qt  " { return true }
+        var at = 0
+        while at + 8 <= data.count {
+            switch name(data, at: at + 4) {
+            case "moov": return false
+            case "mdat": return true
+            default: break
+            }
+            var size = number(data, at: at, bytes: 4)
+            if size == 1, at + 16 <= data.count { size = number(data, at: at + 8, bytes: 8) }
+            guard size >= 8, size <= data.count - at else { return true }
+            at += size
+        }
+        return true
+    }
+
+    private static func name(_ data: Data, at offset: Int) -> String {
+        guard offset + 4 <= data.count else { return "" }
+        let start = data.startIndex + offset
+        return String(decoding: data[start ..< start + 4], as: UTF8.self)
+    }
+
+    private static func number(_ data: Data, at offset: Int, bytes: Int) -> Int {
+        let start = data.startIndex + offset
+        let value = data[start ..< start + bytes].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        return Int(clamping: value)
     }
 }
 
@@ -1608,7 +1697,7 @@ struct SocialPostView: View {
         .refreshable { await load() }
         .task(id: postID) { await load() }
         .sheet(item: $editing) { shown in
-            SocialEditor(platform: platform, post: shown) { await load() }
+            SocialEditor(platform: platform, post: shown, canUpload: queue?.canUpload) { await load() }
         }
         .confirmationDialog(
             "Delete from the queue",
@@ -1797,22 +1886,33 @@ struct SocialPostView: View {
     }
 }
 
-/// Change a waiting post's text and alt text, as the web's editor does. Saving takes any approval
+/// Change a waiting post's text, alt text, and picture or video, as the web's editor does. Saving takes any approval
 /// back, and a later seed from the kit leaves the post alone.
 private struct SocialEditor: View {
     @Environment(\.dismiss) private var dismiss
     let platform: SocialPlatform
     let post: SocialPost
+    /// Whether the server can host a file. Nil from one that cannot change a post's file: no field is shown then.
+    let canUpload: Bool?
     let saved: () async -> Void
 
     @State private var text: String
     @State private var alt: String
+    @State private var file: String
     @State private var busy = false
+    @State private var uploading = false
     @State private var problem: String?
+    #if os(iOS)
+    @State private var picked: PhotosPickerItem?
+    #else
+    @State private var choosing = false
+    #endif
 
-    init(platform: SocialPlatform, post: SocialPost, saved: @escaping () async -> Void) {
+    init(platform: SocialPlatform, post: SocialPost, canUpload: Bool?, saved: @escaping () async -> Void) {
         self.platform = platform
         self.post = post
+        self.canUpload = canUpload
+        _file = State(initialValue: post.imageUrl ?? "")
         self.saved = saved
         _text = State(initialValue: post.text)
         _alt = State(initialValue: post.altText)
@@ -1821,7 +1921,10 @@ private struct SocialEditor: View {
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var used: Int { platform.length(trimmed) }
     private var over: Bool { used > platform.textMax }
-    private var unchanged: Bool { text == post.text && alt == post.altText }
+    private var address: String { file.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var newFile: Bool { address != (post.imageUrl ?? "") }
+    private var showsVideo: Bool { InstagramWords.looksLikeVideo(address) || (post.isVideo && !newFile) }
+    private var unchanged: Bool { text == post.text && alt == post.altText && !newFile }
     private var altEmpty: Bool { alt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -1838,6 +1941,29 @@ private struct SocialEditor: View {
                         Text("That is over \(platform.label)'s \(platform.textMax).").foregroundStyle(Spine.Palette.danger)
                     }
                 }
+                if canUpload != nil {
+                    Section {
+                        // `verbatim`, or the placeholder is read as a link and drawn like a filled field.
+                        TextField("Picture or video address", text: $file, prompt: Text(verbatim: "https://cdn.example.com/posts/my-post.mp4"))
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            #endif
+                        if let link = InstagramWords.pictureLink(address) {
+                            InstagramPicture(link: link, video: showsVideo, playable: true)
+                                .frame(maxWidth: .infinity, minHeight: showsVideo ? 220 : 80, maxHeight: 220)
+                        }
+                        if canUpload == true { picker }
+                    } header: {
+                        Text(SocialWords.fileLabel).textCase(nil)
+                    } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(platform.fileHint)
+                            if canUpload == true { Text(uploading ? "Uploading…" : SocialWords.uploadHint) }
+                        }
+                    }
+                }
                 Section {
                     TextEditor(text: $alt)
                         .frame(minHeight: 80)
@@ -1848,7 +1974,7 @@ private struct SocialEditor: View {
                 } header: {
                     Text(SocialWords.altLabel).textCase(nil)
                 } footer: {
-                    Text("\(post.approved ? SocialWords.approvedHint : "")\(SocialWords.seedHint)")
+                    Text("\(newFile ? "\(SocialWords.newFileHint) " : "")\(post.approved ? SocialWords.approvedHint : "")\(SocialWords.seedHint)")
                 }
                 if let problem {
                     Section {
@@ -1865,7 +1991,7 @@ private struct SocialEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save changes") { Task { await save() } }
-                        .disabled(busy || unchanged || over || trimmed.isEmpty || altEmpty)
+                        .disabled(busy || uploading || unchanged || over || trimmed.isEmpty || altEmpty || (newFile && address.isEmpty))
                 }
             }
         }
@@ -1874,11 +2000,61 @@ private struct SocialEditor: View {
         #endif
     }
 
+    /// The phone's photo library or the Mac's files, as the Instagram editor's. The file is hosted first and the post
+    /// saved second, so a failed save leaves the address in the field.
+    @ViewBuilder private var picker: some View {
+        #if os(iOS)
+        PhotosPicker(selection: $picked, matching: .any(of: [.images, .videos])) {
+            Label("Or choose a picture or video from this phone", systemImage: "photo")
+        }
+        .disabled(busy || uploading)
+        .onChange(of: picked) { _, item in
+            guard let item else { return }
+            picked = nil
+            Task { await upload { try await item.loadTransferable(type: Data.self) } }
+        }
+        #else
+        Button("Or choose a picture or video from this computer…") { choosing = true }
+            .disabled(busy || uploading)
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.image, .mpeg4Movie, .quickTimeMovie]) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    await upload {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        return try Data(contentsOf: url)
+                    }
+                }
+            }
+        #endif
+    }
+
+    private func upload(_ read: () async throws -> Data?) async {
+        uploading = true
+        problem = nil
+        defer { uploading = false }
+        do {
+            guard let raw = try await read() else {
+                problem = "That file could not be read."
+                return
+            }
+            let video = InstagramJPEG.isMovie(raw)
+            let ready = video ? await SocialMovie.ready(raw) : InstagramJPEG.data(from: raw, maxBytes: platform.imageMax)
+            guard let ready else {
+                problem = video ? "That video could not be made into an MP4." : "That picture could not be read."
+                return
+            }
+            file = try await APIClient.shared.uploadSocialMedia(ready, platform: platform, video: video).url
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
     private func save() async {
         busy = true
         problem = nil
         do {
-            try await APIClient.shared.editSocial(post, text: text, altText: alt)
+            try await APIClient.shared.editSocial(post, text: text, altText: alt, imageUrl: newFile ? address : nil)
             await saved()
             dismiss()
         } catch {
