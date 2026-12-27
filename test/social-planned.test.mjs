@@ -11,6 +11,8 @@
  *
  * A throwaway database. Run with `node test/social-planned.test.mjs`.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { ACCOUNT, checker, isolate } from "./instagram-fixtures.mjs";
 
 isolate("social-planned");
@@ -112,5 +114,11 @@ const some = [{ day: "2026-12-31", state: "posted" }, { day: "2027-01-09", state
 check("the summary counts the month and not the days around it", cal.monthSummary(some, "2027-01"), "2 posts: 1 to approve, 1 scheduled");
 check("an empty month says so", cal.monthSummary([], "2027-01"), "No posts this month");
 check("the day listed: the one picked, today, else the first with a post", [cal.shownDay("2027-01-20", "2027-01", "2027-01-02", some), cal.shownDay(null, "2027-01", "2027-01-02", some), cal.shownDay(null, "2027-01", "2026-12-27", some), cal.shownDay(null, "2027-02", "2026-12-27", some)], ["2027-01-20", "2027-01-02", "2027-01-09", null]);
+
+console.log("\nTHE APPS ASK FOR IT PROPERLY\n");
+// The app's request() puts its first argument in the URL's path, which escapes a "?": the first build of this calendar
+// asked for "/api/social/calendar%3Ffrom=…" and got a 404 for every month, with both apps compiling and every test green.
+const client = fs.readFileSync(path.join(import.meta.dirname, "../ios/AgentSpine/Core/APIClient.swift"), "utf8");
+check("no request in the apps has its query written into the path", client.match(/\brequest\("[^"]*\?[^"]*"/g) ?? [], []);
 
 done();
