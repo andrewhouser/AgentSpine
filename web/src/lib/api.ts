@@ -339,6 +339,7 @@ export const api = {
     request<{ path: string; text: string; truncated: boolean }>(`/api/files/content?path=${encodeURIComponent(path)}`),
   fixMemory: (id: number, text: string) => request<{ id: number }>(`/api/memories/${id}`, { body: JSON.stringify({ text }), method: "PATCH" }),
 
+  focus: (body: Record<string, unknown>) => post<Today>("/api/focus", body),
   formats: () => request<{ pdf: boolean; rich: boolean }>("/api/formats"),
 
   getBoard: (id: number) => request<BoardPage>(`/api/boards/${id}`),

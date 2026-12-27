@@ -64,6 +64,8 @@ import {
   UnsupportedImageError,
 } from "./attachments.ts";
 import { runTask, startTask } from "./runner.ts";
+import { focusAction, focusView } from "./focus.ts";
+import { prepareNext } from "./focus-prep.ts";
 import { tickSchedules } from "./scheduler.ts";
 import { requestStop } from "./stop.ts";
 import {
@@ -2582,6 +2584,7 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       const meeting = live.recording && live.meetingId != null ? meetingStore.getMeeting(live.meetingId) : undefined;
       return sendJson(res, 200, {
         ...readSpine(),
+        focus: focusView(),
         undo: undoOffers(),
         live: meeting ? { elapsedMs: live.elapsedMs, meetingId: meeting.id, title: meeting.title?.trim() || `Meeting #${meeting.id}` } : null,
       });
@@ -2591,6 +2594,15 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
     if (m === "POST" && seg[1] === "undo" && seg.length === 3) {
       const r = undoAction(Number(seg[2]));
       return sendJson(res, r.ok ? 200 : 409, r);
+    }
+    if (m === "POST" && seg[1] === "focus" && seg.length === 2) {
+      const body = await readBody(req);
+      try {
+        focusAction(body);
+        return sendJson(res, 200, { ...readToday(), focus: focusView() });
+      } catch (err) {
+        return sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid focus update" });
+      }
     }
     if (seg[1] === "today") {
       if (m === "GET" && seg.length === 2) return sendJson(res, 200, readToday());
@@ -3210,6 +3222,11 @@ http.createServer(handle).listen(PORT, HOST, () => {
 if (ensureMorningBrief()) console.log('  seeded a "Morning brief" schedule (weekdays 7:30am) — edit or delete it on the Schedules page');
 runScheduler();
 setInterval(runScheduler, SCHEDULER_TICK_MS);
+const sweepFocus = (): void => {
+  void prepareNext().catch(() => console.warn("[focus] Draft preparation unavailable. Showing source-based suggestions."));
+};
+setTimeout(sweepFocus, 30_000).unref();
+setInterval(sweepFocus, 15 * 60_000).unref();
 // Due tasks and follow-ups become notifications.
 void sweepDueTasks();
 setInterval(() => void sweepDueTasks(), 60_000).unref();

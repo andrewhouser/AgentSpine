@@ -65,6 +65,18 @@ const status = async (method, route, { header, query } = {}) => {
 
 await new Promise((r) => setTimeout(r, 150));
 
+check("the focus board refuses unauthenticated changes", await status("POST", "/api/focus"), 401);
+check("the focus board refuses query tokens", await status("POST", "/api/focus", {query:TOKEN}), 401);
+const focusHeaders = {"X-Dashboard-Token": TOKEN, "Content-Type":"application/json"};
+const changeFocus = body=>fetch(base+"/api/focus",{method:"POST", headers:focusHeaders,body:JSON.stringify(body)});
+const createdGoal = await (await changeFocus({action:"save",title:"Practice handoffs"})).json();
+check("a goal saved on Today is returned with its version",createdGoal.focus?.goals[0]?.version,1);
+const focusScreen = await (await fetch(base+"/api/spine",{headers:focusHeaders})).json();
+check("the next Today read has the goal",focusScreen.focus?.ideas[0]?.title,"Practice handoffs");
+const goalId=createdGoal.focus?.goals[0]?.id;
+check("an outdated edit cannot replace progress",(await changeFocus({action:"save",id:goalId,version:0,progress:"Old"})).status,400);
+check("the owner can remove the goal",(await changeFocus({action:"remove",id:goalId,version:1})).status,200);
+
 // What the web client loads with `?token=` (web/src/lib/api.ts). On a fresh database each is a 404
 // or an open stream; what matters is that it is not a 401, and that the same URL without a token is.
 const media = [

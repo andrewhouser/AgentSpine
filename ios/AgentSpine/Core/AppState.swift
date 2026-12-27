@@ -204,6 +204,7 @@ enum AppBadge {
 final class TodayStore {
     static let shared = TodayStore()
 
+    private(set) var focus: FocusBoard?
     private(set) var screen: TodayScreen?
     /// The spine's Ahead, kept apart because Later and Seen answer with Today alone.
     private(set) var ahead: [SpineAhead] = []
@@ -233,6 +234,7 @@ final class TodayStore {
         do {
             let fresh = try await api.today()
             screen = fresh.value
+            focus = fresh.value.focus
             ahead = fresh.value.ahead ?? []
             calendarAsOf = fresh.value.calendarAsOf
             undo = fresh.value.undo ?? []
@@ -267,6 +269,15 @@ final class TodayStore {
     }
 
     /// Hide one item until the next morning. The server answers with the whole screen.
+    func updateFocus(_ action: String, id: String? = nil, enabled: Bool? = nil) async {
+        await replace { try await self.api.updateFocus(action: action, id: id, enabled: enabled) }
+    }
+
+    func discussFocus(_ prompt: String, project: Int? = nil) async -> Int? {
+        do { return try await ask(prompt, projectID: project) }
+        catch { self.error = error.localizedDescription; return nil }
+    }
+
     func later(_ key: String) async { await replace { try await self.api.todayLater(key) } }
     func bringBack() async { await replace { try await self.api.todayLaterClear() } }
     func seen() async { await replace { try await self.api.todaySeen() } }
@@ -284,6 +295,7 @@ final class TodayStore {
         do {
             let next = try await call()
             screen = next
+            if let board = next.focus { focus = board }
             cachedAt = nil
             error = nil
             AppBadge.set(next.count)

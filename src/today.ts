@@ -445,7 +445,7 @@ export const assembleToday = (input: TodayInput, now: Date): Today => {
 
 // --- the stored half ---------------------------------------------------------------------
 
-const readLater = (): Record<string, string> => {
+export const readLater = (): Record<string, string> => {
   try {
     const parsed = JSON.parse(store.kvGet(LATER_KEY)?.value ?? "{}");
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};

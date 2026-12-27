@@ -156,6 +156,7 @@
   "test/headsup-providers.test.mjs",
   "test/headsup-watch.test.mjs",
   "test/headsup-brief.test.mjs",
+  "test/focus.test.mjs",
   "test/headsup-prefs.test.mjs",
   "test/headsup-outcomes.test.mjs",
   "test/headsup-leadtime.test.mjs",

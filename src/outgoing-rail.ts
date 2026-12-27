@@ -202,6 +202,8 @@ export const OUTGOING: Readonly<Record<string, OutgoingDecl>> = {
   style_for: none(LOCAL_DB),
   style_learn: none(LOCAL_MODEL),
   subagent: none("starts a run on this machine, under the same pin and this same rail"),
+  focus_review: none(LOCAL_DB),
+  goal_save: none(LOCAL_DB),
   task_add: none(LOCAL_DB),
   task_done: none(LOCAL_DB),
   task_list: none(LOCAL_DB),

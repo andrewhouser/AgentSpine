@@ -1658,12 +1658,42 @@ export interface Spine extends Today {
   undo?: { actionId: number; at: string; line: string; undoLine: string }[];
 }
 
+export interface FocusGoal {
+  check: string;
+  days: number;
+  history: { at: string; note: string }[];
+  id: string;
+  kind: string;
+  next: string;
+  priority: number;
+  status: string;
+  title: string;
+  version: number;
+}
+
+export interface FocusBoard {
+  feedback: number;
+  goals: FocusGoal[];
+  ideas: {
+    draft: string;
+    id: string;
+    meeting: null | number;
+    prepared: boolean;
+    project: null | number;
+    source: string;
+    title: string;
+    why: string;
+  }[];
+  prepare: boolean;
+}
+
 export interface Today {
   approvals: TodayApproval[];
   brief: TodayBrief;
   count: number;
   /** Drop zone items with no project yet (K3). Null when none; absent from an older server. */
   dropZone?: { count: number; names: string[] } | null;
+  focus?: FocusBoard;
   headsups: Headsup[];
   later: number;
   mail: TodayMail[];

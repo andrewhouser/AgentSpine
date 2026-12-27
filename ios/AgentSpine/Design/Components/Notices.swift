@@ -188,6 +188,10 @@ struct TodaySections: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
+            if let board = store.focus {
+                FocusSection(board: board, store: store, open: open)
+            }
+
             // The line (2026-12-01): on the Mac the three bands hang on the web's rail, with a joint at
             // each band's label. One modifier on the group reaches every row; `todayRail` says how.
             Group {
@@ -1251,6 +1255,75 @@ struct LiveMomentsView: View {
             error = nil
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct FocusSection: View {
+    let board: FocusBoard
+    let store: TodayStore
+    let open: (TodayTarget) -> Void
+    @State private var selection = 0
+
+    private func discuss(_ prompt: String, project: Int? = nil) {
+        Task {
+            if let id = await store.discussFocus(prompt, project: project) { open(.thread(id)) }
+        }
+    }
+
+    var body: some View {
+        Section("For you") {
+            if let idea = board.ideas.indices.contains(selection) ? board.ideas[selection] : board.ideas.first {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(idea.prepared ? "Prepared draft" : "Suggested next step").font(.caption)
+                        Spacer()
+                        if board.ideas.count > 1 {
+                            Button("Next idea") { selection = (selection + 1) % board.ideas.count }
+                        }
+                    }
+                    Text(idea.title).font(.headline)
+                    Text(idea.why).font(.caption).foregroundStyle(.secondary)
+                    Text(idea.draft).textSelection(.enabled)
+                    DisclosureGroup("What this draws on") { Text(idea.source).font(.callout) }
+                    HStack {
+                        Button("Work on this") {
+                            discuss("Use focus_review with id " + idea.id + " and develop this Today idea. Give me a concrete first pass. Do not send anything.", project: idea.project)
+                        }
+                        Spacer()
+                        Menu("Feedback") {
+                            Button("More like this") { Task { await store.updateFocus("more", id: idea.id) } }
+                            Button("Less like this") { Task { await store.updateFocus("less", id: idea.id) } }
+                            Button("Dismiss") { Task { await store.updateFocus("dismiss", id: idea.id) } }
+                        }
+                    }
+                }
+                .id(idea.id)
+                .buttonStyle(.borderless)
+                .padding(.vertical, 6)
+            }
+            DisclosureGroup("Goals & interests (\(board.goals.count))") {
+                ForEach(board.goals) { goal in
+                    VStack(alignment: .leading) {
+                        Text(goal.title).font(.headline)
+                        if !goal.next.isEmpty { Text(goal.next) }
+                        Text(goal.status == "active" && goal.kind == "goal" ? "Priority \(goal.priority) · Check in " + goal.check : goal.status).font(.caption)
+                        Button("Discuss or update") {
+                            discuss("Use focus_review with id " + goal.id + ". Help me review progress and decide whether to change my next step. Ask before saving.")
+                        }
+                    }
+                }
+                Button("Explore a new interest") { discuss("Help me identify an interest to follow. Ask me what I want to explore and offer to save it.") }
+                Toggle("Prepare drafts in the background", isOn: Binding(get: { board.prepare }, set: { enabled in
+                    Task { await store.updateFocus("toggle", enabled: enabled) }
+                }))
+                if board.feedback > 0 {
+                    Button("Reset feedback") { Task { await store.updateFocus("reset") } }
+                }
+            }
+            Button("Talk through my 2027 goals") {
+                discuss("Help me plan my 2027 goals, including how I want to grow as a CX tech lead. Review existing goals first, ask one question at a time, and ask before saving.")
+            }
         }
     }
 }

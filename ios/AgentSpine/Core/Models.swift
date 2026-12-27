@@ -2734,7 +2734,24 @@ struct TodayDropZone: Codable, Hashable {
     let names: [String]
 }
 
+struct FocusBoard: Codable {
+    struct Idea: Codable, Identifiable {
+        let id, title, why, draft, source: String
+        let prepared: Bool
+        let project: Int?
+    }
+    struct Goal: Codable, Identifiable {
+        let id, title, next, kind, check, status: String
+        let version, priority, days: Int
+    }
+    let ideas: [Idea]
+    let goals: [Goal]
+    let prepare: Bool
+    let feedback: Int
+}
+
 struct TodayScreen: Codable {
+    let focus: FocusBoard?
     let approvals: [TodayApproval]
     let brief: TodayBrief
     /// "Waiting on you": the number behind the icon badge and the Dock badge.

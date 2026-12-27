@@ -539,6 +539,13 @@ final class APIClient {
     /// screen the app opens on still shows something with the server out of reach; an approval
     /// from that copy cannot be answered (the same rule as a saved thread).
     /// Since section 15, R1 this reads `/api/spine`: Today, field for field, plus what is ahead.
+    func updateFocus(action: String, id: String?, enabled: Bool?) async throws -> TodayScreen {
+        var body: [String: Any] = ["action": action]
+        if let id { body["id"] = id }
+        if let enabled { body["enabled"] = enabled }
+        return try await send(jsonRequest("/api/focus", method: "POST", body: body), as: TodayScreen.self)
+    }
+
     func today() async throws -> Loaded<TodayScreen> {
         try await sendKeepingCopy(request("/api/spine"), as: TodayScreen.self, key: "today")
     }

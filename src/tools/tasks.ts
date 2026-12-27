@@ -6,6 +6,8 @@
  * call the dentist Friday" should be one tool call and no confirmation, which is why this is
  * its own list and not a Reminders.app write (that one is irreversible and gated).
  */
+import { getRun } from "../memory/store.ts";
+import { briefTasks } from "../tasks/brief.ts";
 import { describeTask, addTask, getTask, listTasks, updateTask } from "../tasks/store.ts";
 import type { TaskKind, TaskStatus } from "../tasks/store.ts";
 import { parseWhen } from "../tasks/when.ts";
@@ -95,8 +97,8 @@ export const taskList: Tool = {
   privateOutput: () => ({ kinds: ["meetings", UNKNOWN_KIND], neverLeaves: anyMarkedProject() || anyMeetingSealed() }),
   description:
     "List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to \"open\"; " +
-    "due_within_days limits to what is due (or overdue) by then.",
-  argsSchema: '{ "status"?: "open" | "done" | "dropped" | "all", "due_within_days"?: number, "project"?: "this" }',
+    "due_within_days limits to what is due (or overdue) by then. Use brief:true alone for up to five open tasks due today, newly overdue, updated or in recently discussed projects.",
+  argsSchema: '{ "status"?: "open" | "done" | "dropped" | "all", "brief"?: boolean, "due_within_days"?: number, "project"?: "this" }',
   classify: classify("List tasks"),
   checkPolicy: allow,
   run: async (a: any, ctx) => {
@@ -107,6 +109,10 @@ export const taskList: Tool = {
       return `ERROR: ${e instanceof Error ? e.message : String(e)}`;
     }
     const status = (["open", "done", "dropped", "all"].includes(a?.status) ? a.status : "open") as "all" | TaskStatus;
+    if (a?.brief === true && status === "open" && projectId == null && a?.due_within_days == null) {
+      const run = ctx?.runId ? getRun(ctx.runId) : null;
+      return briefTasks(run?.kind === "schedule" ? run.schedule_id : null);
+    }
     const rows = listTasks({
       dueWithinDays: a?.due_within_days != null ? Number(a.due_within_days) : undefined,
       projectId,

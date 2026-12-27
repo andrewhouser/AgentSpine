@@ -40,6 +40,7 @@ import { proposeChange } from "./propose-change.ts";
 import { toolHelp } from "./tool-help.ts";
 import { clientList, clientUpsert, timeLog, timeReportTool } from "./clients.ts";
 import { sourceRead, sourcesList } from "./sources.ts";
+import { focusReview, goalSave } from "./focus.ts";
 import { taskAdd, taskDone, taskList, taskUpdate } from "./tasks.ts";
 import { boardAdd, boardRead, boardUpdate } from "./boards.ts";
 import { meetingList, meetingTag } from "./meetings.ts";
@@ -104,6 +105,8 @@ export const tools: Tool[] = [
   subagent,
   taskAdd,
   taskList,
+  focusReview,
+  goalSave,
   meetingList,
   meetingTag,
   knowledgeClaims,

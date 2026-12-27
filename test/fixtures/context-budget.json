@@ -1,46 +1,46 @@
 {
   "all": {
     "chat": {
-      "tools": 88,
-      "toolDocsBytes": 40818,
-      "toolDocsTokensEst": 10183,
-      "promptBytes": 47043,
+      "tools": 90,
+      "toolDocsBytes": 41765,
+      "toolDocsTokensEst": 10420,
+      "promptBytes": 48804,
       "envelopeBytes": 1175,
       "profileBytes": 500,
-      "systemBlockBytes": 48718,
-      "systemBlockTokensEst": 12153
+      "systemBlockBytes": 50479,
+      "systemBlockTokensEst": 12593
     },
     "job": {
-      "tools": 90,
-      "toolDocsBytes": 42138,
-      "toolDocsTokensEst": 10513,
-      "promptBytes": 46930,
+      "tools": 92,
+      "toolDocsBytes": 43085,
+      "toolDocsTokensEst": 10749,
+      "promptBytes": 47877,
       "envelopeBytes": 1459,
       "profileBytes": 500,
-      "systemBlockBytes": 48889,
-      "systemBlockTokensEst": 12198
+      "systemBlockBytes": 49836,
+      "systemBlockTokensEst": 12434
     }
   },
   "core": {
     "chat": {
-      "tools": 89,
-      "toolDocsBytes": 12023,
-      "toolDocsTokensEst": 2990,
-      "promptBytes": 18248,
+      "tools": 91,
+      "toolDocsBytes": 12349,
+      "toolDocsTokensEst": 3071,
+      "promptBytes": 19388,
       "envelopeBytes": 1175,
       "profileBytes": 500,
-      "systemBlockBytes": 19923,
-      "systemBlockTokensEst": 4960
+      "systemBlockBytes": 21063,
+      "systemBlockTokensEst": 5245
     },
     "job": {
-      "tools": 91,
-      "toolDocsBytes": 12240,
-      "toolDocsTokensEst": 3043,
-      "promptBytes": 17032,
+      "tools": 93,
+      "toolDocsBytes": 12566,
+      "toolDocsTokensEst": 3125,
+      "promptBytes": 17358,
       "envelopeBytes": 1459,
       "profileBytes": 500,
-      "systemBlockBytes": 18991,
-      "systemBlockTokensEst": 4729
+      "systemBlockBytes": 19317,
+      "systemBlockTokensEst": 4810
     }
   }
 }

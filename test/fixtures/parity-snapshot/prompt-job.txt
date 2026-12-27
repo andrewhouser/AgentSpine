@@ -103,8 +103,12 @@ Available tools:
     args: { "agent": string, "task": string }
 - task_add: Add a to-do or a follow-up to the user's task list. Use kind "followup" with waiting_on for something they are waiting on someone else for. due can be an ISO date/time or plain words ("tomorrow 3pm", "friday", "in 2 days"); it triggers a reminder notification when it passes. Inside a project's conversation the task is filed under that project automatically.
     args: { "title": string, "due"?: string, "notes"?: string, "kind"?: "task" | "followup", "waiting_on"?: string, "project"?: "this" | "none" }
-- task_list: List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to "open"; due_within_days limits to what is due (or overdue) by then.
-    args: { "status"?: "open" | "done" | "dropped" | "all", "due_within_days"?: number, "project"?: "this" }
+- task_list: List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to "open"; due_within_days limits to what is due (or overdue) by then. Use brief:true alone for up to five open tasks due today, newly overdue, updated or in recently discussed projects.
+    args: { "status"?: "open" | "done" | "dropped" | "all", "brief"?: boolean, "due_within_days"?: number, "project"?: "this" }
+- focus_review: Read saved goals, interests, progress, due check-ins and current work with prepared drafts. Use for priorities, goal conversations, coaching, CX leadership, project changes and Today ideas. Pass id for one item.
+    args: { "id"?: string }
+- goal_save: Propose saving a goal or enduring interest only when the person asks. Requires approval. For progress or edits read focus_review and include id and version. Priority 1 highest to 3 lowest. days is check-in cadence (1–90, default 7). progress records a note and schedules next check. check overrides next date.
+    args: { "kind"?: "goal"|"interest", "title"?: string, "id"?: string, "version"?: number, "next"?: string, "priority"?: number, "days"?: number, "progress"?: string, "check"?: "YYYY-MM-DD", "status"?: "active"|"done"|"paused" }
 - meeting_list: Find the user's recorded meetings. Filter by tags (a meeting must have ALL the tags given) and by since (a number of days back, e.g. 14, or an ISO date). Returns each meeting's date, title, tags, summary, topics and decisions — enough to summarise many meetings at once. Call with no args to see the tags in use. Pass id with transcript: true to read one meeting's full transcript.
     args: { "tags"?: string[], "since"?: number | string, "limit"?: number, "id"?: number, "transcript"?: boolean }
 - meeting_tag: Add or remove tags on a recorded meeting. add and remove are lists of short labels like "standup" or "hooks"; tags are case-insensitive.

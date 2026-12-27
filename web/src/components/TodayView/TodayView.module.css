@@ -407,3 +407,65 @@ button.main:hover {
   margin: 0;
   max-width: 58rem;
 }
+
+.focus {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 24px 0;
+  overflow-wrap: anywhere;
+  padding: 16px 20px;
+}
+
+.focus h3 {
+  font: 400 1.65rem/1.15 var(--font-display);
+  margin: 8px 0;
+}
+
+.focus p {
+  line-height: 1.5;
+  margin: 10px 0;
+  white-space: pre-wrap;
+}
+
+.focus summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 8px 0;
+}
+
+.focusSettings {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+
+.focusLine, .focusForm {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.focusLine h2 { margin: 0 auto 0 0; }
+
+.focusLine button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.focusForm label {
+  display: grid;
+  flex: 1 1 12rem;
+  font-size: 0.875rem;
+  gap: 4px;
+  min-width: 0;
+}
+
+.focusForm input, .focusForm select {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  min-width: 0;
+  padding: 8px;
+}

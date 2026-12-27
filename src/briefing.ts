@@ -26,7 +26,8 @@ export const BRIEF_TASK_V1 =
   "follow-ups I am waiting on (task_list with due_within_days 1); and how many actions are waiting for my " +
   "approval. Plain sentences, under 120 words, no headings, nothing about how you gathered it.";
 
-export const BRIEF_TASK =
+// Also a released fingerprint.
+export const BRIEF_TASK_V2 =
   "Prepare my morning brief and deliver it as ONE notification using the notify tool (title " +
   '"Morning brief"). Cover, in this order and skipping any part you cannot get: today\'s weather at my ' +
   "default location; today's calendar events; my open tasks that are due today or overdue and any " +
@@ -35,15 +36,19 @@ export const BRIEF_TASK =
   "one short clause, or say nothing if none are waiting). Plain sentences, under 120 words, no headings, " +
   "nothing about how you gathered it.";
 
-/**
- * Move a brief that still says the old default onto the new one. Only an EXACT match is touched: a
- * brief you have reworded is yours, and is left exactly as it is (the Schedules page is where you
- * would add the heads-up line to it yourself). Returns true when it changed one. Never throws.
- */
+// Keep this within the Schedules editor's 500-character limit.
+export const BRIEF_TASK =
+  "Morning brief. Read focus_review, task_list {brief:true}, calendar_upcoming (24 hours) and call headsup_status. " +
+  "Find a due goal check-in, decision or conflict. Skip routine events and unchanged backlog. " +
+  "If nothing matters today, finish quietly without notify. Otherwise use notify once (Morning brief, under 80 words). " +
+  "Lead with why now. Offer one useful next step or encouraging check-in question. " +
+  "Ground facts in results. Suggest only, take no other action.";
+
+/** Upgrade only the exact defaults. Keep custom wording, timing and enabled state. */
 export const upgradeMorningBrief = (): boolean => {
   try {
     const brief = store.listSchedules().find((s: any) => String(s.name).trim().toLowerCase() === BRIEF_NAME.toLowerCase());
-    if (!brief || brief.task !== BRIEF_TASK_V1) return false;
+    if (!brief || (brief.task !== BRIEF_TASK_V1 && brief.task !== BRIEF_TASK_V2)) return false;
     store.updateSchedule(brief.id, { task: BRIEF_TASK });
     return true;
   } catch (err) {

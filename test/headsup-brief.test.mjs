@@ -15,7 +15,7 @@ process.env.SPINE_DB_PATH = path.join(root, "t.db");
 process.env.EMBEDDINGS_URL = "";
 
 const { describeWaiting, whenWords, headsupStatus } = await import("../src/tools/headsup.ts");
-const { BRIEF_NAME, BRIEF_SPEC, BRIEF_TASK, BRIEF_TASK_V1, ensureMorningBrief, upgradeMorningBrief } = await import("../src/briefing.ts");
+const { BRIEF_NAME, BRIEF_SPEC, BRIEF_TASK, BRIEF_TASK_V1, BRIEF_TASK_V2, ensureMorningBrief, upgradeMorningBrief } = await import("../src/briefing.ts");
 const store = await import("../src/memory/store.ts");
 const ledger = await import("../src/headsup/ledger.ts");
 const dates = await import("../src/headsup/dates.ts");
@@ -67,7 +67,8 @@ check("a pending date proposal counts too", (await headsupStatus.run({})).includ
 
 console.log("\nthe brief itself\n");
 check("the new text asks for the heads-up line", BRIEF_TASK.includes("call headsup_status"), true);
-check("... only briefly, and not when there is nothing", BRIEF_TASK.includes("say nothing if none are waiting"), true);
+check("quiet days need no push", BRIEF_TASK.includes("without notify"), true);
+check("fits the schedule editor", BRIEF_TASK.length <= 500, true);
 check("the old text is kept as a fingerprint, and does not mention it", BRIEF_TASK_V1.includes("headsup"), false);
 check("they differ", BRIEF_TASK !== BRIEF_TASK_V1, true);
 
@@ -79,6 +80,8 @@ store.rawDb.prepare("INSERT OR IGNORE INTO seeds (name, created) VALUES (?, ?)")
 const id = store.createSchedule(BRIEF_NAME, BRIEF_TASK_V1, BRIEF_SPEC, true);
 check("an unedited old brief is upgraded", [upgradeMorningBrief(), store.getSchedule(id).task === BRIEF_TASK], [true, true]);
 check("... and keeps its schedule and enabled state", [store.getSchedule(id).enabled, store.getSchedule(id).name], [1, BRIEF_NAME]);
+store.updateSchedule(id, { task: BRIEF_TASK_V2 });
+check("the weather-first brief upgrades too", [upgradeMorningBrief(), store.getSchedule(id).task], [true, BRIEF_TASK]);
 check("upgrading twice does nothing the second time", upgradeMorningBrief(), false);
 store.updateSchedule(id, { task: `${BRIEF_TASK_V1} Also tell me a joke.` });
 check("a brief you reworded is NOT touched", [upgradeMorningBrief(), store.getSchedule(id).task], [false, `${BRIEF_TASK_V1} Also tell me a joke.`]);
@@ -90,6 +93,42 @@ check("a brief you renamed is not recognised, so is left alone", [upgradeMorning
 store.updateSchedule(id, { name: BRIEF_NAME, task: BRIEF_TASK_V1 });
 check("ensureMorningBrief runs the upgrade (it is what the server calls at startup)", [ensureMorningBrief(), store.getSchedule(id).task === BRIEF_TASK], [false, true]);
 check("... and does not create a second brief", store.listSchedules().filter((s) => s.name === BRIEF_NAME).length, 1);
+
+const { addTask, updateTask } = await import("../src/tasks/store.ts");
+const { createProject } = await import("../src/projects/store.ts");
+const { setLater } = await import("../src/today.ts");
+const projectId = createProject("Launch");
+const old = "2020-01-01T00:00:00.000Z";
+for (let i = 0; i < 105; i++) addTask({ title: "Stale", due: old });
+addTask({ title: "Review artwork", projectId });
+addTask({ title: "Deadline", due: new Date().toISOString() });
+store.rawDb.prepare("UPDATE tasks SET updated = ?").run(old);
+const prior = store.startRun({ kind: "schedule", scheduleId: id });
+store.finishRun(prior, "ok");
+store.rawDb.prepare("UPDATE runs SET started = ? WHERE id = ?").run(new Date(Date.now() - 3600000).toISOString(), prior);
+store.startRun({ kind: "chat", conversationId: store.createConversation("private title", projectId), task: "private conversation" });
+setLater("task:" + addTask({ title: "Snoozed" }));
+updateTask(addTask({ title: "Finished" }), { status: "done" });
+addTask({ title: "Fresh" });
+const ctx = { runId: store.startRun({ kind: "schedule", scheduleId: id }) };
+const focus = await registry.task_list.run({ brief: true }, ctx);
+check("a real deadline leads even behind a large backlog", focus.split("\n")[1]?.includes("Deadline"), true);
+check("project activity brings back related work", focus.includes("Review artwork"), true);
+check("updated work is in scope", focus.includes("Fresh"), true);
+check("skips stale, snoozed and completed work and never quotes chat", /Stale|Snoozed|Finished|private/.test(focus), false);
+check("task names are untrusted", focus.startsWith("[UNTRUSTED CONTENT"), true);
+check("normal task list still includes the backlog", (await registry.task_list.run({}, ctx)).includes("Stale"), true);
+
+store.finishRun(ctx.runId, "failed");
+const retry = { runId: store.startRun({ kind: "schedule", scheduleId: id }) };
+check("a failed brief doesn't consume fresh work", (await registry.task_list.run({ brief: true }, retry)).includes("Fresh"), true);
+store.finishRun(retry.runId, "ok");
+const next = { runId: store.startRun({ kind: "schedule", scheduleId: id }) };
+const again = await registry.task_list.run({ brief: true }, next);
+check("success resets project and task recency but preserves today's deadline",
+  [again.includes("Fresh"), again.includes("Review artwork"), again.includes("Deadline")], [false, false, true]);
+for (let i = 0; i < 10; i++) addTask({ title: "Extra", due: new Date().toISOString() });
+check("the shortlist is capped at five", (await registry.task_list.run({ brief: true }, next)).split("\n").length, 6);
 
 fs.rmSync(root, { force: true, recursive: true });
 console.log(`\n${passed} passed, ${failed} failed\n`);

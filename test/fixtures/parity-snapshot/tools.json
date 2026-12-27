@@ -322,11 +322,25 @@
     "privateOutput": "false"
   },
   {
-    "argsSchema": "cc1db584ddc89ba9",
+    "argsSchema": "dec2fb41070c3be0",
     "confirmWhenUnattended": "no",
-    "description": "List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to \"open\"; due_within_days limits to what is due (or overdue) by then.",
+    "description": "List the user's tasks and follow-ups, overdue and soonest-due first. status defaults to \"open\"; due_within_days limits to what is due (or overdue) by then. Use brief:true alone for up to five open tasks due today, newly overdue, updated or in recently discussed projects.",
     "name": "task_list",
     "privateOutput": "rule"
+  },
+  {
+    "argsSchema": "0c0e666edb802343",
+    "confirmWhenUnattended": "no",
+    "description": "Read saved goals, interests, progress, due check-ins and current work with prepared drafts. Use for priorities, goal conversations, coaching, CX leadership, project changes and Today ideas. Pass id for one item.",
+    "name": "focus_review",
+    "privateOutput": "kinds: none, sealed"
+  },
+  {
+    "argsSchema": "9be9de2a1c459097",
+    "confirmWhenUnattended": "no",
+    "description": "Propose saving a goal or enduring interest only when the person asks. Requires approval. For progress or edits read focus_review and include id and version. Priority 1 highest to 3 lowest. days is check-in cadence (1–90, default 7). progress records a note and schedules next check. check overrides next date.",
+    "name": "goal_save",
+    "privateOutput": "false"
   },
   {
     "argsSchema": "4af5d5614e5fe063",

@@ -26,6 +26,7 @@ import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
 import { VoiceAskBar } from "../AskBar/VoiceAskBar.tsx";
 import { DecisionPanel } from "../DecisionPanel/DecisionPanel.tsx";
 import { Icon } from "../Icon/Icon.tsx";
+import { Focus } from "./Focus.tsx";
 import own from "./TodayView.module.css";
 
 const NOTHING: null | Spine = null;
@@ -44,7 +45,7 @@ const GREETING = "A little clarity for your day.";
 
 interface TodayViewProps {
   /** The ask bar: start an ordinary chat turn with this text, scoped to nothing (section 15, R1). */
-  onAsk: (text: string, withVoice?: boolean) => Promise<void>;
+  onAsk: (text: string, withVoice?: boolean, projectId?: number) => Promise<void>;
   /** Something here was answered, so the sidebar's dots and the tab title should be read again. */
   onChanged: () => void;
   onNewChat: () => void;
@@ -163,6 +164,18 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenDropZone
 
         {error && <div className={own.error}>{error}</div>}
 
+        {today.focus && (
+          <Focus
+            ask={(text, project) => onAsk(text, false, project)}
+            board={today.focus}
+            openMeeting={onOpenMeeting}
+            update={async (change) => {
+              const next = await api.focus(change);
+              setToday({ ...today, ...next });
+              onChanged();
+            }}
+          />
+        )}
         <section className={own.band}>
           <h2 className={own.bandLabel}>Behind</h2>
           {(today.undo ?? []).map((u) => (
