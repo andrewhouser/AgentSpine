@@ -6,7 +6,8 @@ import { PageHeader } from "../PageHeader/PageHeader.tsx";
 import styles from "./TabbedPlace.module.css";
 
 export interface PlaceTab {
-  content: ReactNode;
+  /** A tab that can send someone to another one is a function, given the way to switch. */
+  content: ((go: (id: string) => void) => ReactNode) | ReactNode;
   id: string;
   label: string;
 }
@@ -22,8 +23,9 @@ const tabFromUrl = (tabs: readonly PlaceTab[]): string => {
  * review, PLAN-open-work section 15, R12): Heads-up holds the check-in, Knowledge holds the drop zone,
  * Activity holds the coding runs. Each screen keeps its own code and draws itself `embedded`.
  */
-export const TabbedPlace = ({ subtitle, tabs, title }: { subtitle: string; tabs: readonly PlaceTab[]; title: string }) => {
+export const TabbedPlace = ({ onPick, subtitle, tabs, title }: { onPick?: () => void; subtitle: string; tabs: readonly PlaceTab[]; title: string }) => {
   const [tab, setTab] = useState(() => tabFromUrl(tabs));
+  const content = tabs.find((t) => t.id === tab)?.content;
 
   const pick = (id: string): void => {
     setTab(id);
@@ -41,12 +43,12 @@ export const TabbedPlace = ({ subtitle, tabs, title }: { subtitle: string; tabs:
       <PageHeader subtitle={subtitle} title={title} />
       <div aria-label={`${title} sections`} className={styles.tabs} role="tablist">
         {tabs.map((t) => (
-          <button aria-selected={tab === t.id} className={styles.tab} key={t.id} onClick={() => pick(t.id)} role="tab" type="button">
+          <button aria-selected={tab === t.id} className={styles.tab} key={t.id} onClick={() => { pick(t.id); onPick?.(); }} role="tab" type="button">
             {t.label}
           </button>
         ))}
       </div>
-      <div role="tabpanel">{tabs.find((t) => t.id === tab)?.content}</div>
+      <div role="tabpanel">{typeof content === "function" ? content(pick) : content}</div>
     </div>
   );
 };

@@ -171,6 +171,20 @@ export const listRows = (platform: Platform, o: { limit?: number; status?: Statu
     .all(platform, ...statuses, o.limit ?? 500) as unknown as SocialRow[];
 };
 
+/** For the queue screen: every unfinished row, and the `closed` most recently finished ones, by slot. */
+export const rowsForScreen = (platform: Platform, closed: number): SocialRow[] =>
+  rawDb
+    .prepare(
+      `SELECT * FROM social_posts WHERE platform = ? AND (status NOT IN ('published','skipped')
+         OR id IN (SELECT id FROM social_posts WHERE platform = ? AND status IN ('published','skipped') ORDER BY updated DESC, id LIMIT ?))
+       ORDER BY publish_at, id`,
+    )
+    .all(platform, platform, closed) as unknown as SocialRow[];
+
+/** Both platforms' rows whose slot is in the range, for the calendar on the Social Media screen (planned.ts). No limit: the range is one. */
+export const rowsBetween = (from: string, until: string): SocialRow[] =>
+  rawDb.prepare("SELECT * FROM social_posts WHERE publish_at >= ? AND publish_at < ? ORDER BY publish_at, platform, id").all(from, until) as unknown as SocialRow[];
+
 export const upcoming = (platform: Platform, now: Date, limit = 10): SocialRow[] =>
   rawDb
     .prepare(

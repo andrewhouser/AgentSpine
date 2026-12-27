@@ -112,8 +112,9 @@ import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from
 import { tick as instagramTick } from "./instagram/index.ts";
 import { credentialLine as socialCredentialLine, tick as socialTick } from "./social/index.ts";
 import { editPost as editSocialPost, maxFileBytes as socialMaxFileBytes } from "./social/edit.ts";
+import { plannedPosts } from "./social/planned.ts";
 import * as socialQueue from "./social/queue.ts";
-import { CALENDAR_SYNC, PLATFORMS as SOCIAL_PLATFORMS } from "./social/rules.ts";
+import { CALENDAR_SYNC, CLOSED_ON_SCREEN, PLATFORMS as SOCIAL_PLATFORMS } from "./social/rules.ts";
 import type { Platform as SocialPlatform } from "./social/rules.ts";
 import { modeOf as socialModeOf } from "./social/runner.ts";
 import { createCalendarSync, reportLine as socialCalendarLine } from "./social/calendar.ts";
@@ -1463,7 +1464,7 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
 
     if (seg[1] === "instagram" && seg[2] === "queue") {
       if (m === "GET" && seg.length === 3) {
-        const rows = igQueue.listRows({ limit: Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || 100)) });
+        const rows = igQueue.rowsForScreen(CLOSED_ON_SCREEN);
         const policy = loadPolicy();
         return sendJson(res, 200, {
           canUpload: igMedia.mediaReady(),
@@ -1506,6 +1507,16 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       }
     }
 
+    // GET /api/social/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD — every channel's posts on those days, for the calendar on
+    // the Social Media screen (src/social/planned.ts). Read-only: a post is approved and changed on its own queue card.
+    if (seg[1] === "social" && seg[2] === "calendar" && m === "GET" && seg.length === 3) {
+      try {
+        return sendJson(res, 200, plannedPosts(loadPolicy(), url.searchParams.get("from") ?? "", url.searchParams.get("to") ?? ""));
+      } catch (err) {
+        return sendJson(res, 400, { error: (err as Error).message });
+      }
+    }
+
     // POST /api/social/<bluesky|threads>/upload — the file picker of those two editors (2026-12-25). The body is a JPEG
     // or a video, checked against that platform's limits before it is hosted, as Instagram's upload is.
     if (seg[1] === "social" && SOCIAL_PLATFORMS.includes(seg[2] as SocialPlatform) && seg[3] === "upload" && m === "POST" && seg.length === 4) {
@@ -1524,7 +1535,7 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       const platform = seg[2] as SocialPlatform;
       if (m === "GET" && seg.length === 4) {
         const policy = loadPolicy();
-        const rows = socialQueue.listRows(platform, { limit: Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || 100)) });
+        const rows = socialQueue.rowsForScreen(platform, CLOSED_ON_SCREEN);
         return sendJson(res, 200, {
           account: policy[platform]?.account ?? "",
           // Also how an app knows this server can change a post's file at all: one from before 2026-12-25 leaves it out.

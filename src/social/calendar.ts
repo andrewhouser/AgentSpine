@@ -25,11 +25,12 @@ import type { CalendarInfo } from "../google/client.ts";
 import * as write from "../google/write.ts";
 import * as igQueue from "../instagram/queue.ts";
 import { modeOf as instagramModeOf } from "../instagram/runner.ts";
-import { zonedText } from "../instagram/time.ts";
 import { rawDb } from "../memory/store.ts";
 import type { Policy } from "../types.ts";
+import { fromInstagram, fromSocial, standing, startOf } from "./items.ts";
+import type { Item, RowStatus } from "./items.ts";
 import * as socialQueue from "./queue.ts";
-import { CALENDAR_SYNC, PLATFORM_LABEL, PLATFORMS } from "./rules.ts";
+import { CALENDAR_SYNC, PLATFORMS } from "./rules.ts";
 import { modeOf as socialModeOf } from "./runner.ts";
 
 rawDb.exec(`
@@ -65,27 +66,6 @@ interface Tracked {
   title: string;
 }
 
-type Mode = "dry" | "live" | "off";
-type RowStatus = "container" | "failed" | "pending" | "published" | "publishing" | "skipped";
-
-/** What the two queues' rows have in common, as far as an event needs. */
-export interface Item {
-  account: string;
-  approved: boolean;
-  /** "Instagram", "Instagram Story", "Instagram Reel", "Bluesky", "Threads". */
-  label: string;
-  mode: Mode;
-  permalink: null | string;
-  publishAt: string;
-  rowId: string;
-  /** "instagram:<row id>" or "social:<row id>": the two queues number their rows independently. */
-  rowKey: string;
-  status: RowStatus;
-  text: string;
-  title: string;
-  tz: string;
-}
-
 export interface EventSpec {
   /** The title without its standing ("Bluesky: One hour out"). */
   bare: string;
@@ -99,70 +79,9 @@ export interface EventSpec {
 const FINAL: readonly RowStatus[] = ["failed", "published", "skipped"];
 const iso = (d: Date): string => d.toISOString();
 
-const fromInstagram = (r: igQueue.QueueRow, mode: Mode): Item => ({
-  account: r.account,
-  approved: igQueue.isApproved(r),
-  label: r.surface === "story" ? "Instagram Story" : r.media_type === "video" ? "Instagram Reel" : "Instagram",
-  mode,
-  permalink: r.permalink,
-  publishAt: r.publish_at,
-  rowId: r.id,
-  rowKey: `instagram:${r.id}`,
-  status: r.status,
-  text: r.caption,
-  title: igQueue.rowTitle(r),
-  tz: r.tz,
-});
-
-const fromSocial = (r: socialQueue.SocialRow, mode: Mode): Item => {
-  // These rows have no title of their own. The picture's file name gives one, as on the queue screen; a post
-  // with no picture is named by how it starts.
-  const named = igQueue.rowTitle({ image_path: r.image_path, post_id: r.post_id, title: null });
-  const opening = r.text.split("\n")[0].trim().slice(0, 60);
-  return {
-    account: r.account,
-    approved: socialQueue.isApproved(r),
-    label: PLATFORM_LABEL[r.platform],
-    mode,
-    permalink: r.permalink,
-    publishAt: r.publish_at,
-    rowId: r.id,
-    rowKey: `social:${r.id}`,
-    status: r.status,
-    text: r.text,
-    title: named === r.post_id && opening ? opening : named,
-    tz: r.tz,
-  };
-};
-
-/** The one or two words in front of the title, and the sentence that opens the description. */
-const standing = (i: Item): { line: string; word: string } => {
-  if (i.status === "published") return { line: "Posted.", word: "Posted" };
-  if (i.status === "skipped") return { line: "Skipped: its window passed, or it was pulled by hand. It was not posted.", word: "Skipped" };
-  if (i.status === "failed") return { line: "Failed: it gave up after errors and was not posted. The queue screen says why.", word: "Failed" };
-  if (i.mode === "off") return { line: `${i.label.replace(/ (Story|Reel)$/, "")} publishing is switched off in policy.json, so this will not be posted.`, word: "Switched off" };
-  if (!i.approved) return { line: "Waiting for your approval on the queue screen. It will not be posted until then.", word: "Needs approval" };
-  if (i.mode === "dry") return { line: "Approved, but publishing is a dry run, so this will not be posted.", word: "Dry run" };
-  return { line: "Approved and scheduled.", word: "" };
-};
-
-const START = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const FOOTER = (rowId: string): string =>
   `Kept in step by AgentSpine from its queue (row ${rowId}). A change made here is overwritten, and an event is relabelled, never removed.`;
 const titled = (word: string, bare: string): string => `${word ? `${word} · ` : ""}${bare}`.slice(0, 120);
-
-/**
- * The wall-clock start in the row's zone, worked out from the instant the runner posts at. Not from the row's
- * own slot text: that is what a person typed, and the instant is what happens. Null when the zone is not one.
- */
-const startOf = (i: Item): null | string => {
-  try {
-    const start = zonedText(new Date(i.publishAt), i.tz).replace(" ", "T");
-    return START.test(start) ? start : null;
-  } catch {
-    return null;
-  }
-};
 
 /** The event a row should have, or null when its slot cannot be placed on a calendar. */
 export const eventFor = (i: Item): EventSpec | null => {

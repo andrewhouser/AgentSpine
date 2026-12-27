@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import type { SocialPlatform, SocialQueue, SocialQueueRow } from "../../lib/types.ts";
 
 import { useResource } from "../../hooks/useResource.ts";
+import { cardId, useScrollToPost } from "../../hooks/useScrollToPost.ts";
 import { api } from "../../lib/api.ts";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.tsx";
 // The same post cards as the Instagram queue, so the three channels read alike.
@@ -170,14 +171,16 @@ interface PostCardProps {
   onRemove: () => void;
   onRevoke: () => void;
   row: SocialQueueRow;
+  /** The calendar sent someone here. */
+  target: boolean;
 }
 
 /** One post: the picture or video, when it goes, and the text word for word, because Approve means "exactly this". */
-const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }: PostCardProps) => {
+const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r, target }: PostCardProps) => {
   const waiting = r.status === "pending";
   const video = r.mediaType === "video";
   return (
-    <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
+    <article className={`${own.post} ${isClosed(r) ? own.closed : ""} ${target ? own.target : ""}`} id={cardId(r.id)}>
       {r.imageUrl ? (
         <a className={`${own.thumb} ${video ? own.story : ""}`} href={r.imageUrl} rel="noreferrer" target="_blank" title={video ? "Open the video" : "Open the full picture"}>
           {video ? <video aria-label={r.altText} muted playsInline preload="metadata" src={thumbSrc(r)} /> : <img alt={r.altText} loading="lazy" src={thumbSrc(r)} />}
@@ -282,7 +285,7 @@ const PostCard = ({ busy, label, onApprove, onEdit, onRemove, onRevoke, row: r }
  * was on screen, so a post that changed after the page loaded is refused rather than approved unread. Posts come
  * from the marketing kit (`npm run bluesky -- seed`); a waiting post's text and file can be changed here (Edit).
  */
-export const SocialChannelView = ({ embedded = false, platform }: { embedded?: boolean; platform: SocialPlatform }) => {
+export const SocialChannelView = ({ embedded = false, platform, targetId }: { embedded?: boolean; platform: SocialPlatform; targetId?: string }) => {
   const label = LABEL[platform];
   const load = useCallback(() => api.socialQueue(platform).catch(() => EMPTY), [platform]);
   const [queue, reload] = useResource<SocialQueue>(load, EMPTY);
@@ -306,7 +309,9 @@ export const SocialChannelView = ({ embedded = false, platform }: { embedded?: b
   };
 
   const closed = queue.rows.filter(isClosed);
-  const shown = showClosed ? queue.rows : queue.rows.filter((r) => !isClosed(r));
+  // The post the calendar opened is listed even when it is finished.
+  const shown = showClosed ? queue.rows : queue.rows.filter((r) => !isClosed(r) || r.id === targetId);
+  useScrollToPost(targetId, queue.rows.some((r) => r.id === targetId));
 
   return (
     <div className={embedded ? undefined : styles.page}>
@@ -324,7 +329,7 @@ export const SocialChannelView = ({ embedded = false, platform }: { embedded?: b
       {error && <p className={styles.error}>{error}</p>}
       {shown.length === 0 && <p className={styles.empty}>Nothing is waiting. Seed the queue from the marketing kit with npm run {platform} -- seed.</p>}
       {shown.map((r) => (
-        <PostCard busy={busy !== ""} key={r.id} label={label} onApprove={() => void act(r, "approve")} onEdit={() => setEditing(r)} onRemove={() => setRemoving(r)} onRevoke={() => void act(r, "revoke")} row={r} />
+        <PostCard busy={busy !== ""} key={r.id} label={label} onApprove={() => void act(r, "approve")} onEdit={() => setEditing(r)} onRemove={() => setRemoving(r)} onRevoke={() => void act(r, "revoke")} row={r} target={r.id === targetId} />
       ))}
       {closed.length > 0 && (
         <button className={styles.button} onClick={() => setShowClosed(!showClosed)} type="button">

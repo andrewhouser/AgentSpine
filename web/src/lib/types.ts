@@ -1258,6 +1258,34 @@ export interface SocialQueue {
   rows: SocialQueueRow[];
 }
 
+export type PlannedChannel = "instagram" | SocialPlatform;
+export type PlannedState = "dry-run" | "failed" | "needs-approval" | "off" | "posted" | "scheduled" | "skipped";
+
+/** One post on the calendar, from GET /api/social/calendar (src/social/planned.ts, which says what each field is). */
+export interface PlannedPost {
+  channel: PlannedChannel;
+  /** "YYYY-MM-DD" in the post's own zone, as `time` is. */
+  day: string;
+  dueLabel: string;
+  id: string;
+  label: string;
+  onlyIf: null | string;
+  permalink: null | string;
+  standing: string;
+  state: PlannedState;
+  text: string;
+  time: string;
+  title: string;
+  word: string;
+}
+
+export interface Planned {
+  from: string;
+  posts: PlannedPost[];
+  to: string;
+  unplaced: number;
+}
+
 /** What the queue screen may send when it changes a post or writes a new one (src/instagram/edit.ts). */
 export interface InstagramPostFields {
   caption?: string;

@@ -209,6 +209,20 @@ export const listRows = (o: { limit?: number; status?: Status[] } = {}): QueueRo
     .all(...statuses, o.limit ?? 500) as unknown as QueueRow[];
 };
 
+/** For the queue screen: every unfinished row, and the `closed` most recently finished ones, by slot. */
+export const rowsForScreen = (closed: number): QueueRow[] =>
+  rawDb
+    .prepare(
+      `SELECT * FROM instagram_posts WHERE status NOT IN ('published','skipped')
+         OR id IN (SELECT id FROM instagram_posts WHERE status IN ('published','skipped') ORDER BY updated DESC, id LIMIT ?)
+       ORDER BY publish_at, id`,
+    )
+    .all(closed) as unknown as QueueRow[];
+
+/** Every row whose slot is in the range, for the calendar on the Social Media screen (src/social/planned.ts). No limit: the range is one. */
+export const rowsBetween = (from: string, until: string): QueueRow[] =>
+  rawDb.prepare("SELECT * FROM instagram_posts WHERE publish_at >= ? AND publish_at < ? ORDER BY publish_at, id").all(from, until) as unknown as QueueRow[];
+
 /** Rows that still have something ahead of them, soonest first. */
 export const upcoming = (now: Date, limit = 10): QueueRow[] =>
   rawDb

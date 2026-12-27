@@ -1390,6 +1390,11 @@ final class APIClient {
 
     // MARK: - Social queues (Bluesky, Threads)
 
+    /// Every channel's posts on those days, both included ("2027-01-04"). It only shows; approving is on a post's page.
+    func socialCalendar(from: String, to: String) async throws -> Planned {
+        try await send(request("/api/social/calendar?from=\(from)&to=\(to)"), as: Planned.self)
+    }
+
     /// Never kept as a saved copy, for the reason the Instagram queue is not.
     func socialQueue(_ platform: SocialPlatform) async throws -> SocialQueue {
         try await send(request("/api/social/\(platform.rawValue)/queue"), as: SocialQueue.self)

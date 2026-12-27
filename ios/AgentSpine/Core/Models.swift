@@ -4039,6 +4039,142 @@ nonisolated enum SocialWords {
     }
 }
 
+// MARK: - Social calendar (every channel, by day)
+
+/// One post on the Social Media calendar (`GET /api/social/calendar`, src/social/planned.ts). The words for how it
+/// stands are the server's, so the web, the apps and the Google calendar never disagree about a post.
+struct PlannedPost: Codable, Hashable, Identifiable {
+    /// "instagram", "bluesky" or "threads".
+    let channel: String
+    /// "2027-01-04", in the post's own zone, as `time` is.
+    let day: String
+    let dueLabel: String
+    /// The row's id in its own queue: two queues can use the same one, so `id` below adds the channel.
+    let postID: String
+    /// "Instagram Story", "Bluesky".
+    let label: String
+    /// What else it waits for at its slot.
+    let onlyIf: String?
+    let permalink: String?
+    let standing: String
+    let state: String
+    /// The start of what will be posted. The whole of it is on the post's page.
+    let text: String
+    /// "9:00 AM"
+    let time: String
+    let title: String
+    let word: String
+
+    var id: String { "\(channel):\(postID)" }
+    var isSkipped: Bool { state == "skipped" }
+    /// The channel's own name, without "Story" or "Reel": what fits in a square.
+    var channelName: String { SocialPlatform(rawValue: channel)?.label ?? "Instagram" }
+
+    enum CodingKeys: String, CodingKey {
+        case channel, day, dueLabel, label, onlyIf, permalink, standing, state, text, time, title, word
+        case postID = "id"
+    }
+}
+
+struct Planned: Codable, Hashable {
+    let from: String
+    let posts: [PlannedPost]
+    let to: String
+    /// Posts left out because their time zone could not be read.
+    let unplaced: Int
+}
+
+/// A month of the calendar, counted in text as the web does it (web/src/lib/socialCalendar.ts): the server has already
+/// put each post on its day, and reading that day back through this device's zone would move it.
+nonisolated struct SocialMonth: Hashable {
+    /// "2027-01"
+    let key: String
+
+    private static let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        c.locale = Locale(identifier: "en_US")
+        return c
+    }()
+
+    init(key: String) { self.key = key }
+    /// The month a day is in.
+    init(day: String) { key = String(day.prefix(7)) }
+
+    /// The day on this device's clock, which is what "today" means to the person holding it.
+    static func today(_ now: Date = Date(), in zone: TimeZone = .current) -> String {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = zone
+        return text(c.dateComponents([.year, .month, .day], from: now))
+    }
+
+    private static func text(_ p: DateComponents) -> String {
+        String(format: "%04d-%02d-%02d", p.year ?? 0, p.month ?? 0, p.day ?? 0)
+    }
+
+    private static func date(_ day: String) -> Date {
+        let p = day.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3 else { return Date(timeIntervalSince1970: 0) }
+        return calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) ?? Date(timeIntervalSince1970: 0)
+    }
+
+    private static func text(_ date: Date) -> String { text(calendar.dateComponents([.year, .month, .day], from: date)) }
+
+    private var first: Date { Self.date("\(key)-01") }
+
+    func shifted(by months: Int) -> SocialMonth {
+        SocialMonth(day: Self.text(Self.calendar.date(byAdding: .month, value: months, to: first) ?? first))
+    }
+
+    func contains(_ day: String) -> Bool { day.hasPrefix(key) }
+
+    /// Whole weeks, Sunday first, that cover the month: four to six of them.
+    var days: [String] {
+        let lead = Self.calendar.component(.weekday, from: first) - 1
+        let length = Self.calendar.range(of: .day, in: .month, for: first)?.count ?? 31
+        let squares = (lead + length + 6) / 7 * 7
+        return (0..<squares).map { Self.text(Self.calendar.date(byAdding: .day, value: $0 - lead, to: first) ?? first) }
+    }
+
+    private static func format(_ date: Date, _ pattern: String) -> String {
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = calendar.timeZone
+        f.dateFormat = pattern
+        return f.string(from: date)
+    }
+
+    /// "January 2027"
+    var label: String { Self.format(first, "MMMM yyyy") }
+    /// "Monday, January 4"
+    static func dayLabel(_ day: String) -> String { format(date(day), "EEEE, MMMM d") }
+
+    /// "9:00 AM" is "9a" and "12:30 PM" is "12:30p".
+    static func shortTime(_ time: String) -> String {
+        time.replacingOccurrences(of: ":00", with: "")
+            .replacingOccurrences(of: #"\s*AM$"#, with: "a", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*PM$"#, with: "p", options: .regularExpression)
+    }
+
+    /// The day whose posts are listed: the one picked, else today when it is in the month, else the first with a post.
+    func shownDay(picked: String?, today: String, posts: [PlannedPost]) -> String? {
+        picked ?? (contains(today) ? today : posts.first { contains($0.day) }?.day)
+    }
+
+    /// The month in a sentence, what needs a person first.
+    func summary(_ posts: [PlannedPost]) -> String {
+        let mine = posts.filter { contains($0.day) }
+        guard !mine.isEmpty else { return "No posts this month" }
+        let words = [("needs-approval", "to approve"), ("scheduled", "scheduled"), ("dry-run", "dry run"), ("off", "switched off"), ("failed", "failed"), ("posted", "posted")]
+        let said = words.compactMap { state, word -> String? in
+            let n = mine.filter { $0.state == state }.count
+            return n > 0 ? "\(n) \(word)" : nil
+        }
+        return "\(mine.count) \(mine.count == 1 ? "post" : "posts"): \(said.joined(separator: ", "))"
+    }
+}
+
 // MARK: - Meeting whispers (PLAN-open-work section 18)
 
 /// A line the meeting sidecar offered without being asked: a connection to something in your records, or a

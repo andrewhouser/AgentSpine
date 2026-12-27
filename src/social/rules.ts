@@ -142,3 +142,12 @@ export const CALENDAR_SYNC = {
   maxWritesPerPass: 30,
   textChars: 600,
 };
+
+/** The most days the Social Media screen's calendar may ask for at once: its month is six weeks, 42 squares. */
+export const PLANNED_MAX_DAYS = 62;
+
+/**
+ * Finished rows a queue screen gets, newest first. Every unfinished row comes with them whatever its number: the list
+ * was the 100 oldest rows of any kind until 2026-12-27, so a season of posted ones would have pushed the waiting ones off it.
+ */
+export const CLOSED_ON_SCREEN = 100;

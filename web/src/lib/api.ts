@@ -69,6 +69,7 @@ import type {
   Memory,
   OutboxReview,
   Overview,
+  Planned,
   Project,
   ProjectSource,
   PromotionProposal,
@@ -702,6 +703,8 @@ export const api = {
     request<MeetingSpeaker[]>(`/api/meetings/${id}/speakers`, { body: JSON.stringify({ index, name }), method: "PATCH" }),
   /** Take a waiting Bluesky or Threads post off the queue (skipped, so a seed does not bring it back). */
   skipSocial: (platform: SocialPlatform, id: string) => post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/skip`),
+  /** Every channel's posts on those days, both included (docs/SOCIAL.md, "The calendar on the screen"). */
+  socialCalendar: (from: string, to: string) => request<Planned>(`/api/social/calendar?from=${from}&to=${to}`),
   socialQueue: (platform: SocialPlatform) => request<SocialQueue>(`/api/social/${platform}/queue`),
 
   /** Synthesise `text`. Resolves to WAV audio; rejects with the service's own reason. */

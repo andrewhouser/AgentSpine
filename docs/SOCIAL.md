@@ -34,10 +34,12 @@ entry has a `video` goes out as that video where it fits the platform (see "Vide
 - `src/social/edit.ts`: a waiting post's words and file, changed on the dashboard. Only `src/server.ts` imports it.
 - `src/social/publishers.ts`: one adapter per platform behind one shape.
 - `src/social/runner.ts`: the sweep. The only caller of the posting steps.
+- `src/social/items.ts`: a queued post as both calendars see it: its name, its time, how it stands.
+- `src/social/calendar.ts`: the Google calendar of queued posts. `src/social/planned.ts`: the calendar on the screen, read-only.
 - `src/social/index.ts`: the minute tick (`src/server.ts`), storing and verifying credentials, the Threads token refresh.
 - `src/social/cli.ts`: `npm run bluesky -- <command>` and `npm run threads -- <command>`.
 - `src/bluesky/{api,token,session}.ts`, `src/threads/{api,token}.ts`: the clients and credential files.
-- Tests: `test/social-text.test.mjs`, `test/social-queue.test.mjs`, `test/social-runner.test.mjs`, `test/social-video.test.mjs`, `test/social-edit.test.mjs`; tripwires in `test/architecture.test.mjs`.
+- Tests: `test/social-text.test.mjs`, `test/social-queue.test.mjs`, `test/social-runner.test.mjs`, `test/social-video.test.mjs`, `test/social-edit.test.mjs`, `test/social-calendar.test.mjs`, `test/social-planned.test.mjs`; tripwires in `test/architecture.test.mjs`.
 
 ## Decisions (2026-12-12)
 
@@ -210,6 +212,25 @@ Instagram's editor does. Before this only the kit could change a post's file.
   page cannot, so there a MOV is refused with the reason.
 - **An app newer than its server** shows no address field: the old server would drop the new file without saying so.
 - The way back is Edit again; the old file's address is under Details until the save.
+
+## The calendar on the screen
+
+Added 2026-12-27. Social Media has a month view of every channel's posts: the Calendar tab on the web, and "Calendar
+of every channel" at the top of each queue on the iPhone and Mac. It needs nothing switched on and has nothing to do
+with Google; the Google calendar is the next section.
+
+- **It only shows.** A day lists its posts, and a post opens on its own queue card or page, the one place to approve,
+  change or delete it. A posted one opens where it was posted.
+- **Colour is how a post stands, and the channel is written out.** Solid will go out; dashed needs your approval; pale is
+  approved but a dry run. The words come from `standing` in `src/social/items.ts`, which the Google calendar uses too.
+  Skipped posts are left out until asked for.
+- **A post is on the day its own zone gives it**, as its queue card says, whatever zone the browser or phone is in. So
+  days travel as text, and both clients count months in text (`web/src/lib/socialCalendar.ts`, `SocialMonth` in
+  `Models.swift`; `test/ios-models.test.mjs` holds one against the other).
+- **Nothing is left out for number.** `GET /api/social/calendar?from=&to=` returns every post on those days, at most 62
+  days. The queue lists could not feed it: they were the 100 oldest rows of any kind, so once a season had been posted the
+  waiting ones would have dropped off the queue screens too. Since the same day those have every unfinished row and the
+  100 last finished (`CLOSED_ON_SCREEN`).
 
 ## The calendar of queued posts
 

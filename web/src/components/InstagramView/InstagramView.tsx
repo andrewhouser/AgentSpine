@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import type { InstagramPostFields, InstagramQueue, InstagramQueueRow } from "../../lib/types.ts";
 
 import { useResource } from "../../hooks/useResource.ts";
+import { cardId, useScrollToPost } from "../../hooks/useScrollToPost.ts";
 import { api } from "../../lib/api.ts";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.tsx";
 import dialog from "../Dialog/Dialog.module.css";
@@ -223,6 +224,8 @@ interface PostCardProps {
   onRemove: () => void;
   onRevoke: () => void;
   row: InstagramQueueRow;
+  /** The calendar sent someone here. */
+  target: boolean;
 }
 
 /**
@@ -230,7 +233,7 @@ interface PostCardProps {
  * caption is never shortened, because Approve means "exactly this". The fingerprints and ids a person rarely needs
  * are under Details.
  */
-const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostCardProps) => {
+const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r, target }: PostCardProps) => {
   const story = r.surface === "story";
   const video = r.mediaType === "video";
   const waiting = r.status === "pending";
@@ -241,7 +244,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
   const [failed, setFailed] = useState("");
   const missing = failed !== "" && failed === thumbSrc(r);
   return (
-    <article className={`${own.post} ${isClosed(r) ? own.closed : ""}`}>
+    <article className={`${own.post} ${isClosed(r) ? own.closed : ""} ${target ? own.target : ""}`} id={cardId(r.id)}>
       {missing ? (
         <div className={`${own.thumb} ${own.noImage} ${story || video ? own.story : ""}`}>The picture did not load</div>
       ) : r.imageUrl ? (
@@ -376,7 +379,7 @@ const PostCard = ({ busy, onApprove, onEdit, onRemove, onRevoke, row: r }: PostC
  * (decision of 2026-12-11); either leaves it unapproved. Publishing is still the runner's alone, at the row's slot,
  * and only when policy says `publish: true`.
  */
-export const InstagramView = ({ embedded = false }: { embedded?: boolean }) => {
+export const InstagramView = ({ embedded = false, targetId }: { embedded?: boolean; targetId?: string }) => {
   const load = useCallback(() => api.instagramQueue().catch(() => EMPTY), []);
   const [queue, reload] = useResource<InstagramQueue>(load, EMPTY);
   const [error, setError] = useState("");
@@ -399,7 +402,9 @@ export const InstagramView = ({ embedded = false }: { embedded?: boolean }) => {
   };
 
   const closed = queue.rows.filter(isClosed);
-  const shown = showClosed ? queue.rows : queue.rows.filter((r) => !isClosed(r));
+  // The post the calendar opened is listed even when it is finished.
+  const shown = showClosed ? queue.rows : queue.rows.filter((r) => !isClosed(r) || r.id === targetId);
+  useScrollToPost(targetId, queue.rows.some((r) => r.id === targetId));
 
   return (
     <div className={embedded ? undefined : styles.page}>
@@ -428,6 +433,7 @@ export const InstagramView = ({ embedded = false }: { embedded?: boolean }) => {
           onRemove={() => setRemoving(r)}
           onRevoke={() => void act(r, "revoke")}
           row={r}
+          target={r.id === targetId}
         />
       ))}
       {closed.length > 0 && (

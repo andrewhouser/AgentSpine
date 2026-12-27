@@ -364,6 +364,18 @@ const socialRows = [
   { ...socialRow, status: "skipped" },
 ].map(socialQueue.rowForClient);
 fs.writeFileSync(path.join(root, "social.json"), JSON.stringify({ account: "example.studio", canUpload: true, credential: "an app password, saved 2026-11-20", enabled: true, live: false, rows: socialRows }));
+// The calendar of every channel: the server's own answer, and the web's own month arithmetic to hold the app's against.
+const { plannedPosts } = await import("../src/social/planned.ts");
+const webCalendar = await import("../web/src/lib/socialCalendar.ts");
+{
+  const { rawDb } = await import("../src/memory/store.ts");
+  const keys = Object.keys(socialRow).filter((k) => socialRow[k] !== undefined);
+  const put = rawDb.prepare(`INSERT INTO social_posts (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`);
+  for (const over of [{ id: "cal/1" }, { id: "cal/2", publish_at: "2026-11-28T03:00:00.000Z", status: "published" }]) put.run(...keys.map((k) => ({ ...socialRow, ...over })[k]));
+}
+const plannedNov = plannedPosts({ bluesky: { account: "x", enabled: true } }, "2026-11-01", "2026-12-05");
+fs.writeFileSync(path.join(root, "planned.json"), JSON.stringify(plannedNov));
+const months = ["2026-02", "2026-11", "2027-01", "2027-03", "2028-02"];
 // Texts whose length the two platforms count differently, with the server's own counts.
 const socialSamples = ["Doors at eight", "Tonight 🎧🔥 two rooms", "Flag 🇺🇸 and thumbs 👍🏽", "#1 * 2", "naïve café"];
 const socialCounts = socialSamples.map((t) => [socialText.lengthOn("bluesky", t), socialText.lengthOn("threads", t)]);
@@ -379,6 +391,7 @@ const instagramSection = cut("// MARK: - Instagram queue", "\n// MARK:");
 const clientSection = `${cut("struct Client:", "\n}\n")}\n}\n`;
 const projectSection = `${cut("struct Project:", "\n}\n")}\n}\n`;
 const socialSection = cut("// MARK: - Social queues (Bluesky, Threads)", "\n// MARK:");
+const calendarSection = cut("// MARK: - Social calendar (every channel, by day)", "\n// MARK:");
 const featureSection = cut("// MARK: - Feature settings (the Features screen)", "\n// MARK:");
 // Settings → Models: the providers view, the quiet line's data on a served model, and the dates the state line prints.
 const providersSection = cut("// MARK: - Model providers (Settings → Models)", "\n// MARK:");
@@ -646,6 +659,19 @@ const main = [
   "    failed += 1",
   "}",
   "do {",
+  "    let cal = try dec.decode(Planned.self, from: load(CommandLine.arguments[20]))",
+  '    check("the calendar decodes, each post on its day", cal.posts.map(\\.day) == ["2026-11-27", "2026-11-27"] && cal.posts[0].postID == "cal/1" && cal.posts[0].id == "bluesky:cal/1" && cal.posts[0].channelName == "Bluesky")',
+  `    check("the month in a sentence is the web's", SocialMonth(key: "2026-11").summary(cal.posts) == ${JSON.stringify(webCalendar.monthSummary(plannedNov.posts, "2026-11"))} && SocialMonth(key: "2027-01").summary(cal.posts) == ${JSON.stringify(webCalendar.monthSummary([], "2027-01"))})`,
+  `    check("a month has the web's squares and name", ${JSON.stringify(months)}.map { SocialMonth(key: $0).days } == ${JSON.stringify(months.map((m) => webCalendar.monthDays(m)))} && ${JSON.stringify(months)}.map { SocialMonth(key: $0).label } == ${JSON.stringify(months.map((m) => webCalendar.monthLabel(m)))})`,
+  '    check("a year rolls over both ways", SocialMonth(key: "2026-12").shifted(by: 1).key == "2027-01" && SocialMonth(key: "2027-01").shifted(by: -1).key == "2026-12")',
+  `    check("a day and a time read as the web's", SocialMonth.dayLabel("2027-01-04") == ${JSON.stringify(webCalendar.dayLabel("2027-01-04"))} && ["9:00 AM", "12:30 PM"].map(SocialMonth.shortTime) == ${JSON.stringify(["9:00 AM", "12:30 PM"].map(webCalendar.shortTime))})`,
+  '    check("today is the day on this clock", SocialMonth.today(Date(timeIntervalSince1970: 1799121600), in: TimeZone(identifier: "America/Los_Angeles")!) == "2027-01-04")',
+  '    check("the day listed: picked, today, else the first with a post", SocialMonth(key: "2026-11").shownDay(picked: "2026-11-03", today: "2026-11-02", posts: cal.posts) == "2026-11-03" && SocialMonth(key: "2026-11").shownDay(picked: nil, today: "2026-11-02", posts: cal.posts) == "2026-11-02" && SocialMonth(key: "2026-11").shownDay(picked: nil, today: "2026-12-27", posts: cal.posts) == "2026-11-27")',
+  "} catch {",
+  '    print("  FAIL  the social calendar threw: \\(error)")',
+  "    failed += 1",
+  "}",
+  "do {",
   "    let features = try dec.decode([FeatureForm].self, from: load(CommandLine.arguments[19]))",
   '    check("the Features form decodes, every feature of it", features.count == 6 && features.map(\\.id).contains("headsup"), "\\(features.count)")',
   '    let hf = features.first(where: { $0.id == "headsup" })!',
@@ -673,7 +699,7 @@ const main = [
 ].join("\n");
 
 const swiftFile = path.join(root, "decode.swift");
-fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + projectSection + "\n" + instagramSection + "\n" + socialSection + "\n" + featureSection + "\n" + providersSection + "\n" + datesSection + "\n" + servedSection + "\n" + privacySection + main);
+fs.writeFileSync(swiftFile, "import Foundation\n\n" + section + "\n" + liveSection + "\n" + studySection + "\n" + headsupSection + "\n" + notesSection + "\n" + clientSection + "\n" + projectSection + "\n" + instagramSection + "\n" + socialSection + "\n" + calendarSection + "\n" + featureSection + "\n" + providersSection + "\n" + datesSection + "\n" + servedSection + "\n" + privacySection + main);
 
 // --- compile and run ---
 const binary = path.join(root, "decode");
@@ -712,6 +738,7 @@ try {
     path.join(root, "instagram.json"),
     path.join(root, "social.json"),
     path.join(root, "settings-features.json"),
+    path.join(root, "planned.json"),
   ], {
     encoding: "utf8",
   });

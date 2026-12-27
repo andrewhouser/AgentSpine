@@ -376,6 +376,12 @@ final class SocialQueueStore {
     static let shared = SocialQueueStore()
     var instagram: InstagramQueue?
     var social: [SocialPlatform: SocialQueue] = [:]
+    /// The calendar of all three (`SocialCalendarView`): what was read for each month, and where it is.
+    var planned: [SocialMonth: Planned] = [:]
+    var month = SocialMonth(day: SocialMonth.today())
+    /// The day tapped, or nil for the one the month opens on.
+    var pickedDay: String?
+    var showSkipped = false
 }
 
 /// The Instagram posting queue (docs/INSTAGRAM.md), shared by the iPhone and the Mac. In this file
@@ -405,6 +411,7 @@ struct InstagramView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
+            SocialCalendarLink()
             if let queue {
                 InstagramModeLine(queue: queue)
                 if shown.isEmpty {
@@ -1527,6 +1534,347 @@ struct SocialMediaView: View {
     }
 }
 
+// MARK: - Social Media calendar
+
+/// The way in from each queue. A row, not a fourth segment in the bar: the bar's switch is as wide as an iPhone
+/// allows with three names in it, and the calendar is of all three.
+private struct SocialCalendarLink: View {
+    var body: some View {
+        NavigationLink {
+            SocialCalendarView()
+        } label: {
+            Label("Calendar of every channel", systemImage: "calendar")
+        }
+    }
+}
+
+/// How a post stands, as the web colours it. Which channel it is for is always written out.
+private struct PlannedMark: View {
+    let post: PlannedPost
+    /// Room for words. Without it the mark is a dot, and the list under the grid says the rest.
+    let wide: Bool
+
+    private var fill: Color {
+        switch post.state {
+        case "scheduled": return Spine.Palette.accent
+        case "needs-approval": return Spine.Palette.attentionSoft
+        case "dry-run": return Spine.Palette.accentSoft
+        case "failed": return Spine.Palette.dangerSoft
+        default: return Spine.Palette.bgInset
+        }
+    }
+
+    private var ink: Color {
+        switch post.state {
+        case "scheduled": return Spine.Palette.onAccent
+        case "needs-approval": return Spine.Palette.attention
+        case "dry-run": return Spine.Palette.accent
+        case "failed": return Spine.Palette.danger
+        default: return Spine.Palette.textDim
+        }
+    }
+
+    /// Dashed is the one waiting for a person, so it can be told apart without its colour.
+    @ViewBuilder private func edge(_ shape: some InsettableShape) -> some View {
+        switch post.state {
+        case "needs-approval": shape.strokeBorder(Spine.Palette.attention, style: StrokeStyle(lineWidth: 1, dash: wide ? [3, 2] : [2, 1.5]))
+        case "scheduled": EmptyView()
+        case "failed": shape.strokeBorder(Spine.Palette.danger, lineWidth: 1)
+        case "dry-run": shape.strokeBorder(Spine.Palette.accentLine, lineWidth: 1)
+        default: shape.strokeBorder(Spine.Palette.borderStrong, lineWidth: 1)
+        }
+    }
+
+    var body: some View {
+        if wide {
+            Text("\(SocialMonth.shortTime(post.time)) \(post.channelName)")
+                .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2))
+                .strikethrough(post.isSkipped || post.state == "off")
+                .lineLimit(1)
+                .foregroundStyle(ink)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(fill, in: RoundedRectangle(cornerRadius: 4))
+                .overlay { edge(RoundedRectangle(cornerRadius: 4)) }
+        } else {
+            RoundedRectangle(cornerRadius: 2.5)
+                .fill(fill)
+                .overlay { edge(RoundedRectangle(cornerRadius: 2.5)) }
+                .frame(width: 9, height: 9)
+        }
+    }
+}
+
+/// When every channel's posts go out, a month at a time (docs/SOCIAL.md, "The calendar on the screen"), as the web's
+/// Calendar tab. It only shows: a post is opened on its own page, which is the one place to approve or change it.
+struct SocialCalendarView: View {
+    /// The month, the day and what was loaded are in the store for the reason the queues are: on the Mac, coming back
+    /// from a post draws another copy of this screen, which would be on this month again and know nothing.
+    private let store = SocialQueueStore.shared
+    @State private var error: String?
+    /// The newest load; an older one that finishes late is ignored.
+    @State private var loads = 0
+    @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption2) private var tall: CGFloat = 104
+    @ScaledMetric(relativeTo: .caption2) private var short: CGFloat = 52
+
+    private static let inSquare = 3
+    private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private static let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 1), count: 7)
+
+    private var month: SocialMonth { store.month }
+    private var planned: Planned? { store.planned[month] }
+    private var posts: [PlannedPost] { (planned?.posts ?? []).filter { store.showSkipped || !$0.isSkipped } }
+    private var skipped: Int { planned?.posts.filter { $0.isSkipped && month.contains($0.day) }.count ?? 0 }
+    private var wide: Bool { width >= 600 }
+
+    var body: some View {
+        let today = SocialMonth.today()
+        let byDay = Dictionary(grouping: posts, by: \.day)
+        let day = month.shownDay(picked: store.pickedDay, today: today, posts: posts)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spine.Space.md) {
+                bar
+                Text(planned.map { _ in month.summary(posts) } ?? (error == nil ? "Loading…" : ""))
+                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                    .foregroundStyle(Spine.Palette.textDim)
+                if let error { ErrorNotice(message: error) { Task { await load() } } }
+                grid(byDay, today: today, shown: day)
+                under
+                if planned != nil, let day { list(byDay[day] ?? [], on: day) }
+            }
+            .padding(Spine.Space.lg)
+            .frame(maxWidth: 900, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Calendar")
+        .spineInlineTitle()
+        .refreshable { await load() }
+        .task(id: month) { await load() }
+        // A post's page writes what it reads to the store, so an approval or a delete made there shows here.
+        .onChange(of: store.instagram) { Task { await load() } }
+        .onChange(of: store.social) { Task { await load() } }
+    }
+
+    private var bar: some View {
+        HStack(spacing: Spine.Space.sm) {
+            Text(month.label)
+                .font(SpineFont.sans(Spine.TypeSize.title3, relativeTo: .title3).weight(.semibold))
+                .foregroundStyle(Spine.Palette.text)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button { move(to: month.shifted(by: -1)) } label: { Image(systemName: "chevron.left") }
+                .accessibilityLabel("Previous month")
+            Button("Today") {
+                let today = SocialMonth.today()
+                move(to: SocialMonth(day: today), picked: today)
+            }
+            Button { move(to: month.shifted(by: 1)) } label: { Image(systemName: "chevron.right") }
+                .accessibilityLabel("Next month")
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func grid(_ byDay: [String: [PlannedPost]], today: String, shown: String?) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 1) {
+                ForEach(Self.weekdays, id: \.self) { name in
+                    Text(name)
+                        .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2))
+                        .foregroundStyle(Spine.Palette.textFaint)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .accessibilityHidden(true)
+            // The gaps show the ground colour, so the squares share one hairline.
+            LazyVGrid(columns: Self.columns, spacing: 1) {
+                ForEach(month.days, id: \.self) { day in
+                    square(day, posts: byDay[day] ?? [], isToday: day == today, isShown: day == shown)
+                }
+            }
+            .padding(1)
+            .background(Spine.Palette.border)
+            .clipShape(RoundedRectangle(cornerRadius: Spine.Radius.md))
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private func square(_ day: String, posts here: [PlannedPost], isToday: Bool, isShown: Bool) -> some View {
+        let inMonth = month.contains(day)
+        return Button { store.pickedDay = day } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(String(Int(day.suffix(2)) ?? 0))
+                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption2).weight(isToday ? .semibold : .regular))
+                    .foregroundStyle(isToday ? Spine.Palette.bg : inMonth ? Spine.Palette.text : Spine.Palette.textFaint)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background { if isToday { Capsule().fill(Spine.Palette.text) } }
+                if wide {
+                    ForEach(here.prefix(Self.inSquare)) { PlannedMark(post: $0, wide: true) }
+                } else {
+                    HStack(spacing: 2) {
+                        ForEach(here.prefix(Self.inSquare)) { PlannedMark(post: $0, wide: false) }
+                    }
+                    .padding(.leading, 3)
+                }
+                if here.count > Self.inSquare {
+                    Text("+\(here.count - Self.inSquare)")
+                        .font(SpineFont.sans(Spine.TypeSize.caption - 2, relativeTo: .caption2))
+                        .foregroundStyle(Spine.Palette.textDim)
+                        .padding(.leading, 4)
+                }
+            }
+            .padding(wide ? 4 : 3)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: wide ? tall : short, alignment: .top)
+            .background(inMonth ? Spine.Palette.bgElevated : Spine.Palette.bg)
+            .overlay { if isShown { Rectangle().strokeBorder(Spine.Palette.accent, lineWidth: 2) } }
+            .clipped()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken(day, here))
+        .accessibilityAddTraits(isShown ? .isSelected : [])
+    }
+
+    private func spoken(_ day: String, _ here: [PlannedPost]) -> String {
+        let said = here.isEmpty ? "no posts" : here.map { "\($0.time) \($0.label), \($0.word)" }.joined(separator: "; ")
+        return "\(SocialMonth.dayLabel(day)), \(said)"
+    }
+
+    /// What the colours mean, for those in use, and the way to the skipped ones.
+    @ViewBuilder private var under: some View {
+        let used = Self.legend.compactMap { state in posts.first { $0.state == state } }
+        if !used.isEmpty {
+            FlowLayout(spacing: Spine.Space.md) {
+                ForEach(used, id: \.state) { post in
+                    HStack(spacing: 5) {
+                        PlannedMark(post: post, wide: false)
+                        Text(post.word)
+                            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                            .foregroundStyle(Spine.Palette.textDim)
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+        if skipped > 0 {
+            Button(store.showSkipped ? "Hide skipped" : "Show skipped (\(skipped))") { store.showSkipped.toggle() }
+                .buttonStyle(.bordered)
+        }
+        if let left = planned?.unplaced, left > 0 {
+            Text("\(left) left out, because the time zone on the post could not be read.")
+                .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                .foregroundStyle(Spine.Palette.danger)
+        }
+    }
+
+    private static let legend = ["scheduled", "needs-approval", "dry-run", "failed", "off", "posted"]
+
+    private func list(_ here: [PlannedPost], on day: String) -> some View {
+        VStack(alignment: .leading, spacing: Spine.Space.sm) {
+            Text(SocialMonth.dayLabel(day))
+                .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body).weight(.semibold))
+                .foregroundStyle(Spine.Palette.text)
+                .accessibilityAddTraits(.isHeader)
+            if here.isEmpty {
+                Text("Nothing goes out on this day.")
+                    .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                    .foregroundStyle(Spine.Palette.textDim)
+            }
+            ForEach(here) { post in
+                Divider()
+                // A posted one is best seen where it was posted, and an old one may have left the queue.
+                if post.state == "posted", let link = post.permalink.flatMap({ URL(string: $0) }) {
+                    Link(destination: link) { line(post, symbol: "arrow.up.right") }
+                        .buttonStyle(.plain)
+                } else {
+                    NavigationLink { page(post) } label: { line(post, symbol: "chevron.right") }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func page(_ post: PlannedPost) -> some View {
+        if let platform = SocialPlatform(rawValue: post.channel) {
+            SocialPostView(platform: platform, postID: post.postID)
+        } else {
+            InstagramPostView(postID: post.postID)
+        }
+    }
+
+    private func tone(_ post: PlannedPost) -> StatusChip.Tone {
+        switch post.state {
+        case "scheduled": return .ok
+        case "needs-approval": return .warn
+        case "dry-run": return .accent
+        case "failed": return .danger
+        default: return .neutral
+        }
+    }
+
+    private func line(_ post: PlannedPost, symbol: String) -> some View {
+        HStack(alignment: .top, spacing: Spine.Space.md) {
+            VStack(alignment: .leading, spacing: 4) {
+                FlowLayout(spacing: 6) {
+                    Text("\(post.time) · \(post.label)")
+                        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote).weight(.semibold))
+                        .foregroundStyle(Spine.Palette.text)
+                    StatusChip(text: post.word, tone: tone(post))
+                }
+                Text(verbatim: post.title)
+                    .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .body))
+                    .foregroundStyle(Spine.Palette.text)
+                if let wait = post.onlyIf {
+                    Text(wait)
+                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                        .foregroundStyle(Spine.Palette.textDim)
+                }
+                if !post.text.isEmpty {
+                    Text(verbatim: post.text)
+                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                        .foregroundStyle(Spine.Palette.textDim)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: symbol)
+                .font(.footnote)
+                .foregroundStyle(Spine.Palette.textFaint)
+                .accessibilityHidden(true)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+    }
+
+    private func move(to next: SocialMonth, picked: String? = nil) {
+        store.month = next
+        store.pickedDay = picked
+        error = nil
+    }
+
+    private func load() async {
+        let asked = month
+        let days = asked.days
+        guard let from = days.first, let to = days.last else { return }
+        loads += 1
+        let mine = loads
+        do {
+            let found = try await APIClient.shared.socialCalendar(from: from, to: to)
+            guard mine == loads else { return }
+            store.planned[asked] = found
+            error = nil
+        } catch {
+            // Leaving the month cancels its load, which is not a failure to report.
+            guard mine == loads, asked == month, !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 /// A Bluesky or Threads posting queue (docs/SOCIAL.md), one tab of Social Media. The rules are the
 /// Instagram queue's: the list only finds a post, and approving is done on the post's own page.
 /// Posts come from the marketing kit; there is no New post here, as there is none on the web.
@@ -1548,6 +1896,7 @@ struct SocialChannelView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
+            SocialCalendarLink()
             if let queue {
                 SocialModeLine(platform: platform, queue: queue)
                 if shown.isEmpty {
