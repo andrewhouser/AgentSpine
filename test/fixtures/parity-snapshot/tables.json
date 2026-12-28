@@ -588,7 +588,10 @@
       "last_indexed TEXT",
       "status TEXT",
       "file_count INTEGER NOT NULL DEFAULT 0",
-      "chunk_count INTEGER NOT NULL DEFAULT 0"
+      "chunk_count INTEGER NOT NULL DEFAULT 0",
+      "outcome TEXT",
+      "last_attempt TEXT",
+      "detail TEXT"
     ],
     "projects": [
       "id INTEGER PK1",
@@ -672,6 +675,7 @@
       "work_private INTEGER NOT NULL DEFAULT 0",
       "context_used TEXT",
       "starred INTEGER",
+      "coverage TEXT",
       "pin TEXT",
       "client_message_id TEXT",
       "read_outside INTEGER",
@@ -702,6 +706,13 @@
       "last_skip_at TEXT",
       "last_skip_slot TEXT",
       "last_skip_reason TEXT"
+    ],
+    "source_skips": [
+      "source_id INTEGER NOT NULL PK1",
+      "path TEXT NOT NULL PK2",
+      "stamp TEXT NOT NULL",
+      "reason TEXT NOT NULL",
+      "failed INTEGER NOT NULL DEFAULT 0"
     ],
     "sources": [
       "id INTEGER PK1",
@@ -886,6 +897,7 @@
     "seeds",
     "social_calendar_events",
     "social_posts",
+    "source_skips",
     "sources",
     "stash",
     "study_attempts",

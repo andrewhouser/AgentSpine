@@ -89,6 +89,7 @@
   "test/schedule-tool.test.mjs",
   "test/subagent-budget.test.mjs",
   "test/ingest.test.mjs",
+  "test/answer-coverage.test.mjs",
   "test/prune.test.mjs",
   "test/headsup-prune.test.mjs",
   "test/headsup-telemetry.test.mjs",

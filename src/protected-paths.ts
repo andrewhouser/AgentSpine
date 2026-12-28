@@ -75,6 +75,7 @@ export const PROTECTED_PATHS = [
   "src/projects/store.ts",
   "src/protected-paths.ts",
   "src/provider-state.ts",
+  "src/provider-test.ts",
   "src/providers.ts",
   "src/queue.ts",
   "src/reflect.ts",

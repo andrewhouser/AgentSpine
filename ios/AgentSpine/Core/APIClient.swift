@@ -1279,6 +1279,21 @@ final class APIClient {
         try await send(jsonRequest("/api/providers/\(id)/clear", method: "POST", body: [:]), as: ProvidersView.self)
     }
 
+    /// The last test of one provider, or the one going now.
+    func providerTest(_ id: String) async throws -> ProviderTestResult? {
+        try await send(request("/api/providers/\(id)/test"), as: ProviderTestAnswer.self).test
+    }
+
+    /// Ask one provider one made-up question. Returns at once; read `providerTest` until it ends.
+    func startProviderTest(_ id: String) async throws -> ProviderTestResult? {
+        try await send(jsonRequest("/api/providers/\(id)/test", method: "POST", body: [:]), as: ProviderTestAnswer.self).test
+    }
+
+    /// Take a waiting test out of the model host's line.
+    func cancelProviderTest(_ id: String) async throws -> ProviderTestResult? {
+        try await send(jsonRequest("/api/providers/\(id)/test/cancel", method: "POST", body: [:]), as: ProviderTestAnswer.self).test
+    }
+
     /// Which kinds of private material this cloud provider may see. A local provider answers 400.
     func providerAcceptance(_ id: String) async throws -> ProviderAcceptance {
         try await send(request("/api/providers/\(id)/acceptance"), as: ProviderAcceptance.self)

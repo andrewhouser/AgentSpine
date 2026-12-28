@@ -155,6 +155,7 @@ const service = (o: { change: string; credential?: WayRow["credential"]; id: str
 export const WAYS: readonly Way[] = [
   {
     // Every chat model, through the router. model-probe.ts asks the same host which models it has, and sends no text.
+    // provider-test.ts sends one fixed question, and only when a person presses Test.
     group: "models",
     key: "chat-models",
     rows: () =>
@@ -170,7 +171,7 @@ export const WAYS: readonly Way[] = [
           on: true,
           place: outside ? "outside" : "yours",
           sends: outside
-            ? "Your question, the thread so far, and what the assistant gathered to answer it, when a question is sent to this model."
+            ? "Your question, the thread so far, and what the assistant gathered to answer it, when a question is sent to this model. Its test button in Settings sends one made-up question."
             : "Everything the assistant works on, private material included.",
           stops: !outside
             ? "Nothing needs to: it is your own hardware."

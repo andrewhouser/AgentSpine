@@ -1,7 +1,7 @@
 import type { TurnSources } from "../../lib/moments.ts";
 import type { ReplyFacts } from "../../lib/privacy.ts";
 import type { RunNoteLike } from "../../lib/runNotes.ts";
-import type { Attachment, LiveToolCall, PlanStep, VisionPass } from "../../lib/types.ts";
+import type { AnswerCoverage, Attachment, LiveToolCall, PlanStep, VisionPass } from "../../lib/types.ts";
 
 import { describeActivity } from "../../lib/activity.ts";
 import { roleWords } from "../../lib/privacy.ts";
@@ -9,6 +9,7 @@ import { describeRunNote } from "../../lib/runNotes.ts";
 import { weatherCardOf } from "../../lib/weatherCard.ts";
 import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
 import { AssistantMessage } from "../AssistantMessage/AssistantMessage.tsx";
+import { CoverageNote } from "../CoverageNote/CoverageNote.tsx";
 import { DecisionNote } from "../DecisionNote/DecisionNote.tsx";
 import { DelegationCard } from "../DelegationCard/DelegationCard.tsx";
 import { Elapsed } from "../Elapsed/Elapsed.tsx";
@@ -28,6 +29,8 @@ interface TurnProps {
   confirmations: { id: number; summary: string; tool: string }[];
   /** Persisted turns only: what the assistant had in front of it, and the reply's star. */
   contextUsed?: string[];
+  /** Persisted turns only: whether the files behind it were current, and what was searched when nothing answered. */
+  coverage?: AnswerCoverage | null;
   /** Units this turn delegated to, live or persisted. */
   delegations?: { actions?: LiveToolCall[]; agent: string; status: null | string; summary: null | string; task: null | string; tier: null | string; where?: string }[];
   error: null | string;
@@ -43,6 +46,8 @@ interface TurnProps {
   onEdit?: () => void;
   /** Send the message again as a new turn. Offered only on a finished turn. */
   onRetry?: () => void;
+  /** Open a project's documents, from a note about them. */
+  onReviewSources?: (projectId: number) => void;
   /** Open the Trace tab, where each call and its verdict are. */
   onTrace?: () => void;
   /** Live turns only: the plan card's newest snapshot (src/plan.ts). */
@@ -81,6 +86,7 @@ export const Turn = ({
   attachments = [],
   confirmations,
   contextUsed = [],
+  coverage,
   delegations = [],
   error,
   facts,
@@ -90,6 +96,7 @@ export const Turn = ({
   onConfirmationResolved,
   onEdit,
   onRetry,
+  onReviewSources,
   onTrace,
   plan = [],
   projectId = null,
@@ -165,6 +172,7 @@ export const Turn = ({
       <>
         {weather && <WeatherCard card={weather} />}
         <AssistantMessage text={summary} />
+        {coverage && <CoverageNote coverage={coverage} onAskAgain={canResend ? onRetry : undefined} onReviewSources={onReviewSources} />}
         {sources && <Sources sources={sources} />}
         {runId !== undefined && !live && !error && (
           <ReplyActions contextUsed={contextUsed} projectId={projectId} runId={runId} starred={starred} />

@@ -1,0 +1,45 @@
+/* What an answer rests on: old copies, and what was searched when nothing answered. */
+.note {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+
+.note p {
+  margin: 0;
+}
+
+.warning {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-sm);
+  color: var(--warn);
+  display: grid;
+  font-size: 0.8125rem;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  padding: 8px 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.link {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  padding: 0;
+}
+
+.link:disabled {
+  color: var(--text-faint);
+}
+
+.searched {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+}

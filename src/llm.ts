@@ -362,6 +362,12 @@ export interface ChatReply {
    * reports no usage, and the reader then estimates from characters.
    */
   usage?: { completionTokens: null | number; promptTokens: null | number };
+  /**
+   * The model name the server put on its answer, when it gave one. Many local servers ignore the name they are sent
+   * and answer with whatever is loaded, so this is the only sign of which model really replied. For the provider test
+   * (src/provider-test.ts); a streamed reply does not carry it.
+   */
+  answeredBy?: string;
 }
 
 /** Our own finish reason for a stream we hung up on because it was looping. */
@@ -370,6 +376,7 @@ const FINISH_LOOPED = "looped";
 /** The parts of a completion `chatReply` reads, whichever way it arrived. */
 interface Completion {
   choices?: { finish_reason?: null | string; message?: { content?: null | string; reasoning?: unknown } }[];
+  model?: unknown;
   usage?: { completion_tokens?: number; prompt_tokens?: number } | null;
 }
 
@@ -578,6 +585,7 @@ export const chatReply = async (
     // already cost its full length, but is still named for what it is.
     const looped = finish === FINISH_LOOPED || loopingReply(`${answer}\n`);
     return {
+      ...(typeof res.model === "string" && res.model ? { answeredBy: res.model } : {}),
       looped,
       text: stripControlTokens(answer),
       truncated: !looped && finish === "length",

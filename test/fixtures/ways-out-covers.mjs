@@ -5,7 +5,7 @@
  * fails on a new file, host or tool, first ask whether the page needs a new row; only then add it here.
  */
 export const COVERS = {
-  "chat-models": { files: ["src/llm.ts", "src/model-probe.ts"], hosts: ["api.openai.com"], tools: ["study_answer", "study_cards", "study_check", "study_explain", "study_interview", "study_listen", "study_spar"] },
+  "chat-models": { files: ["src/llm.ts", "src/model-probe.ts", "src/provider-test.ts"], hosts: ["api.openai.com"], tools: ["study_answer", "study_cards", "study_check", "study_explain", "study_interview", "study_listen", "study_spar"] },
   "search-index": { files: ["src/memory/rag.ts"] },
   "meeting-notes": { files: [] },
   "speech": { files: ["src/senses/voice.ts"] },

@@ -595,6 +595,10 @@ private struct TurnBlock: View {
                 onDecided: onDecided
             )
 
+            if let coverage = turn.coverage, turn.summary?.isEmpty == false {
+                CoverageNoteView(coverage: coverage, onAskAgain: onRetry)
+            }
+
             // Where it ran (section 15, R10). A turn still running has not been answered anywhere yet.
             if !turn.isRunning { ReplyFootnote(facts: turn.replyFacts, onTrace: onTrace) }
         }

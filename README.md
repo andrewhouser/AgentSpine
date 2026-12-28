@@ -30,12 +30,22 @@ Neither gate is a prompt the model could be talked out of — both are code.
 ```bash
 npm install
 npm run setup                     # copies .env, policy.json, goals.md, profile.md and inbox-rules.md
-                                  # from their *.example files and adds a DASHBOARD_TOKEN to .env
-# then edit .env (LOCAL_LLM_URL, optional OPENAI_API_KEY, TAVILY_API_KEY), profile.md (who you are,
+                                  # from their *.example files and adds a DASHBOARD_TOKEN to .env.
+                                  # If one model server is running on this machine (Ollama, LM Studio, MLX,
+                                  # llama.cpp or vLLM on its usual port), it puts that in the new .env too
+# then edit .env (LOCAL_LLM_URL if setup found none, optional OPENAI_API_KEY, TAVILY_API_KEY), profile.md (who you are,
 # see "Active memory" below) and policy.json (deny-by-default: turn on what you want)
 npm run web:build                 # build the interface (once; only needed again when web/ changes)
 npm run dashboard                 # http://localhost:8787 — chat, scheduler, API
 ```
+
+The first screen then offers **Test local answer**, until a model has answered once. The same button is under
+**Settings → Models** for every model you have, on the web, the Mac and the iPhone (a cloud one says "Test cloud
+answer", because it spends a few tokens and counts against the caps). It checks three things apart: the host is
+reachable, the model takes chat, and an answer came back, with how long it took and which model gave it. The one that
+fails says what to change. It sends one fixed, made-up question to that model alone: nothing about you, and no other
+model is tried when it fails. If the model host is busy it waits its turn and can be cancelled. `.env` is read only at
+start, so restart after changing it and before trying again.
 
 All of those copies are gitignored, so nothing that makes the install yours is committed. `.env` holds your keys; `policy.json` is what the agent may touch; `profile.md` holds standing facts about
 you and is injected as trusted context on every run, which makes it useful to the assistant
@@ -578,9 +588,19 @@ A format with no converter is skipped with a status naming the exact command tha
 
 **Re-indexing is incremental.** A file is re-read only when its size or timestamp changed;
 files you deleted have their excerpts dropped. That last part is the one that matters — an
-index that keeps answering from a document you removed is worse than no index, because
-nothing in the answer tells you it is stale. *Rebuild all* forces a full re-embed, which is
+index that keeps answering from a document you removed is worse than no index. *Rebuild all* forces a full re-embed, which is
 what you want after changing `EMBEDDINGS_MODEL` — timestamps cannot see that.
+
+**An answer says when it rests on an old copy.** Nothing reindexes by itself, so just before a
+project's excerpts go to the model the server compares each file's size and timestamp with what
+was stored (`src/projects/coverage.ts`; no model, 1.5 seconds at most). If a file the answer used
+has changed or is gone, or its folder can't be read, the answer carries a note with *Reindex and
+ask again* and *Review sources*, on web, iPhone and Mac. The note stays with that answer after a
+reindex, because that answer was still given from the old copy. When nothing matched, the same
+place says what was searched: how many files and meetings, and up to what date. A try that fails
+(a folder unmounted, a permission removed) keeps the date of the last good pass and the old
+excerpts, and the Documents tab says so. A volume that doesn't answer in time reads as "not
+checked".
 
 The important part is how the two kinds of project context enter the prompt, because they
 are not equally trustworthy:

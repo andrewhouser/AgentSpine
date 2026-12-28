@@ -163,6 +163,22 @@ struct Attachment: Codable, Identifiable, Hashable {
     let name: String?
 }
 
+/// Whether the files behind an answer were current when it was given, and what was searched when
+/// nothing answered. The words are the server's (src/projects/coverage.ts), the same on every client.
+struct AnswerCoverage: Codable, Hashable {
+    struct Source: Codable, Hashable {
+        let projectId: Int
+        let sourceId: Int
+    }
+
+    /// The project whose documents hold the sources, when there is one.
+    let projectId: Int?
+    /// Sources a reindex might put right.
+    let refresh: [Source]
+    let searched: [String]
+    let warnings: [String]
+}
+
 /// One exchange: what was asked, what came back, and every tool call in between.
 struct Turn: Codable, Identifiable, Hashable {
     let actions: [Action]
@@ -183,6 +199,8 @@ struct Turn: Codable, Identifiable, Hashable {
     let served: ServedModel?
     /// What the assistant had in front of it for this turn; absent from older servers.
     let contextUsed: [String]?
+    /// Nil when there is nothing to say about it, and from older servers.
+    let coverage: AnswerCoverage?
     let starred: Bool?
     /// What a knowledge answer rested on, with its moments, and what was not found (section 15, R5).
     let sources: TurnSources?
@@ -396,18 +414,28 @@ struct RetentionRule: Codable, Hashable {
     let setting: String?
 }
 
+/// A source's state in words, checked against the disk by the server (src/projects/coverage.ts).
+struct SourceHealth: Codable, Hashable {
+    let text: String
+    /// "good", "warn" or "bad".
+    let tone: String
+}
+
 struct ProjectSource: Codable, Identifiable, Hashable {
     let chunkCount: Int
     let fileCount: Int
+    /// Absent from an older server, which sends only `status`.
+    let health: SourceHealth?
     let id: Int
     /// `path` for an indexed directory, `meeting` for a transcript.
     let kind: String
+    /// The last pass that read it; a try that failed leaves this alone.
     let lastIndexed: String?
     let ref: String
     let status: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, ref, status
+        case health, id, kind, ref, status
         case chunkCount = "chunk_count"
         case fileCount = "file_count"
         case lastIndexed = "last_indexed"
@@ -2770,6 +2798,8 @@ struct TodayScreen: Codable {
     /// Seen answers, which are Today alone, so the store keeps the last list it had.
     let ahead: [SpineAhead]?
     let calendarAsOf: String?
+    /// True only until a model has answered this install once: Today then offers the provider test.
+    let firstRun: Bool?
     /// Meetings whose to-dos wait on "To-dos found" (section 15, R12). Absent from an older server.
     let meetingTodos: [TodayMeetingTodos]?
     /// Drop zone items with no project yet (K3). Nil when none, and from an older server.
@@ -3630,12 +3660,15 @@ struct ProviderRow: Codable, Hashable, Identifiable {
     let why: String?
     /// The shared model slot this provider's runs queue for; absent from older servers and for a provider with none.
     let lease: ProviderLease?
+    /// The last test a person ran since the server started, or the one going now; absent from an older server.
+    let test: ProviderTestResult?
 
     var isLocal: Bool { `class` == "local" }
 
     /// The same sentences as the web panel's `stateLine`.
     var stateLine: String {
-        if state == "ready" { return "Answering" }
+        // Not "Answering": this state only means nothing has refused it, and an address nobody listens at read as working.
+        if state == "ready" { return "In use" }
         let when = SpineDate.timeOfDay(at)
         if state == "cooling" { return "At its limit, tried again at \(when)" }
         return "Not working since \(when): it will not be tried again until you say it is fixed"
@@ -3646,6 +3679,61 @@ struct ProviderLease: Codable, Hashable {
     let held: Bool
     let pool: String
     let slots: Int
+}
+
+/// One step of a provider test. The server writes `label`, `says` and `remedy` (src/provider-test.ts).
+struct ProviderTestStep: Codable, Hashable, Identifiable {
+    /// "host", "model" or "answer".
+    let key: String
+    let label: String
+    let says: String
+    /// "ok", "failed", "running", "waiting", "todo" or "unknown".
+    let state: String
+    let remedy: String?
+
+    var id: String { key }
+}
+
+struct ProviderTestResult: Codable, Hashable {
+    let at: String
+    let provider: String
+    /// "running", "waiting", "passed", "failed" or "cancelled".
+    let state: String
+    let steps: [ProviderTestStep]
+    /// What the model said, clipped. Shown as plain text.
+    let reply: String?
+    let note: String?
+
+    var isLive: Bool { state == "running" || state == "waiting" }
+}
+
+/// `GET /api/providers/:id/test`, and what starting or cancelling one answers with. Null when none has run.
+struct ProviderTestAnswer: Codable, Hashable {
+    let test: ProviderTestResult?
+}
+
+/// The words round a provider test that the server does not write. Mirrors `web/src/lib/provider-test.ts`;
+/// test/ios-models.test.mjs holds the two equal.
+enum ProviderTestWords {
+    /// Never "local" for a cloud provider: that button spends tokens on somebody else's machine.
+    static func label(isLocal: Bool) -> String { isLocal ? "Test local answer" : "Test cloud answer" }
+
+    static func note(isLocal: Bool) -> String {
+        isLocal
+            ? "Asks this model one made-up question. Nothing of yours is sent, and no other model is tried."
+            : "Asks this model one made-up question, which spends a few tokens. Nothing of yours is sent, and no other model is tried."
+    }
+
+    static func step(_ state: String) -> String {
+        switch state {
+        case "ok": return "Passed"
+        case "failed": return "Failed"
+        case "running": return "Checking"
+        case "waiting": return "Waiting"
+        case "unknown": return "Could not tell"
+        default: return "Not checked"
+        }
+    }
 }
 
 /// One kind of private material a cloud provider may see, and since when (`at` is nil while off).

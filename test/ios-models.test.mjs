@@ -145,6 +145,11 @@ fs.writeFileSync(
   }),
 );
 
+// --- a provider test that failed at the first step: real output, with the optional fields absent ---
+const testWords = await import("../web/src/lib/provider-test.ts");
+const { testProvider } = await import("../src/provider-test.ts");
+const providerTest = await testProvider({ apiKey: "", baseUrl: "http://127.0.0.1:1/v1", class: "local", declaredBy: "LOCAL_LLM_URL", id: "local", lease: null, model: "m" });
+
 // --- /api/study, /api/study/due and a review, from src/study/review.ts ---
 // The grade comes from a scripted asker; the shapes are the real ones. Two topics: one with a
 // project, a goal, a level and a curriculum, and one with none of those, because the nulls
@@ -468,6 +473,15 @@ const main = [
   "    failed += 1",
   "}",
   "do {",
+  `    let pt = try dec.decode(ProviderTestAnswer.self, from: Data(#"${JSON.stringify({ test: providerTest })}"#.utf8))`,
+  '    check("a provider test decodes with its three steps", pt.test?.steps.map { $0.state } == ["failed", "todo", "todo"] && pt.test?.isLive == false)',
+  '    check("only the failed step carries a remedy", pt.test?.steps[0].remedy != nil && pt.test?.steps[1].remedy == nil && pt.test?.reply == nil)',
+  '    check("no test yet decodes as nil", try dec.decode(ProviderTestAnswer.self, from: Data("{\\"test\\":null}".utf8)).test == nil)',
+  ...["local", "cloud"].flatMap((c) => [
+    `    check("the ${c} test button reads as on the web", ProviderTestWords.label(isLocal: ${c === "local"}) == ${JSON.stringify(testWords.testLabel(c))})`,
+    `    check("and so does its note", ProviderTestWords.note(isLocal: ${c === "local"}) == ${JSON.stringify(testWords.testNote(c))})`,
+  ]),
+  ...["ok", "failed", "running", "waiting", "todo", "unknown"].map((s) => `    check("a step that is ${s} is said as on the web", ProviderTestWords.step("${s}") == ${JSON.stringify(testWords.stepWord(s))})`),
   '    let v = try dec.decode(ProvidersView.self, from: Data("""',
   '    {"order":{"standard":{"normal":["local","cloud"],"private":["local"]},"deep":{"normal":["cloud"],"private":[]}},',
   '     "providers":[{"id":"local","class":"local","model":"m1","host":"10.0.0.9:8080","declaredBy":"LOCAL_LLM_URL","state":"ready"},',
@@ -478,7 +492,7 @@ const main = [
   '    check("the order table names a provider by model and place", v.name("local") == "m1 (your machine)" && v.name("cloud") == "gpt-x (api.example.com)")',
   '    check("an empty private list reads as refused", v.list(v.order["deep"]!.private, none: "Nowhere: private work is refused") == "Nowhere: private work is refused")',
   '    check("a list reads in order with arrows", v.list(["local", "cloud"], none: "None") == "m1 (your machine) → gpt-x (api.example.com)")',
-  '    check("a ready provider reads Answering", v.providers[0].stateLine == "Answering")',
+  '    check("a ready provider reads In use, which is all its state knows", v.providers[0].stateLine == "In use")',
   '    check("a broken one says it stays down until fixed", v.providers[1].stateLine.hasPrefix("Not working since ") && v.providers[1].stateLine.hasSuffix("until you say it is fixed"))',
   '    check("the roles are labelled as on the web", ProvidersView.roles.map { $0.label } == ["Quick steps", "Most work", "Hard questions", "Pictures"])',
   '    let cooling = try dec.decode(ProviderRow.self, from: Data("{\\"id\\":\\"c\\",\\"class\\":\\"cloud\\",\\"model\\":\\"m\\",\\"host\\":\\"h\\",\\"declaredBy\\":\\"K\\",\\"state\\":\\"cooling\\",\\"at\\":\\"2026-12-13T15:10:00.000Z\\"}".utf8))',

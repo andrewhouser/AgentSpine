@@ -197,7 +197,8 @@ export interface GuardDeps {
 
 /**
  * Throw `CloudCapError` if a call to this cloud provider may not go out. Called by the router
- * immediately before every request to a `cloud`-class provider, and by nothing else. With no cap
+ * immediately before every request to a `cloud`-class provider, by the provider test (src/provider-test.ts) before the
+ * one question it sends outside the router, and by nothing else. With no cap
  * set this is one comparison.
  *
  * A breach is written down and, the first time for its (cap, period), pushed for an unattended
