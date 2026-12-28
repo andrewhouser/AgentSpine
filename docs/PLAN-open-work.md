@@ -205,6 +205,12 @@ inside the box, the waveform while dictating, and the gap above the tab bar; on 
 three against a real slow turn (the server half is covered by `test/stop-run.test.mjs`, the screens are not seen
 running). This list is the same check that sections 2, 3 and 4 ask for, in one pass.
 
+**The note about old files under an answer (2026-12-28): look at it (You).** Built on web, iPhone and Mac; the record
+is in the done file, section 8. In a project, change an indexed file and ask about it: the note should name the file,
+*Reindex and ask again* should bring the new answer, and the first answer should keep its note. If it appears on most
+answers (a repository as a source changes all day), the next step is to reindex changed files when the model host is
+idle, not to hide the note.
+
 **Mac laid out as the web (2026-12-01): build it and look (You).** Andrew asked for the Mac app to place and
 draw things as the web does. Written in a cloud session with no `swiftc`, so none of it has been compiled or seen:
 1. Sidebar (`MacSidebar.swift`, `MacSidebarMenu.swift`): the brand, then Today, Ask and the pinned sections as
@@ -518,7 +524,10 @@ is left; the full records are in `docs/archive/PLAN-open-work-done.md`.
   versions on recent inputs and show the score beside the diff, one change per candidate, held-out rows scored
   separately and each version run the same number of times. Start with watcher rewrites
   (`src/learn/rewrite.ts`). Replays run pinned local and must be unable to send, write or publish. A better score
-  informs your decision and never approves a change. It has nothing to test until `PROPOSE_WEEKLY` and `REWRITE_ENABLED` are on and a watcher has run over budget.
+  informs your decision and never approves a change. Judge by task, not by percentage (from the OpenJarvis review,
+  `docs/CLAUDE_OpenJarvis_eval.md` idea 5): group the answer key by kind of failure, and list every task that used to
+  pass on all of its runs and no longer does, whatever the total says. With about 20 tasks run 3 times, one unlucky
+  pass is already 1.7%, so a percentage limit would mostly measure noise. It has nothing to test until `PROPOSE_WEEKLY` and `REWRITE_ENABLED` are on and a watcher has run over budget.
 - **SL8 Version history and after-checks (built 2026-11-22).** All the thresholds are guesses to check on real
   weeks. History starts with the first change after this shipped, so a job has no earlier versions until then.
 

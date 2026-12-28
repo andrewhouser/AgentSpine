@@ -107,12 +107,12 @@
   align-items: center;
   border-bottom: 1px solid var(--border);
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   padding: 7px 0;
 }
 
-/* The path is the source's identity, so it keeps a floor of readable width and the
-   status line — which can get long — is what gives way instead. */
+/* The path is the source's identity, so it keeps a floor of readable width. */
 .path {
   flex: 2 1 14rem;
   font-family: var(--font-mono);
@@ -123,24 +123,26 @@
   white-space: nowrap;
 }
 
+/* What state the source is in, a sentence or two, on its own line under the path. */
+.good,
+.warn,
+.bad {
+  flex: 1 1 100%;
+  font-size: 0.7188rem;
+  order: 1;
+  overflow-wrap: anywhere;
+}
+
 .good {
   color: var(--ok);
-  flex: 1 1 auto;
-  font-size: 0.7188rem;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.warn {
+  color: var(--warn);
 }
 
 .bad {
   color: var(--danger);
-  flex: 1 1 auto;
-  font-size: 0.7188rem;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .counts {
@@ -187,10 +189,6 @@
 
 @media (width <= 640px) {
   .addRow,
-  .source {
-    flex-wrap: wrap;
-  }
-
   .path {
     flex-basis: 100%;
   }

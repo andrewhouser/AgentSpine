@@ -918,6 +918,9 @@ struct TurnView: View {
                     .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
                     .foregroundStyle(Spine.Palette.danger)
             }
+            if let coverage = turn.coverage, turn.summary?.isEmpty == false {
+                CoverageNoteView(coverage: coverage, onAskAgain: onRetry)
+            }
 
             HStack(spacing: 6) {
                 Text(SpineDate.timeOfDay(turn.started))

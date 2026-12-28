@@ -585,9 +585,19 @@ A format with no converter is skipped with a status naming the exact command tha
 
 **Re-indexing is incremental.** A file is re-read only when its size or timestamp changed;
 files you deleted have their excerpts dropped. That last part is the one that matters — an
-index that keeps answering from a document you removed is worse than no index, because
-nothing in the answer tells you it is stale. *Rebuild all* forces a full re-embed, which is
+index that keeps answering from a document you removed is worse than no index. *Rebuild all* forces a full re-embed, which is
 what you want after changing `EMBEDDINGS_MODEL` — timestamps cannot see that.
+
+**An answer says when it rests on an old copy.** Nothing reindexes by itself, so just before a
+project's excerpts go to the model the server compares each file's size and timestamp with what
+was stored (`src/projects/coverage.ts`; no model, 1.5 seconds at most). If a file the answer used
+has changed or is gone, or its folder can't be read, the answer carries a note with *Reindex and
+ask again* and *Review sources*, on web, iPhone and Mac. The note stays with that answer after a
+reindex, because that answer was still given from the old copy. When nothing matched, the same
+place says what was searched: how many files and meetings, and up to what date. A try that fails
+(a folder unmounted, a permission removed) keeps the date of the last good pass and the old
+excerpts, and the Documents tab says so. A volume that doesn't answer in time reads as "not
+checked".
 
 The important part is how the two kinds of project context enter the prompt, because they
 are not equally trustworthy:

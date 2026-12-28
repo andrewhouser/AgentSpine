@@ -224,6 +224,9 @@ struct ProjectDetailView: View {
     /// Told when this project has been deleted from here, so the list can drop its row and, on
     /// the Mac, close this pane. Nil where nothing is listening.
     var onDeleted: (() -> Void)? = nil
+    /// Opens on the documents, for a note under an answer that rests on them.
+    var opensDocuments = false
+    @State private var tabChosen = false
     @State private var detail: ProjectDetail?
     @State private var error: String?
     @State private var name = ""
@@ -366,13 +369,20 @@ struct ProjectDetailView: View {
                                 Text(source.kind)
                                 Text("·")
                                 Text("\(source.fileCount) files, \(source.chunkCount) chunks")
-                                if let indexed = source.lastIndexed {
+                                // The health line dates it; this is for a server from before there was one.
+                                if source.health == nil, let indexed = source.lastIndexed {
                                     Text("·")
                                     Text(SpineDate.relative(indexed))
                                 }
                             }
                             .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption)).foregroundStyle(Spine.Palette.textDim)
-                            if let status = source.status, !status.isEmpty {
+                            if let health = source.health {
+                                if !health.text.isEmpty {
+                                    Text(health.text)
+                                        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                        .foregroundStyle(health.tone == "bad" ? Spine.Palette.danger : health.tone == "warn" ? Spine.Palette.warn : Spine.Palette.textDim)
+                                }
+                            } else if let status = source.status, !status.isEmpty {
                                 Text(status).font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption)).foregroundStyle(Spine.Palette.warn)
                             }
                         }
@@ -460,6 +470,11 @@ struct ProjectDetailView: View {
         }
         .refreshable { await load() }
         .task { await load() }
+        .onAppear {
+            guard opensDocuments, !tabChosen else { return }
+            tabChosen = true
+            tab = .documents
+        }
         .task { rules = (try? await APIClient.shared.retentionRules()) ?? [] }
     }
 

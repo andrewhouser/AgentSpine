@@ -3,6 +3,9 @@
 Written by Claude on 2026-12-27. This is an evaluation, not a plan. Nothing here is scheduled work until you
 pick it, and then it goes in `PLAN-open-work.md` like everything else.
 
+Revised the same day after reading `CHATGPT_OpenJarvis_eval.md`. That review caught two mistakes here and changed
+the top recommendation. See [What the second review changed](#what-the-second-review-changed).
+
 ## The short answer
 
 **Borrow a few ideas. Don't adopt the code, and don't build on it.**
@@ -11,16 +14,16 @@ OpenJarvis is a research framework for running agents on local models. AgentSpin
 one person. They overlap on local-first, scheduling, memory and learning, and in most of that overlap AgentSpine
 is already further along, most clearly on approvals and privacy.
 
-Four things are worth taking, in this order:
+Four things are worth taking:
 
 | | Idea | Why it matters here | Size |
 |---|---|---|---|
 | 1 | [Ask about a finished job](#1-ask-about-a-finished-job) | A scheduled run is a dead end today: you can read it, not question it | Medium |
-| 2 | [Show what the knowledge covers](#2-show-what-the-knowledge-covers) | "Not enough evidence" means little unless you know what was searched | Small |
+| 2 | [Show when an answer rests on old files](#2-show-when-an-answer-rests-on-old-files) | **Do this first.** A project can answer from an outdated copy and nothing says so | Medium |
 | 3 | [One page: what can leave this machine](#3-one-page-what-can-leave-this-machine) | The rules exist, but no screen adds them up | Small to medium |
 | 4 | [A Mac shortcut that works from any app](#4-a-mac-shortcut-that-works-from-any-app) | The menu bar ask box needs a click to reach | Small to medium |
 
-If you only do one, do the first. The second is the best value for its size, because it serves the knowledge
+If you only do one, do the second. It decides whether an answer can be relied on, and it serves the knowledge
 system, which is the main direction (`PLAN-open-work.md` section 8).
 
 Two smaller items (a learning rule and a running clock) and one experiment (Apple's built-in model) follow those.
@@ -29,7 +32,7 @@ Two smaller items (a learning rule and a running clock) and one experiment (Appl
 
 - **OpenJarvis:** the project site, the docs, and the source at commit `ebe0e768` (2026-12-27). The interface was
   judged from its React source and frames from its own demo video. **It was not installed or run.**
-- **AgentSpine:** the README, the docs and the source at `441cd5c`. It was not run either. "AgentSpine lacks
+- **AgentSpine:** the README, the docs and the source at `441cd5c`. The app was not run. Only the indexing in idea 2 was, on a temporary database. "AgentSpine lacks
   this" means a search of the source on web, iPhone and Mac did not find it.
 - **Their numbers are theirs.** None were reproduced.
 - Sizes are rough guesses from reading the code.
@@ -57,7 +60,7 @@ It does not say how a setup like the Mini's would score.
 | Area | OpenJarvis | AgentSpine | Ahead |
 |---|---|---|---|
 | Approvals | Per-tool confirmation. The proactive agent lets the model rate its own risk | Deny by default, tiers set in code, decision cards, hold to approve | AgentSpine |
-| Privacy | Redacts secrets and personal data. Local or cloud is a setting | Private material pins the run, its helpers and its later turns to local | AgentSpine |
+| Privacy | Redacts secrets and personal data. Local or cloud is a setting | Private material pins the run, its helpers and its later turns to local, unless you accept a cloud provider for that kind of content | AgentSpine |
 | Seeing your privacy setup | A command that reports every configured way data could leave | Rules enforced per call, no combined view | OpenJarvis |
 | Meetings | Imports notes from Granola | Records, transcribes, extracts, reviews, plays back the moment | AgentSpine |
 | Answers from your own data | Many sources in one index, with a multi-step search | Reviewed claims, conflicts shown, says when evidence is missing | AgentSpine on trust, OpenJarvis on breadth |
@@ -91,11 +94,11 @@ and none of the ideas below change it.
 | OpenJarvis does this | Verdict | Reason |
 |---|---|---|
 | "Interact" tab on each agent: its last run on top, a question box below | **Take** (idea 1) | The best idea in their interface |
-| Each source shows how much is indexed, the date range, and when it last synced | **Take** (idea 2) | Makes a missing answer understandable |
+| Each source shows how much is indexed, the date range, and when it last synced | **Take** (idea 2) | Shows when an answer rests on old files |
 | Cmd+Shift+Space opens a floating ask box over any app | **Take** (idea 4) | Faster than the menu bar |
 | Running clock while an agent works, and seconds on each tool call | **Take** (idea 6) | Local steps are slow, so a clock reassures |
 | Search timeline that folds away when the answer starts | Already here | The step checklist does this, and the Trace tab has the detail |
-| Line under each reply with model, tokens and speed | Already here | The Local or Cloud label is on the turn, and the numbers are in the side panel |
+| Line under each reply with model, tokens and speed | Mostly here, with a wording fix | A turn can show the model size asked for ("cloud") next to where it ran ("Local"), which reads as a contradiction. Say it once: "Answered locally, first choice unavailable" |
 | Numbered citations in the text | Already here in a stronger form | Claims link to the speaker, the time and the audio |
 | Approval bell with a small Approve button | Skip | Easy to approve without reading. The decision card is better |
 | "Dollars saved" and energy panels beside the chat | Skip | Interesting once. Not something to act on |
@@ -118,7 +121,7 @@ explaining what you are looking at.
 task, result and sources.
 
 **What has to be right:**
-- The new thread inherits the run's privacy. If the job read mail, the thread stays local.
+- The new thread inherits the run's privacy pin, including what kinds of private content it read.
 - It also inherits the fact that outside content was read, so approvals still ask as they should.
 - The run's output goes in as untrusted text, after the history, so the prompt prefix stays stable.
 - It is a normal chat. It cannot change the schedule without the usual approval.
@@ -127,21 +130,39 @@ task, result and sources.
 
 **How to tell it works.** You use it. If two weeks pass without a question to a finished job, remove it.
 
-### 2. Show what the knowledge covers
+### 2. Show when an answer rests on old files
 
-**Today.** When nothing reviewed answers a question, AgentSpine says so plainly, which is right. It does not say
-what it looked through. "Nothing recorded" could mean it was never discussed, or that October's meetings were
-never filed.
+**Built 2026-12-28** on web, iPhone and Mac (`src/projects/coverage.ts`). What follows is the case for it as it stood.
 
-**The idea.** One line on the Knowledge screen and under any answer that found nothing. For example: "Searched 42
-meetings from 3 Sep to 18 Dec, and 6 documents. 5 meetings are not reviewed yet."
+**Today.** A project's folders are indexed when you add them and when you press reindex. Nothing else does it. That
+leads to two quiet problems, both reproduced on a temporary database at `441cd5c`:
+
+- **An edited file.** A file said the launch was 4 May. It was changed to 19 June and nobody pressed reindex. The
+  project still retrieved 4 May.
+- **A missing folder.** The folder was then moved away and reindexed. The source showed "error: path not found" and 0
+  files, but the project still retrieved 4 May. Its "last indexed" time also moved forward, although nothing had
+  been read.
+
+The project page shows the second problem. The answer shows neither. A third case is milder: if a file is skipped
+because it can't be read, the page still shows the source in its healthy colour.
+
+**The idea.** One line under an answer that used a source with a problem, and a button that fixes it. For example:
+"2 files in Decisions changed since they were last read. Reindex and ask again."
 
 **What has to be right:**
-- Code counts it. The model never writes it.
-- It covers only what that question was allowed to search, so a project's chat never hints at another project.
-- Each project source already stores when it was last indexed, so much of this is display work.
+- Before a project answer, code compares each file's size and time with what was stored. This check needs no model.
+  It should have a time limit, and say "not checked" if it runs out.
+- Record the last attempt and the last success separately. Today one field, `last_indexed`, holds both.
+- Store the result as fields, not as a sentence the screen has to interpret.
+- Keep the warning with the old answer, even after a later reindex succeeds.
+- Cover only the sources that question could search, so a project's chat never hints at another project.
+- When nothing answers the question, say what was searched, such as how many meetings and up to what date.
+- Web, iPhone and Mac together.
 
-**How to tell it works.** It leads you to file or review something that was missing.
+**Later, if the warning appears often:** reindex changed files automatically when the model host is idle.
+
+**How to tell it works.** Repeat the two cases above. Each answer must show the gap, and the answer after a reindex
+must give 19 June.
 
 ### 3. One page: what can leave this machine
 
@@ -159,6 +180,7 @@ plainly that it reports what is possible, not what happened.
 **What has to be right:**
 - Rows come from the same code that enforces the rules. A separate list would drift and then mislead.
 - A test fails when a new way out has no row. Without that, the page is worse than nothing.
+- It lists the kinds of private content you have accepted a cloud provider for, since that loosens the local rule.
 - Keys show as set or not set, never their value.
 
 ### 4. A Mac shortcut that works from any app
@@ -234,14 +256,39 @@ here. If you want it, add a few fixed counts in code, and wait until the K1 ques
 
 ## Suggested order
 
-1. **Knowledge coverage** (idea 2). Small, and it helps the main direction now.
+1. **Old files behind an answer** (idea 2). It affects whether you can trust a project's answers today.
 2. **Ask about a finished job** (idea 1). The most useful, and it needs care on privacy.
 3. **The Mac shortcut** (idea 4), whenever the Mac app is next open in Xcode. Add the clock (idea 6) then too.
 4. **What can leave this machine** (idea 3), before anyone else installs AgentSpine.
 5. **The testing rule** (idea 5), written into SL7 when SL7 starts.
 
 A lot of `PLAN-open-work.md` is built and waiting to be tried on the Mini. Nothing here is urgent enough to go
-ahead of that.
+ahead of that, except possibly idea 2, because the gap it closes is live now.
+
+## What the second review changed
+
+`CHATGPT_OpenJarvis_eval.md` reviewed the same two projects separately. Its claims about AgentSpine were checked
+against the source.
+
+**Where both agree:** don't adopt OpenJarvis's runtime, keep the broker and approvals, skip the savings dashboard,
+don't train on work traces, and make gaps in the evidence visible.
+
+**What it got right that this document had missed or wrong:**
+- Its top idea is the better version of idea 2. The first draft here called it a small display job because sources
+  store when they were last indexed. That field also updates on a failure, so it can't be trusted as it stands.
+- The two labels on a reply can contradict each other. The first draft called that line "already here".
+- The first draft said private material always stays local. You can accept a cloud provider for kinds of content.
+
+**Where it stops short:**
+- It warns only when a refresh fails. The more ordinary case is a file that changed and was never refreshed.
+- It doesn't mention that OpenJarvis's model sets its own approval level, which is the main safety reason not to
+  import its agent code.
+- It doesn't cover asking about a finished job, the page of what can leave the machine, or the Mac shortcut.
+- Its "Prepare my next 1:1" test is mostly built: the People page and the one-on-one prep on Knowledge do it. It
+  does say to skip the idea if so.
+
+**Worth adding from it, later:** a "Test local answer" button in provider settings that checks the host, then the
+model, then a real reply. Today's check counts even a rejected key as reachable. It fits first-run setup (M6.2).
 
 ## Questions for you
 
@@ -260,4 +307,4 @@ ahead of that.
   `frontend/src/pages/AgentsPage.tsx`, `frontend/src/pages/DataSourcesPage.tsx`, `frontend/src-tauri/src/lib.rs`,
   and `CHANGELOG.md` for the Apple model measurements
 - AgentSpine: `README.md`, `docs/PLAN-open-work.md`, `docs/PLATFORM.md`, `docs/MODELS.md`, `src/overview.ts`,
-  `src/knowledge/answer.ts`, `web/src/components/RunDetail/RunDetail.tsx`, `ios/AgentSpine Mac/MacMenuBar.swift`
+  `src/knowledge/answer.ts`, `src/projects/ingest.ts`, `src/projects/store.ts`, `src/acceptance.ts`, `src/model-probe.ts`, `web/src/components/RunDetail/RunDetail.tsx`, `ios/AgentSpine Mac/MacMenuBar.swift`

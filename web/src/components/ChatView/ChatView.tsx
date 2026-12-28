@@ -23,6 +23,8 @@ interface ChatViewProps {
   /** Open questions in this thread, from the conversation list — a change means reload. */
   attention: number;
   conversationId: number;
+  /** Open a project's documents, from the note under an answer that rests on them. */
+  onReviewSources: (projectId: number) => void;
   onTitleMayHaveChanged: () => void;
   /** The list says a reply here finished since it was last seen. Being on screen reads it. */
   unread: boolean;
@@ -70,7 +72,7 @@ const passFor = (attachments: Attachment[]): null | VisionPass => {
 const persistedKind = (turns: Thread["turns"], runId: number): null | string =>
   turns.find((t) => t.id === runId)?.kind ?? null;
 
-export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unread }: ChatViewProps) => {
+export const ChatView = ({ attention, conversationId, onReviewSources, onTitleMayHaveChanged, unread }: ChatViewProps) => {
   // AppShell keys this component on the conversation, so switching threads remounts it and
   // no state has to be reset by hand.
   const load = useCallback(() => api.thread(conversationId), [conversationId]);
@@ -352,6 +354,7 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
                 tool: c.tool,
               }))}
               contextUsed={turn.contextUsed}
+              coverage={turn.coverage ?? null}
               delegations={turn.children.map((c) => ({
                 actions: c.actions.map(fromAction),
                 agent: c.agent ?? "?",
@@ -367,6 +370,7 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
               onConfirmationResolved={onDecided}
               onEdit={active ? undefined : () => setDraft({ text: turn.task ?? "" })}
               onRetry={active ? undefined : () => voiceTyped(send(turn.task ?? "", []))}
+              onReviewSources={onReviewSources}
               plan={turn.plan}
               projectId={thread?.conversation.project_id ?? null}
               runId={turn.id}

@@ -11,12 +11,25 @@ import type { EvidenceFilter } from "../knowledge/retrieval.ts";
 import { CLAIM_KINDS } from "../knowledge/store.ts";
 import type { ClaimKind } from "../knowledge/store.ts";
 import { anyMarkedProject, projectNeverLeaves } from "../projects/store.ts";
+import { addRunCoverage } from "../memory/store.ts";
+import { claimsRecord, passagesRecord, searchedLines, staleNote, warningsOf } from "../projects/coverage.ts";
+import type { CoverageRecord } from "../projects/coverage.ts";
 import { clip } from "../stash.ts";
 import type { ClassifiedAction, Policy, PolicyDecision, Tool } from "../types.ts";
 
 const SEARCH_RESULTS_DEFAULT = 8;
 const SEARCH_RESULTS_MAX = 20;
 const SEARCH_PASSAGE_CHARS = 700;
+
+/** Keep what a call rested on with its run, for the line under the answer. A note must never fail the call. */
+const keepCoverage = (runId: null | number | undefined, record: CoverageRecord): void => {
+  if (runId == null) return;
+  try {
+    addRunCoverage(runId, record);
+  } catch {
+    /* the answer matters more */
+  }
+};
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -79,15 +92,23 @@ export const knowledgeSearch: Tool = {
       team: a?.team ? String(a.team) : undefined,
       until,
     });
-    if (!hits.length) return `No passages found for "${query}"${who ? ` that name ${who.entity.name}` : ""}.${note ? ` Note: ${note}` : ""}`;
+    // A person or team nobody recorded searched nothing, so there is no scope to state.
+    const unknown = Boolean((a?.person || a?.team) && !who);
+    const record = unknown
+      ? null
+      : await passagesRecord({ hits, how: "search", narrowed: Boolean(who || evidence.length), projectId: projectId ?? null, question: true, since, until });
+    if (record) keepCoverage(ctx?.runId, record);
+    const stale = record ? warningsOf([record]) : [];
+    if (!hits.length)
+      return [`No passages found for "${query}"${who ? ` that name ${who.entity.name}` : ""}.${note ? ` Note: ${note}` : ""}`, ...(record ? searchedLines([record]) : []), ...stale].join("\n");
     const body = hits
       .map((h, i) => {
         const when = h.mtime ? `, ${h.mtime.slice(0, 10)}` : "";
         const text = h.text.length > SEARCH_PASSAGE_CHARS ? `${h.text.slice(0, SEARCH_PASSAGE_CHARS)}…` : h.text;
-        return `[${i + 1}] ${h.path} (project ${h.projectId}${when}; ${describeEvidence(h.evidence)})\n${text}`;
+        return `[${i + 1}] ${h.path} (project ${h.projectId}${when}; ${describeEvidence(h.evidence)}${record ? staleNote(record, h) : ""})\n${text}`;
       })
       .join("\n\n");
-    const head = [who ? `Passages naming ${who.entity.name} (searched: ${who.names.join(", ")}).` : "", note ? `Note: ${note}` : ""].filter(Boolean).join("\n");
+    const head = [who ? `Passages naming ${who.entity.name} (searched: ${who.names.join(", ")}).` : "", note ? `Note: ${note}` : "", ...stale].filter(Boolean).join("\n");
     return clip({ max: 8000, runId: ctx?.runId ?? null, source: "knowledge search", tool: "knowledge_search" }, head ? `${head}\n\n${body}` : body);
   },
 };
@@ -123,7 +144,11 @@ export const knowledgeClaims: Tool = {
     if (pinned !== null && asked !== undefined && asked !== pinned) return `ERROR: this run belongs to project ${pinned} and can only read that project.`;
     const projectId = pinned ?? asked;
     try {
-      return renderEvidence(gatherEvidence(question || `${person ?? team ?? ""} ${kind ?? ""}`.trim(), { asOf, kind, person, projectId: Number.isFinite(projectId) ? projectId : undefined, team }));
+      const scope = Number.isFinite(projectId) ? projectId : undefined;
+      const e = gatherEvidence(question || `${person ?? team ?? ""} ${kind ?? ""}`.trim(), { asOf, kind, person, projectId: scope, team });
+      const record = claimsRecord({ asOf, found: e.status !== "insufficient", kind, narrowed: Boolean(person || team), projectId: scope ?? null });
+      keepCoverage(ctx?.runId, record);
+      return [renderEvidence(e), ...searchedLines([record])].join("\n");
     } catch (err) {
       if (err instanceof UnknownEntityError) return `${err.message}. Check the spelling, or teach the name as an alias on the Knowledge screen. Nothing was answered for anyone else.`;
       throw err;
