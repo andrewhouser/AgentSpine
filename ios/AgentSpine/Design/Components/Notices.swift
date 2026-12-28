@@ -188,6 +188,10 @@ struct TodaySections: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
+            if store.firstRun {
+                FirstRunSection()
+            }
+
             if let board = store.focus {
                 FocusSection(board: board, store: store, open: open)
             }

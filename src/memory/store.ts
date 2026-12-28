@@ -2492,6 +2492,10 @@ export const logLlmCall = (call: LlmCallInput): void => {
   );
 };
 
+/** Whether any model has ever answered this install, as far as what is kept shows: a finished run, or a timed call. */
+export const hasModelAnswered = (): boolean =>
+  (db.prepare("SELECT EXISTS (SELECT 1 FROM runs WHERE status = 'ok') OR EXISTS (SELECT 1 FROM llm_calls WHERE ok = 1) AS yes").get() as { yes: number }).yes === 1;
+
 export const llmCallsSince = (sinceIso: string): LlmCallRow[] =>
   db.prepare("SELECT * FROM llm_calls WHERE ts >= ? ORDER BY id").all(sinceIso) as unknown as LlmCallRow[];
 

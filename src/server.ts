@@ -84,6 +84,7 @@ import {
 } from "./config.ts";
 import { describeTiers, PROVIDERS, tierConfig, visionConfigured } from "./tiers.ts";
 import { clearProvider } from "./provider-state.ts";
+import { cancelTest, lastTest, neverAnswered, startTest } from "./provider-test.ts";
 import { providersView } from "./provider-view.ts";
 import type { Tier } from "./tiers.ts";
 import { hasEnded, replay, subscribe } from "./events.ts";
@@ -2584,6 +2585,8 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       const meeting = live.recording && live.meetingId != null ? meetingStore.getMeeting(live.meetingId) : undefined;
       return sendJson(res, 200, {
         ...readSpine(),
+        // Only until a model has answered once: every client then offers the provider test on this screen.
+        ...(neverAnswered() ? { firstRun: true } : {}),
         focus: focusView(),
         undo: undoOffers(),
         live: meeting ? { elapsedMs: live.elapsedMs, meetingId: meeting.id, title: meeting.title?.trim() || `Meeting #${meeting.id}` } : null,
@@ -2686,6 +2689,19 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
         if (!PROVIDERS.some((p) => p.id === seg[2])) return sendJson(res, 404, { error: "no such provider" });
         clearProvider(seg[2]);
         return sendJson(res, 200, providersView());
+      }
+      /*
+       * /api/providers/:id/test: does this one provider answer (src/provider-test.ts)?
+       *   GET                the last test since the server started, or null
+       *   POST               start one, or hand back the one already going; returns at once, and the client reads GET
+       *   POST .../cancel    leave the line, while it is waiting for the model host
+       */
+      if (seg[3] === "test") {
+        const p = PROVIDERS.find((x) => x.id === seg[2]);
+        if (!p) return sendJson(res, 404, { error: "no such provider" });
+        if (m === "GET" && seg.length === 4) return sendJson(res, 200, { test: lastTest(p.id) });
+        if (m === "POST" && seg.length === 4) return sendJson(res, 200, { test: startTest(p) });
+        if (m === "POST" && seg.length === 5 && seg[4] === "cancel") return sendJson(res, 200, { test: cancelTest(p.id) });
       }
     }
 

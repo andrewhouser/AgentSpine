@@ -30,12 +30,22 @@ Neither gate is a prompt the model could be talked out of — both are code.
 ```bash
 npm install
 npm run setup                     # copies .env, policy.json, goals.md, profile.md and inbox-rules.md
-                                  # from their *.example files and adds a DASHBOARD_TOKEN to .env
-# then edit .env (LOCAL_LLM_URL, optional OPENAI_API_KEY, TAVILY_API_KEY), profile.md (who you are,
+                                  # from their *.example files and adds a DASHBOARD_TOKEN to .env.
+                                  # If one model server is running on this machine (Ollama, LM Studio, MLX,
+                                  # llama.cpp or vLLM on its usual port), it puts that in the new .env too
+# then edit .env (LOCAL_LLM_URL if setup found none, optional OPENAI_API_KEY, TAVILY_API_KEY), profile.md (who you are,
 # see "Active memory" below) and policy.json (deny-by-default: turn on what you want)
 npm run web:build                 # build the interface (once; only needed again when web/ changes)
 npm run dashboard                 # http://localhost:8787 — chat, scheduler, API
 ```
+
+The first screen then offers **Test local answer**, until a model has answered once. The same button is under
+**Settings → Models** for every model you have, on the web, the Mac and the iPhone (a cloud one says "Test cloud
+answer", because it spends a few tokens and counts against the caps). It checks three things apart: the host is
+reachable, the model takes chat, and an answer came back, with how long it took and which model gave it. The one that
+fails says what to change. It sends one fixed, made-up question to that model alone: nothing about you, and no other
+model is tried when it fails. If the model host is busy it waits its turn and can be cancelled. `.env` is read only at
+start, so restart after changing it and before trying again.
 
 All of those copies are gitignored, so nothing that makes the install yours is committed. `.env` holds your keys; `policy.json` is what the agent may touch; `profile.md` holds standing facts about
 you and is injected as trusted context on every run, which makes it useful to the assistant

@@ -1894,6 +1894,10 @@ This comes first because it stands alone and gives you the cloud harness soonest
 - **M6.2 [Opus, L]** First run in the browser: the owner, one person or several, find or enter providers
   and their order, a short answer-key check in the owner's spine, choose features, and one screen of what
   leaves the machine.
+  *Started 2026-12-28: `npm run setup` finds a model server on this machine and points a new `.env` at it
+  (`scripts/find-model-server.mjs`), and Today offers "Test local answer" until a model has answered once
+  (`src/provider-test.ts`; also under each model in Settings → Models, web, Mac and iPhone). The browser cannot set a
+  provider yet, since those are read from `.env` at start. Left for you: press it on the Mini and on a phone.*
 - **M6.3 [Opus, L; You sign]** The macOS installer: Node, the server, the Mac app and the LaunchAgent.
   Developer ID signing and notarisation are yours.
 - **M6.4 [Opus, L]** Linux and a container image (D7): which features are absent there, an optional layer

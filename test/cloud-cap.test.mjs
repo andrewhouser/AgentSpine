@@ -170,7 +170,7 @@ const users = fs
   .filter((f) => String(f).endsWith(".ts") && read(String(f)).includes("guardCloudCall("))
   .map(String)
   .sort();
-check("the router is the only caller of guardCloudCall", users, ["router.ts"]);
+check("only the router and the provider test call guardCloudCall", users, ["provider-test.ts", "router.ts"]);
 const routerSource = read("router.ts");
 // By class since M1.1 (src/providers.ts), so a cloud provider in any role is guarded, counted as its own provider.
 check("the router guards every cloud provider before it sends", [routerSource.includes('if (config.class === "cloud") guardCloudCall(opts.runId, { provider: config.provider });'), routerSource.indexOf("guardCloudCall(opts.runId") < routerSource.indexOf("await chatReply(")], [true, true]);

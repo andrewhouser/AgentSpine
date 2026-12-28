@@ -84,6 +84,15 @@ unless a person accepts that provider for its kind on the Providers screen. The 
 at boot (`providerWarnings`). If you see it, point the setting at the model host by its LAN address or
 a home name, or move the address to `OPENAI_API_KEY` and `CLOUD_LLM_URL`.
 
+### Testing one provider
+
+Settings → Models has a test for each provider (`src/provider-test.ts`): host reachable, model available, answer
+received. It is the one chat call that does not go through `route()`, because `route()` would fall through to the next
+provider and pass on somebody else's answer. That is safe only because its text is a constant with nothing of yours in
+it, so do not give it a parameter for the text. It takes the model host's slot like any other work, a cloud test is
+under the cloud cap, and it never changes whether a provider is cooling or broken. The periodic check behind the
+sidebar's "connected" line (`src/model-probe.ts`) is a different, cheaper question and still counts a 401 as reachable.
+
 ### Addresses that are not providers
 
 The embeddings, speech and image services, and the meeting-extraction setting

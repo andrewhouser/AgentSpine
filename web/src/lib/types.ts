@@ -1652,6 +1652,8 @@ export interface SpineAhead {
 export interface Spine extends Today {
   ahead: SpineAhead[];
   calendarAsOf: null | string;
+  /** Present, and true, only until a model has answered this install once: Today then offers the provider test. */
+  firstRun?: boolean;
   /** A meeting recording now, which the line opens (section 15, R4). */
   live?: { elapsedMs: number; meetingId: number; title: string } | null;
   /** Reversible actions from the last few minutes that can be taken back (section 15, R10). */
@@ -1717,7 +1719,28 @@ export interface ProviderRow {
   lease?: { held: boolean; pool: string; slots: number } | null;
   model: string;
   state: "broken" | "cooling" | "ready";
+  /** The last test a person ran since the server started, or the one going now. */
+  test?: ProviderTestResult;
   why?: string;
+}
+
+/** One step of a provider test. The server writes `label`, `says` and `remedy` (src/provider-test.ts). */
+export interface ProviderTestStep {
+  key: "answer" | "host" | "model";
+  label: string;
+  remedy?: string;
+  says: string;
+  state: "failed" | "ok" | "running" | "todo" | "unknown" | "waiting";
+}
+
+export interface ProviderTestResult {
+  at: string;
+  note?: string;
+  provider: string;
+  /** What the model said, clipped. Shown as plain text. */
+  reply?: string;
+  state: "cancelled" | "failed" | "passed" | "running" | "waiting";
+  steps: ProviderTestStep[];
 }
 
 export interface ProvidersView {
