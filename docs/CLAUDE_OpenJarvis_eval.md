@@ -185,6 +185,9 @@ plainly that it reports what is possible, not what happened.
 
 ### 4. A Mac shortcut that works from any app
 
+**Built 2026-12-28** (`MacAskBox.swift`). The keys are ⌃⇧Space, not Cmd+Shift+Space, which 1Password and VS Code
+use. Settings, Assistant, Ask shortcut changes them or turns it off. The rest of this section is as first written.
+
 **Today.** The Mac app has a menu bar ask box, but no shortcut that works while you are in another app. No such
 shortcut was found in the Swift source.
 

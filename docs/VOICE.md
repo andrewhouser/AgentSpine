@@ -30,7 +30,9 @@ conversation opens with the switch already on, so the first reply is read aloud.
 at a time: the Ask screen closes its own when it is left, and leaves a note naming the one conversation that
 may open with voice on (`web/src/lib/voiceHandoff.ts` on web, `VoiceChat.voiceStartsIn` in Swift; taken once,
 and only by the conversation it names). If the first reply finishes before the
-conversation's microphone has opened, that reply is on screen only.
+conversation's microphone has opened, that reply is on screen only. On the Mac, ⌃⇧Space opens the menu bar's quick
+ask over any app (2026-12-28), switch included. Closing that box closes the microphone; a click elsewhere closes it
+too, except while voice is on.
 
 The rules are one small reducer, `web/src/lib/voiceSwitch.ts`, tested against a table of cases in
 `test/fixtures/voice-switch.json`. The Swift port is `VoiceSwitch` in `ios/AgentSpine/Core/ReadAloud.swift`.
