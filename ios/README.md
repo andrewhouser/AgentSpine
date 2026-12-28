@@ -184,7 +184,10 @@ afterwards. The audio spooler is shared with the Mac (`Core/PCMSpooler.swift`).
   meters and a Stop button.
 
 **Keyboard:** ⌘N new thread, ⌘K search, ⌘1 to ⌘9 the first nine sections in your menu order (Go menu), ⌘R
-refresh. Windows reopen where you left them, on the section and thread you had.
+refresh. ⌃⇧Space opens the ask box from any app while AgentSpine is running, with or without a window open:
+Return sends and opens the thread, Escape (or the same keys again) closes it and keeps what you typed. It is the
+menu bar's box, with its Voice switch, and it never reads your screen or what you have selected. Settings →
+Assistant → **Ask shortcut** changes the keys or turns it off. It needs no permission from macOS. Windows reopen where you left them, on the section and thread you had.
 
 ### 6. Point it at the Mini
 

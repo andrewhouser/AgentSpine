@@ -77,6 +77,7 @@ import type {
   ProspectPaste,
   ProviderAcceptance,
   ProvidersView,
+  ProviderTestResult,
   Recipe,
   Refusal,
   RetentionRule,
@@ -103,6 +104,7 @@ import type {
   VisionStatus,
   VoiceStatus,
   WakeResult,
+  WaysOut,
   WritingStyle,
 } from "./types.ts";
 import type { WhisperList, WhisperMark } from "./whispers.ts";
@@ -263,6 +265,8 @@ export const api = {
    */
   /** The diff for one build — see src/builds.ts. */
   buildDiff: (runId: number) => request<BuildDiff>(`/api/builds/${runId}/diff`),
+  /** Take a waiting provider test out of the model host's line. */
+  cancelProviderTest: (id: string) => post<{ test: null | ProviderTestResult }>(`/api/providers/${encodeURIComponent(id)}/test/cancel`),
   checkinStatus: () => request<CheckinStatus>("/api/checkin"),
   /** A person says a broken model provider is fixed (M1.11). */
   clearProvider: (id: string) => post<ProvidersView>(`/api/providers/${encodeURIComponent(id)}/clear`),
@@ -574,14 +578,19 @@ export const api = {
   /** A project's decision log, open questions, risks and who is waiting, from reviewed claims (section 15, R8). */
   /** Settings → Models: each model provider and its state, and each role's order (M1.11). */
   providers: () => request<ProvidersView>("/api/providers"),
+  /** The last test of one provider, or the one going now. */
+  providerTest: (id: string) => request<{ test: null | ProviderTestResult }>(`/api/providers/${encodeURIComponent(id)}/test`),
 
   reindexProject: (id: number, force = false) =>
     post<{ result: IngestResult }>(`/api/projects/${id}/sources/reindex`, { force }),
 
+  reindexSource: (projectId: number, sourceId: number) =>
+    post<{ result: IngestResult }>(`/api/projects/${projectId}/sources/${sourceId}`, {}),
   rejectConfirmation: (id: number, reason: string) =>
     post<{ message: string; ok: boolean }>(`/api/confirmations/${id}/reject`, { reason }),
   rejectStyleProposal: (name: string) => request<{ name: string; removed: boolean }>(`/api/style-proposals/${encodeURIComponent(name)}`, { method: "DELETE" }),
   removeInstagram: (id: string) => post<{ ok: boolean }>(`/api/instagram/queue/${encodeURIComponent(id)}/remove`),
+
   removeProjectSource: (projectId: number, sourceId: number) =>
     request<{ ok: boolean }>(`/api/projects/${projectId}/sources/${sourceId}`, { method: "DELETE" }),
   renameBoard: (id: number, name: string) => patch<Board>(`/api/boards/${id}`, { name }),
@@ -735,6 +744,8 @@ export const api = {
   startMeeting: (device: string, projectId: null | number, title?: string) =>
     post<{ meetingId: number }>("/api/meetings", { device, projectId, title }),
 
+  /** Ask one provider one made-up question (src/provider-test.ts). Returns at once; read `providerTest` until it ends. */
+  startProviderTest: (id: string) => post<{ test: null | ProviderTestResult }>(`/api/providers/${encodeURIComponent(id)}/test`),
   status: () =>
     request<{ cloud?: { configured: boolean; host: null | string; model: null | string }; inbox?: null | number; lastRun?: FinishedRun | null; queue: { depth: number; running: boolean }; quiet?: boolean; schedules: number }>("/api/status"),
   stopDictation: () => post<{ text: string }>("/api/dictate/stop"),
@@ -840,5 +851,7 @@ export const api = {
   voiceStatus: () => request<VoiceStatus>("/api/voice"),
   /** One spoken reply's time to its first sound (src/senses/voice-timings.ts). */
   voiceTiming: (t: { client: "web"; ms: number; streamed: boolean; typed: boolean }) => post<{ ok: boolean }>("/api/voice/timing", t),
+  /** Every way something can leave this machine, under the settings as they are now (src/ways-out.ts). */
+  waysOut: () => request<WaysOut>("/api/ways-out"),
   wouldHave: (feature: string, days = 7) => request<WouldHave[]>(`/api/modes/${encodeURIComponent(feature)}/would-have?days=${days}`),
 };

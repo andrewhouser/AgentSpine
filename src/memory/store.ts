@@ -228,6 +228,10 @@ addColumn("conversations", "thread_summary_run", "INTEGER");
 // can answer "why did it say that?". And a star for messages worth finding again.
 addColumn("runs", "context_used", "TEXT");
 addColumn("runs", "starred", "INTEGER");
+// How sound the material behind an answer was when it was searched (JSON list, src/projects/coverage.ts): files changed
+// or missing since they were indexed, and what was searched when nothing answered. Kept with the run, so a later
+// reindex does not clear the warning from an answer that was given before it.
+addColumn("runs", "coverage", "TEXT");
 addColumn("confirmations", "run_id", "INTEGER");
 addColumn("confirmations", "token", "TEXT");
 // LEARNING §Phase 0: approval latency = resolved − ts. `ts` is when the question was
@@ -878,6 +882,21 @@ export const listRuns = (limit = 50): any[] =>
 
 export const setRunContext = (id: number, used: string[]): void => {
   db.prepare("UPDATE runs SET context_used = ? WHERE id = ?").run(JSON.stringify(used.slice(0, 40)), id);
+};
+
+export const addRunCoverage = (id: number, record: unknown, max = 20): void => {
+  const have = runCoverage(id);
+  if (have.length < max) db.prepare("UPDATE runs SET coverage = ? WHERE id = ?").run(JSON.stringify([...have, record]), id);
+};
+
+export const runCoverage = (id: number): unknown[] => {
+  const row = db.prepare("SELECT coverage FROM runs WHERE id = ?").get(id) as undefined | { coverage: null | string };
+  try {
+    const v: unknown = row?.coverage ? JSON.parse(row.coverage) : [];
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
 };
 
 export const setRunStarred = (id: number, starred: boolean): boolean =>
@@ -2509,6 +2528,10 @@ export const logLlmCall = (call: LlmCallInput): void => {
     call.provider ?? null,
   );
 };
+
+/** Whether any model has ever answered this install, as far as what is kept shows: a finished run, or a timed call. */
+export const hasModelAnswered = (): boolean =>
+  (db.prepare("SELECT EXISTS (SELECT 1 FROM runs WHERE status = 'ok') OR EXISTS (SELECT 1 FROM llm_calls WHERE ok = 1) AS yes").get() as { yes: number }).yes === 1;
 
 export const llmCallsSince = (sinceIso: string): LlmCallRow[] =>
   db.prepare("SELECT * FROM llm_calls WHERE ts >= ? ORDER BY id").all(sinceIso) as unknown as LlmCallRow[];

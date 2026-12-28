@@ -1,0 +1,98 @@
+.test {
+  margin-top: 10px;
+}
+
+.head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.button {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 6px 14px;
+  white-space: nowrap;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.note {
+  color: var(--text-dim);
+  flex: 1 1 16rem;
+  font-size: 0.8125rem;
+}
+
+.steps {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.step {
+  display: flex;
+  gap: 10px;
+}
+
+.mark {
+  color: var(--text-dim);
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+  width: 1rem;
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.bad,
+.error {
+  color: var(--danger);
+}
+
+.label,
+.says,
+.remedy,
+.error {
+  font-size: 0.8125rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.says {
+  color: var(--text-dim);
+}
+
+.remedy {
+  margin-top: 2px;
+}
+
+.error {
+  margin-top: 8px;
+}
+
+.spoken {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

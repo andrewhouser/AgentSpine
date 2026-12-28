@@ -9,6 +9,7 @@ import { useRunStream } from "../../hooks/useRunStream.ts";
 import { useVoiceConfig } from "../../hooks/useVoiceConfig.ts";
 import { useVoiceSession } from "../../hooks/useVoiceSession.ts";
 import { api } from "../../lib/api.ts";
+import { replyFacts, servedWhere } from "../../lib/privacy.ts";
 import { keepsFollowing } from "../../lib/scroll-follow.ts";
 import { takeVoice } from "../../lib/voiceHandoff.ts";
 import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
@@ -24,6 +25,8 @@ interface ChatViewProps {
   attention: number;
   conversationId: number;
   onOpenRun: (id: number) => void;
+  /** Open a project's documents, from the note under an answer that rests on them. */
+  onReviewSources: (projectId: number) => void;
   onTitleMayHaveChanged: () => void;
   /** The list says a reply here finished since it was last seen. Being on screen reads it. */
   unread: boolean;
@@ -71,7 +74,7 @@ const passFor = (attachments: Attachment[]): null | VisionPass => {
 const persistedKind = (turns: Thread["turns"], runId: number): null | string =>
   turns.find((t) => t.id === runId)?.kind ?? null;
 
-export const ChatView = ({ attention, conversationId, onOpenRun, onTitleMayHaveChanged, unread }: ChatViewProps) => {
+export const ChatView = ({ attention, conversationId, onOpenRun, onReviewSources, onTitleMayHaveChanged, unread }: ChatViewProps) => {
   // AppShell keys this component on the conversation, so switching threads remounts it and
   // no state has to be reset by hand.
   const load = useCallback(() => api.thread(conversationId), [conversationId]);
@@ -364,6 +367,7 @@ export const ChatView = ({ attention, conversationId, onOpenRun, onTitleMayHaveC
                 tool: c.tool,
               }))}
               contextUsed={turn.contextUsed}
+              coverage={turn.coverage ?? null}
               delegations={turn.children.map((c) => ({
                 actions: c.actions.map(fromAction),
                 agent: c.agent ?? "?",
@@ -371,18 +375,21 @@ export const ChatView = ({ attention, conversationId, onOpenRun, onTitleMayHaveC
                 summary: c.summary,
                 task: c.task,
                 tier: c.tier,
+                where: servedWhere(c.served),
               }))}
               error={turn.status === "failed" ? turn.summary : null}
+              facts={turn.status === "running" || turn.status === "queued" ? undefined : replyFacts(turn)}
               key={turn.id}
               kind={turn.kind ?? null}
               live={false}
               onConfirmationResolved={onDecided}
               onEdit={active ? undefined : () => setDraft({ text: turn.task ?? "" })}
               onRetry={active ? undefined : () => voiceTyped(send(turn.task ?? "", []))}
+              onReviewSources={onReviewSources}
+              onTrace={() => setTab("trace")}
               plan={turn.plan}
               projectId={thread?.conversation.project_id ?? null}
               runId={turn.id}
-              served={turn.served ?? null}
               sources={turn.sources ?? null}
               starred={turn.starred}
               startedAt={turn.started}
@@ -413,6 +420,8 @@ export const ChatView = ({ attention, conversationId, onOpenRun, onTitleMayHaveC
               notes={live.notes}
               onConfirmationResolved={onDecided}
               plan={live.plan}
+              // From the moment of sending when this page sent it: the server restarts a queued run's own start time.
+              runningSince={sentAt[live.runId] ?? turns.find((t) => t.id === live.runId)?.started}
               startedAt={turns.find((t) => t.id === live.runId)?.started ?? sentAt[live.runId]}
               step={live.step}
               summary={live.summary ?? (live.status === "queued" || live.status === "running" ? live.answer || null : null)}

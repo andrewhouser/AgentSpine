@@ -140,6 +140,7 @@ struct SettingsView: View {
                 NavigationLink("What it may do") { DialsView() }
                 NavigationLink("Features") { FeatureSettingsView() }
                 NavigationLink("Models") { ModelsSettingsView() }
+                NavigationLink("What can leave") { WaysOutView() }
                 NavigationLink("Auto-approval proposals") { ProposalsView() }
                 NavigationLink("Recipes") { RecipesView() }
                 NavigationLink("Styles") { StylesView() }

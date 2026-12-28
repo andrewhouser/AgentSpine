@@ -14,6 +14,8 @@ interface DelegationCardProps {
   summary: null | string;
   task: null | string;
   tier: null | string;
+  /** Where a finished helper ran, when recorded. It takes the place of the role badge, which is only what was asked for. */
+  where?: string;
 }
 
 /**
@@ -24,7 +26,7 @@ interface DelegationCardProps {
  * given and every tool call it made, which is where you look when a delegated answer is
  * wrong: usually the brief was thin, not the unit.
  */
-export const DelegationCard = ({ actions, agent, status, summary, task, tier }: DelegationCardProps) => {
+export const DelegationCard = ({ actions, agent, status, summary, task, tier, where }: DelegationCardProps) => {
   const [open, setOpen] = useState(false);
   const running = status === null;
 
@@ -36,7 +38,7 @@ export const DelegationCard = ({ actions, agent, status, summary, task, tier }: 
         </span>
         <span className={styles.label}>delegated to</span>
         <code className={styles.agent}>{agent}</code>
-        <TierBadge tier={tier} />
+        {where ? <span className={styles.label}>{where}</span> : <TierBadge tier={tier} />}
         <span className={styles.state}>
           {running ? "working…" : status === "ok" ? (summary ?? "done") : `failed: ${summary ?? ""}`}
         </span>

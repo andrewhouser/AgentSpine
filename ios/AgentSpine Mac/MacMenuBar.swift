@@ -68,6 +68,7 @@ final class MacApprovalWatcher {
 struct MacMenuBarLabel: View {
     @Environment(AppState.self) private var state
     @Environment(MacApprovalWatcher.self) private var watcher
+    @Environment(\.openWindow) private var openWindow
 
     private let recorder = MacRecorder.shared
     /// What needs you: Today's count, the same number as the Dock badge and the iPhone's icon (section 15,
@@ -92,7 +93,10 @@ struct MacMenuBarLabel: View {
             recorder.isRecording ? "AgentSpine, recording a meeting"
                 : waiting > 0 ? "AgentSpine, \(waiting) waiting for you" : "AgentSpine"
         )
-        .task { await watcher.startPolling(state) }
+        .task {
+            MacAskBox.shared.start(state: state) { openWindow(id: "thread", value: $0) }
+            await watcher.startPolling(state)
+        }
     }
 }
 
@@ -105,15 +109,10 @@ struct MacMenuBarContent: View {
     @Environment(MacThreadHub.self) private var hub
     @Environment(\.openWindow) private var openWindow
 
-    @State private var draft = ""
-    @State private var sending = false
+    @State private var ask = MacQuickAsk()
     @State private var error: String?
     @State private var answering: Set<Int> = []
     @State private var viewID = UUID()
-    /// The Voice switch for the quick ask (PLAN-open-work section 17, V4). It owns the microphone
-    /// only while the menu is open: it is closed before a thread is started, and that thread's
-    /// window opens its own with the switch on.
-    @State private var voice = VoiceChat(listener: MacHandsFree())
 
     private var waitingThreads: [Conversation] {
         let asking = Set(watcher.pending.compactMap(\.conversationID))
@@ -128,7 +127,7 @@ struct MacMenuBarContent: View {
                     .foregroundStyle(Spine.Palette.textDim)
             } else {
                 MacRecordingPanel()
-                capture
+                MacQuickAskView(ask: ask, open: open)
                 if let error {
                     Text(error)
                         .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
@@ -173,52 +172,9 @@ struct MacMenuBarContent: View {
         .padding(Spine.Space.md)
         .frame(width: 340)
         .task { await watcher.refresh() }
-        .task {
-            // What is heard goes the way a typed line does.
-            voice.listener.onCommand = { text in
-                draft = text
-                Task { await send() }
-            }
-        }
-        // The menu closing is leaving the screen: nothing listens from a menu nobody can see.
-        .onDisappear { voice.switchOff() }
     }
 
     // MARK: - Pieces
-
-    private var capture: some View {
-        VStack(alignment: .leading, spacing: Spine.Space.xs) {
-            HStack(spacing: Spine.Space.sm) {
-                TextField("Start a thread…", text: $draft)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await send() } }
-                    .disabled(sending)
-                if sending { ProgressView().controlSize(.small) }
-                Button {
-                    voice.toggle { sending }
-                } label: {
-                    Image(systemName: voice.isOn ? "waveform.circle.fill" : "waveform.circle")
-                        .font(.system(size: 18))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(voice.isOn ? Spine.Palette.accent : Spine.Palette.textDim)
-                .help(voice.isOn ? "Voice is on: it listens and reads replies aloud. Click to turn it off." : "Voice: talk to it and hear the replies")
-                .accessibilityLabel("Voice")
-                .accessibilityValue(voice.isOn ? "On" : "Off")
-            }
-            // The same line the composer shows: why voice is not doing what the switch says, else what it is doing.
-            if let problem = voice.problem {
-                Text(problem)
-                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                    .foregroundStyle(Spine.Palette.danger)
-            } else if let label = voice.label(thinking: sending) {
-                Label(label, systemImage: "waveform")
-                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                    .foregroundStyle(Spine.Palette.textDim)
-                    .accessibilityLabel("Voice: \(label)")
-            }
-        }
-    }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Spine.Space.sm) {
@@ -255,31 +211,6 @@ struct MacMenuBarContent: View {
     }
 
     // MARK: - Actions
-
-    private func send() async {
-        let task = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !task.isEmpty, !sending else {
-            // Nothing usable was heard: reopen rather than leave the microphone held.
-            if voice.isOn, !sending { voice.listener.resume() }
-            return
-        }
-        sending = true
-        defer { sending = false }
-        // One owner of the microphone: this one is closed before the thread exists.
-        let withVoice = voice.isOn
-        if withVoice { voice.switchOff() }
-        if let id = await state.startThread(task: task) {
-            draft = ""
-            error = nil
-            // Named before its window opens, so only this thread takes the switch.
-            if withVoice { VoiceChat.handOffVoice(to: id) }
-            open(id)
-        } else {
-            error = state.loadError ?? "Could not start the thread."
-            // Nothing was started, so no thread was named: the switch stays here, on as it was.
-            if withVoice, !voice.isOn { voice.toggle { false } }
-        }
-    }
 
     private func decide(_ approval: Confirmation, approve: Bool) async {
         answering.insert(approval.id)

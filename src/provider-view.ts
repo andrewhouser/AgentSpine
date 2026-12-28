@@ -6,11 +6,14 @@
  * role's ordered list (`orderFor` in src/router.ts) for ordinary and for private content, so the screen shows where a
  * private request may go as well as where an ordinary one goes first. No key is ever in it: only the host.
  *
- * Clearing a broken provider is the one action, and it is a person's click (`POST /api/providers/:id/clear`),
+ * Two actions, both a person's click. Testing one (`POST /api/providers/:id/test`, src/provider-test.ts) sends it one
+ * made-up question and changes nothing here. Clearing a broken one (`POST /api/providers/:id/clear`) is a click
  * because a broken key, wrong model name or unpaid bill does not fix itself, and probing it again by itself would
  * only spend another failure.
  */
 import { providerStates } from "./provider-state.ts";
+import { lastTest } from "./provider-test.ts";
+import type { ProviderTest } from "./provider-test.ts";
 import { orderFor } from "./router.ts";
 import type { Tier } from "./tiers.ts";
 import { PROVIDERS } from "./tiers.ts";
@@ -30,6 +33,8 @@ export interface ProviderRow {
   state: "broken" | "cooling" | "ready";
   /** For cooling: when it is tried again. For broken: since when. */
   at?: string;
+  /** The last test a person ran since the server started, or the one going now (src/provider-test.ts). */
+  test?: ProviderTest;
   why?: string;
 }
 
@@ -64,6 +69,7 @@ export const providersView = (): ProvidersView => {
     order: Object.fromEntries(ROLES.map((r) => [r, { normal: listFor(r, "normal"), private: listFor(r, "private") }])),
     providers: PROVIDERS.map((p) => {
       const s = states.get(p.id);
+      const test = lastTest(p.id);
       return {
         class: p.class,
         ...(p.contextWindow === undefined ? {} : { contextWindow: p.contextWindow }),
@@ -74,6 +80,7 @@ export const providersView = (): ProvidersView => {
         model: p.model,
         state: s ? s.state : "ready",
         ...(s ? { at: s.at, why: s.why } : {}),
+        ...(test ? { test } : {}),
       };
     }),
   };

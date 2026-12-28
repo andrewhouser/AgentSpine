@@ -72,6 +72,8 @@ const has = async (binary: string): Promise<boolean> => {
 };
 
 export interface Extracted {
+  /** True when reading went wrong (no permission, a converter that failed), as against a format we cannot convert. */
+  failed?: boolean;
   /** Why nothing came back, when it didn't. Surfaced in the source's status. */
   skipped?: string;
   text: string;
@@ -94,7 +96,7 @@ export const extractText = async (file: string, maxBytes: number): Promise<Extra
       if (text.includes("\u0000")) return { skipped: "binary content", text: "" };
       return { text };
     } catch (err) {
-      return { skipped: err instanceof Error ? err.message : String(err), text: "" };
+      return { failed: true, skipped: err instanceof Error ? err.message : String(err), text: "" };
     }
   }
 
@@ -107,7 +109,7 @@ export const extractText = async (file: string, maxBytes: number): Promise<Extra
       });
       return { text: stdout };
     } catch (err) {
-      return { skipped: `textutil failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`, text: "" };
+      return { failed: true, skipped: `textutil failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`, text: "" };
     }
   }
 
@@ -125,7 +127,7 @@ export const extractText = async (file: string, maxBytes: number): Promise<Extra
       });
       return { text: stdout };
     } catch (err) {
-      return { skipped: `pdftotext failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`, text: "" };
+      return { failed: true, skipped: `pdftotext failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`, text: "" };
     }
   }
 
@@ -148,7 +150,7 @@ const pdfKitText = async (file: string): Promise<Extracted> => {
     });
     return stdout.trim() ? { text: stdout } : { skipped: "no extractable text (a scanned PDF?)", text: "" };
   } catch (err) {
-    return { skipped: `PDFKit failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`, text: "" };
+    return { failed: true, skipped: `PDFKit failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`, text: "" };
   }
 };
 

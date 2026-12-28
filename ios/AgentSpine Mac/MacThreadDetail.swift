@@ -76,7 +76,8 @@ struct MacThreadDetail: View {
                                     turn: turn,
                                     onDecided: decided,
                                     onEdit: editAction(for: turn),
-                                    onRetry: retryAction(for: turn)
+                                    onRetry: retryAction(for: turn),
+                                    onTrace: { tab = .trace }
                                 )
                             }
                             // Questions no turn here raised (the inbox thread's), on a spine of their own.
@@ -349,6 +350,7 @@ struct MacThreadDetail: View {
                 confirmations: liveConfirmations,
                 onDecided: decided
             )
+            if stream.isLive { LiveClock(since: liveSentAt ?? SpineDate.parse(liveLedgerTurn?.started)) }
         }
     }
 
@@ -390,6 +392,7 @@ struct MacThreadDetail: View {
             // picked up and streamed.
             if !stream.isLive, let running = fresh.turns.last, running.isRunning {
                 liveTask = running.task
+                liveSentAt = nil
                 stream.start(runID: running.id)
             }
             try? await APIClient.shared.markRead(conversationID)
@@ -558,6 +561,8 @@ private struct TurnBlock: View {
     /// Hover actions on your message; nil where they cannot work (see `resendable`).
     var onEdit: (() -> Void)?
     var onRetry: (() -> Void)?
+    /// Opens the Trace tab, where each call and its verdict are.
+    var onTrace: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spine.Space.sm + 2) {
@@ -591,14 +596,12 @@ private struct TurnBlock: View {
                 onDecided: onDecided
             )
 
-            // Where it ran (section 15, R10), from what the server recorded.
-            let whereRan = PrivacyWords.turnWhere(cloud: turn.served?.cloud, via: turn.served?.via)
-            let detour = PrivacyWords.turnDetour(reason: turn.served?.firstChoice?.reason)
-            if !whereRan.isEmpty {
-                Text(detour.isEmpty ? whereRan : "\(whereRan) · \(detour)")
-                    .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
-                    .foregroundStyle(Spine.Palette.textFaint)
+            if let coverage = turn.coverage, turn.summary?.isEmpty == false {
+                CoverageNoteView(coverage: coverage, onAskAgain: onRetry)
             }
+
+            // Where it ran (section 15, R10). A turn still running has not been answered anywhere yet.
+            if !turn.isRunning { ReplyFootnote(facts: turn.replyFacts, onTrace: onTrace) }
         }
     }
 }

@@ -502,6 +502,23 @@ FileVault, with nothing built and a line written down (K0); supersession is mark
 Still open: only the schema detail for supersession, decided when K4 is built. Also settled: a project is private by default (F7a), and
 filing a meeting asks whether to keep the full transcript (F6).
 
+**Old files under an answer (built 2026-12-28, at your word, from the OpenJarvis review).** Reproduced first: a file said
+the launch was 4 May, was changed to 19 June without a reindex, and the project went on finding 4 May. With the folder
+moved away and reindexed, the source read "0 files", its "last indexed" time moved forward, and 4 May still came back.
+Neither showed in the answer. Three changes:
+1. A source keeps its last good pass (`last_indexed`) apart from its last try (`last_attempt`), with how the try ended
+   (`outcome`) and what it noted (`detail`) as fields. A failed try no longer moves the date or zeroes the counts.
+   Older rows that had failed get their counts back and an unknown date, not an invented one. Files a pass could not
+   read are kept in `source_skips`, or the check would call each one new forever. A folder that exists and will not
+   open is a failed try; it used to read as an empty folder and drop every excerpt.
+2. Just before the excerpts go to the model, `src/projects/coverage.ts` compares size and timestamp with what was
+   stored: code only, 1.5 seconds at most, "not checked" past that. The result is kept on the run (`runs.coverage`), so
+   a later reindex does not clear it from an earlier answer, and the model is told which excerpts are older copies.
+   Only sources in the question's reach are named. A greeting gets no note about files it did not use.
+3. When nothing matches, `knowledge_search`, `knowledge_claims` and the answer say what was looked through. A search
+   that broke says so, where it used to look like finding nothing.
+The words are written once, on the server, and the three clients print them. Suite: `test/answer-coverage.test.mjs`.
+
 ---
 
 ## 9. Harness awareness: give AgentSpine an accurate self-model
@@ -2466,3 +2483,9 @@ What is left is in `PLAN-open-work.md` section 20.
   boards, drafts, web sources) are never accepted; a run in an unmarked project holds sources and meetings; a
   memory recall seals while any sealed memory is recalled, and every memory from before this is sealed.
   The switches are on Settings → Models under each cloud provider, with that sentence (M1.11).*
+- **What can leave, on one page (built 2026-12-28).** From the OpenJarvis evaluations. Settings → What can leave on the
+  web, iPhone and Mac: `src/ways-out.ts`, README → "What can leave this machine". Built with it: the line under a reply
+  no longer shows the role asked for ("cloud") beside where it ran ("Local"); it says where it ran and opens on the
+  rest (`replyLine` and `replyDetails` in `web/src/lib/privacy.ts`, `PrivacyWords` in Models.swift, held equal by
+  `test/privacy-rail.test.mjs`). It counts a helper's cloud use, which the old line missed. A live turn has a running
+  clock on all three.

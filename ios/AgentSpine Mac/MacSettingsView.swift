@@ -45,6 +45,7 @@ struct MacAssistantSettings: View {
         case dials = "What it may do"
         case features = "Features"
         case models = "Models"
+        case waysOut = "What can leave"
         case recipes = "Recipes"
         case styles = "Styles"
         case proposals = "Auto-approval proposals"
@@ -57,6 +58,7 @@ struct MacAssistantSettings: View {
         case cloudUsage = "Cloud usage"
         case policy = "Policy"
         case sidebarMenu = "Sidebar menu"
+        case askShortcut = "Ask shortcut"
 
         var id: Self { self }
 
@@ -65,6 +67,7 @@ struct MacAssistantSettings: View {
             case .dials: "dial.medium"
             case .features: "slider.horizontal.3"
             case .models: "cpu"
+            case .waysOut: "arrow.up.right.square"
             case .recipes: "list.bullet.rectangle"
             case .styles: "textformat"
             case .proposals: "checkmark.shield"
@@ -76,6 +79,7 @@ struct MacAssistantSettings: View {
             case .cloudUsage: "cloud"
             case .policy: "lock.shield"
             case .sidebarMenu: "sidebar.left"
+            case .askShortcut: "keyboard"
             }
         }
     }
@@ -103,6 +107,7 @@ struct MacAssistantSettings: View {
         case .dials: DialsView()
         case .features: FeatureSettingsView()
         case .models: ModelsSettingsView()
+        case .waysOut: WaysOutView()
         case .recipes: RecipesView()
         case .styles: StylesView()
         case .proposals: ProposalsView()
@@ -114,6 +119,7 @@ struct MacAssistantSettings: View {
         case .cloudUsage: CloudUsageView()
         case .policy: PolicyView()
         case .sidebarMenu: MacMenuSettingsView()
+        case .askShortcut: MacAskShortcutSettings()
         }
     }
 }

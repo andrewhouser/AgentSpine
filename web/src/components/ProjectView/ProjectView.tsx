@@ -21,6 +21,8 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 
 interface ProjectViewProps {
+  /** The tab to open on. */
+  initialTab?: TabKey;
   /** The ask bar, scoped to this project: the conversation it starts belongs to the project (section 15, R1). */
   onAsk: (text: string) => Promise<void>;
   onOpenConversation: (id: number) => void;
@@ -37,6 +39,7 @@ interface Detail {
 }
 
 export const ProjectView = ({
+  initialTab = "conversations",
   onAsk,
   onOpenConversation,
   onProjectsChanged,
@@ -49,7 +52,7 @@ export const ProjectView = ({
   const [workspaceFile, setWorkspaceFile] = useState<null | string>(null);
   const [workspaceError, setWorkspaceError] = useState("");
   const [newPath, setNewPath] = useState("");
-  const [tab, setTab] = useState<TabKey>("conversations");
+  const [tab, setTab] = useState<TabKey>(initialTab);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   // Which converters this machine actually has, so the page states the truth rather than
@@ -148,9 +151,7 @@ export const ProjectView = ({
             {detail.sources.map((s) => (
               <div className={styles.source} key={s.id}>
                 <code className={styles.path}>{s.ref}</code>
-                <span className={s.status?.startsWith("denied") || s.status?.startsWith("error") ? styles.bad : styles.good}>
-                  {s.status ?? "pending"}
-                </span>
+                <span className={styles[s.health?.tone ?? "good"]}>{s.health?.text ?? s.status ?? "pending"}</span>
                 <span className={styles.counts}>
                   {s.file_count} file{s.file_count === 1 ? "" : "s"} · {s.chunk_count} excerpt
                   {s.chunk_count === 1 ? "" : "s"}

@@ -102,35 +102,51 @@ export const chunkText = (text: string): string[] => {
   return out;
 };
 
-/** Every indexable file under `root`, each re-checked against the allowlist. */
-const walk = (root: string, policy: Policy): string[] => {
-  const found: string[] = [];
+export interface Walked {
+  /** The walk stopped at MAX_FILES. */
+  capped: boolean;
+  files: string[];
+  /** Folders that could not be opened. */
+  unreadable: string[];
+}
+
+/**
+ * Every indexable file under `root`, each re-checked against the allowlist. Asynchronous because the check before an
+ * answer (src/projects/coverage.ts) walks too, against a time limit, and a network volume that hangs must not take
+ * the server with it.
+ */
+export const walk = async (root: string, policy: Policy, cancelled: () => boolean = () => false): Promise<Walked> => {
+  const out: Walked = { capped: false, files: [], unreadable: [] };
   const stack = [root];
-  while (stack.length && found.length < MAX_FILES) {
+  while (stack.length && !cancelled()) {
     const dir = stack.pop()!;
     let entries: fs.Dirent[];
     try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
     } catch {
+      out.unreadable.push(dir);
       continue;
     }
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
+      const dirWanted = entry.isDirectory() && !SKIP_DIRS.has(entry.name) && !entry.name.startsWith(".");
+      const fileWanted = entry.isFile() && INDEXABLE_EXTENSIONS.has(path.extname(entry.name).toLowerCase());
+      if (!dirWanted && !fileWanted) continue;
       // Re-checked here, not just on the root: a symlinked subdirectory could otherwise
       // walk the indexer straight out of the allowlisted tree.
       if (!insideReadable(policy, full)) continue;
-      if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name) && !entry.name.startsWith(".")) stack.push(full);
-      } else if (entry.isFile() && INDEXABLE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
-        found.push(full);
-      }
+      if (dirWanted) stack.push(full);
+      else if (out.files.length >= MAX_FILES) {
+        out.capped = true;
+        return out;
+      } else out.files.push(full);
     }
   }
-  return found;
+  return out;
 };
 
 /** The fingerprint stored with a file's chunks. Size catches a same-second rewrite. */
-const stamp = (stat: fs.Stats): string => `${stat.mtime.toISOString()}:${stat.size}`;
+export const stamp = (stat: fs.Stats): string => `${stat.mtime.toISOString()}:${stat.size}`;
 
 export interface IndexOpts {
   /** Re-read and re-embed everything, ignoring the stored fingerprints. */
@@ -161,20 +177,27 @@ export const indexSource = async (
 
   if (!insideReadable(policy, root)) {
     const error = `${root} is outside policy.fs.readableDirs (deny by default)`;
-    projects.setSourceStatus(sourceId, `denied: ${error}`);
+    projects.setSourceFailure(sourceId, "denied", `denied: ${error}`);
     return { ...result, error };
   }
   if (!fs.existsSync(root)) {
-    projects.setSourceStatus(sourceId, "error: path not found");
+    projects.setSourceFailure(sourceId, "failed", "error: path not found");
     return { ...result, error: "path not found" };
   }
 
-  const files = fs.statSync(root).isDirectory() ? walk(root, policy) : [root];
+  const walked: Walked = fs.statSync(root).isDirectory() ? await walk(root, policy) : { capped: false, files: [root], unreadable: [] };
+  // A folder that exists and will not open is a failed try, not an empty folder: read as empty, it would drop every
+  // excerpt and report "0 added" in green.
+  if (walked.unreadable.includes(root)) {
+    projects.setSourceFailure(sourceId, "failed", "error: the folder could not be opened");
+    return { ...result, error: "the folder could not be opened" };
+  }
+  const { files } = walked;
   // A project's sources are private, and sealed while the project is marked "never leaves" (M1.2, M1.4).
   const embedder = await getEmbedder({ neverLeaves: projects.projectNeverLeaves(source.project_id), sensitivity: "private" });
   const known = projects.fingerprintsForSource(sourceId);
   const seen = new Set<string>();
-  const skipReasons = new Set<string>();
+  const skips: projects.SourceSkip[] = [];
 
   for (const file of files) {
     seen.add(file);
@@ -182,7 +205,8 @@ export const indexSource = async (
     let fingerprint: string;
     try {
       fingerprint = stamp(fs.statSync(file));
-    } catch {
+    } catch (err) {
+      skips.push({ failed: 1, path: file, reason: err instanceof Error ? err.message : String(err), stamp: "" });
       continue;
     }
 
@@ -192,9 +216,9 @@ export const indexSource = async (
       continue;
     }
 
-    const { skipped, text } = await extractText(file, MAX_FILE_BYTES);
+    const { failed, skipped, text } = await extractText(file, MAX_FILE_BYTES);
     if (skipped) {
-      skipReasons.add(skipped);
+      skips.push({ failed: failed ? 1 : 0, path: file, reason: skipped, stamp: fingerprint });
       // A file that can no longer be read loses its old chunks rather than keeping stale
       // ones — the index should never answer from something it can't currently see.
       projects.deleteChunksForPath(sourceId, file);
@@ -203,7 +227,10 @@ export const indexSource = async (
 
     const pieces = chunkText(text);
     projects.deleteChunksForPath(sourceId, file);
-    if (!pieces.length) continue;
+    if (!pieces.length) {
+      skips.push({ failed: 0, path: file, reason: "", stamp: fingerprint });
+      continue;
+    }
 
     for (let i = 0; i < pieces.length; i++) {
       const vector = embedder ? await embedder(pieces[i]) : null;
@@ -227,12 +254,16 @@ export const indexSource = async (
     ...(result.removed ? [`${result.removed} removed`] : []),
   ];
   if (!embedder) parts.push("keyword only — no embeddings endpoint");
-  result.skipped = [...skipReasons];
+  projects.replaceSkips(sourceId, skips);
+  result.skipped = [...new Set(skips.map((s) => s.reason).filter(Boolean))];
   if (result.skipped.length) parts.push(`skipped: ${result.skipped.join("; ")}`);
 
   projects.setSourceStatus(sourceId, parts.join(", "), {
     chunks: result.chunks,
     files: result.added + result.updated + result.unchanged,
+  }, {
+    detail: { capped: walked.capped, keywordOnly: !embedder, unreadableDirs: walked.unreadable.length },
+    outcome: result.skipped.length || walked.capped || walked.unreadable.length ? "partial" : "ok",
   });
   return result;
 };

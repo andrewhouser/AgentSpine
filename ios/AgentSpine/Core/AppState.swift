@@ -211,6 +211,8 @@ final class TodayStore {
     private(set) var calendarAsOf: String?
     /// Undo offers for the last few minutes (section 15, R10), kept apart like `ahead`.
     private(set) var undo: [UndoOffer] = []
+    /// No model has answered this install yet, so Today offers the test. Kept apart like `ahead`.
+    private(set) var firstRun = false
     /// Set while `screen` is the saved copy because the server is unreachable. An approval shown
     /// from it cannot be answered: it may already have been, or have changed.
     private(set) var cachedAt: Date?
@@ -238,6 +240,8 @@ final class TodayStore {
             ahead = fresh.value.ahead ?? []
             calendarAsOf = fresh.value.calendarAsOf
             undo = fresh.value.undo ?? []
+            // Not from the saved copy: the test needs the server.
+            firstRun = fresh.cachedAt == nil && fresh.value.firstRun == true
             cachedAt = fresh.cachedAt
             error = nil
             // A saved copy's count may be stale, and a stale badge is worse than yesterday's.

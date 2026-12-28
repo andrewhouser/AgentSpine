@@ -4,6 +4,7 @@ import type { ProviderAcceptance, ProviderRow, ProvidersView } from "../../lib/t
 
 import { useResource } from "../../hooks/useResource.ts";
 import { api } from "../../lib/api.ts";
+import { ProviderTest } from "../ProviderTest/ProviderTest.tsx";
 import styles from "./ProvidersPanel.module.css";
 
 const NONE: ProvidersView = { order: {}, providers: [] };
@@ -11,7 +12,8 @@ const NONE: ProvidersView = { order: {}, providers: [] };
 const ROLE_LABEL: Record<string, string> = { deep: "Hard questions", fast: "Quick steps", standard: "Most work", vision: "Pictures" };
 
 const stateLine = (p: ProviderRow): string => {
-  if (p.state === "ready") return "Answering";
+  // Not "Answering": this state only means nothing has refused it, and an address nobody listens at read as working.
+  if (p.state === "ready") return "In use";
   const when = p.at ? new Date(p.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   if (p.state === "cooling") return `At its limit, tried again at ${when}`;
   return `Not working since ${when}: it will not be tried again until you say it is fixed`;
@@ -20,7 +22,7 @@ const stateLine = (p: ProviderRow): string => {
 /**
  * Settings → Models (PLAN-open-work section 22, M1.11): which model providers this spine has, which stay on your
  * own hardware, whether each is answering, and the order each kind of work tries them in, for ordinary and for
- * private material. Read from GET /api/providers; the one action is saying a broken provider is fixed.
+ * private material. Read from GET /api/providers. Two actions: test one, and say a broken one is fixed.
  * The providers themselves are still set in `.env`.
  */
 export const ProvidersPanel = () => {
@@ -38,7 +40,8 @@ export const ProvidersPanel = () => {
       <h2 className={styles.subhead}>Models</h2>
       <p className={styles.note}>
         Where the assistant&apos;s thinking happens. A model on <strong>your machine</strong> can see anything; a cloud
-        model never gets private material (mail, meetings, files, your projects). When one is at its limit the next in
+        model gets no private material (mail, meetings, files, your projects) unless you accept it below, one kind at a
+        time. When one is at its limit the next in
         line answers, and the reply says so. These come from <code>.env</code>.
       </p>
       {error && <p className={styles.error}>{error}</p>}
@@ -55,6 +58,7 @@ export const ProvidersPanel = () => {
               </p>
               <p className={p.state === "ready" ? styles.ok : styles.warn}>{stateLine(p)}</p>
               {p.state !== "ready" && p.why && <p className={styles.about}>{p.why}</p>}
+              <ProviderTest provider={p} />
               {p.class === "cloud" && <Acceptance id={p.id} />}
             </div>
             {p.state === "broken" && (

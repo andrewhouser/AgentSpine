@@ -1,0 +1,51 @@
+.foot {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  margin: 4px 0;
+}
+
+.line {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.line:hover {
+  color: var(--text-dim);
+}
+
+.rows {
+  margin: 8px 0 0;
+}
+
+.row {
+  display: grid;
+  gap: 2px 12px;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  padding: 2px 0;
+}
+
+.label {
+  color: var(--text-faint);
+}
+
+.value {
+  color: var(--text-dim);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  margin-top: 6px;
+  padding: 0;
+}
+
+@media (width <= 520px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

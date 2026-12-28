@@ -123,7 +123,7 @@ const connectors = (): Connector[] => {
     { configured: !!LOCAL_BASE_URL, detail: LOCAL_BASE_URL ? `standard tier at ${host(LOCAL_BASE_URL)}` : "not set", name: "Local model" },
     { configured: !!FAST_BASE_URL, detail: FAST_BASE_URL ? `fast tier at ${host(FAST_BASE_URL)}` : "not set; the standard tier does fast work", name: "Fast model" },
     { configured: VISION_ENABLED, detail: VISION_ENABLED ? "images can be read" : "not set; images can't be read", name: "Vision" },
-    { configured: CLOUD_ENABLED, detail: CLOUD_ENABLED ? "deep tier available (never for private work)" : "no cloud key; everything stays local", name: "Cloud model" },
+    { configured: CLOUD_ENABLED, detail: CLOUD_ENABLED ? "deep tier available (private work only for the kinds you accepted in Settings, Models)" : "no cloud key; everything stays local", name: "Cloud model" },
     { configured: !!EMBEDDINGS_URL, detail: EMBEDDINGS_URL ? `at ${host(EMBEDDINGS_URL)}` : "not set; recall uses keyword matching", name: "Embeddings" },
     { configured: !!TAVILY_API_KEY, detail: TAVILY_API_KEY ? "Tavily" : "no Tavily key; falls back to the browser", name: "Web search" },
     {
@@ -180,8 +180,8 @@ const projects = (): Overview["projects"] =>
   listProjects().map((p) => {
     const sources = listSources(p.id);
     return {
-      // A source that was denied or not found never indexed: its documents are invisible to recall.
-      badSources: sources.filter((s) => /^(error|denied)/.test(s.status ?? "")).map((s) => `${s.ref}: ${s.status}`),
+      // The last try at these could not read them: recall sees nothing from them, or an older copy.
+      badSources: sources.filter((s) => s.outcome === "failed" || s.outcome === "denied").map((s) => `${s.ref}: ${s.status}`),
       chunks: sources.reduce((n, s) => n + (s.chunk_count ?? 0), 0),
       id: p.id,
       name: p.name,

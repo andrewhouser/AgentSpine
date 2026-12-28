@@ -111,6 +111,9 @@ const hashOf = (e: EventSpec): string => createHash("sha256").update(JSON.string
 /** Hex is inside the a to v and 0 to 9 that Calendar allows in an id. The same row always gets the same event. */
 export const eventIdOf = (rowKey: string): string => createHash("sha256").update(`agentspine-social:${rowKey}`).digest("hex").slice(0, 40);
 
+/** Whether the Google write sign-in is there. Asked through here because this is the only code outside `src/tools` that may import src/google/write.ts. */
+export { writeSignedIn as googleWriteSignedIn } from "../google/write.ts";
+
 export interface CalendarConfig {
   calendar: string;
 }

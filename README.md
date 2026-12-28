@@ -30,12 +30,22 @@ Neither gate is a prompt the model could be talked out of — both are code.
 ```bash
 npm install
 npm run setup                     # copies .env, policy.json, goals.md, profile.md and inbox-rules.md
-                                  # from their *.example files and adds a DASHBOARD_TOKEN to .env
-# then edit .env (LOCAL_LLM_URL, optional OPENAI_API_KEY, TAVILY_API_KEY), profile.md (who you are,
+                                  # from their *.example files and adds a DASHBOARD_TOKEN to .env.
+                                  # If one model server is running on this machine (Ollama, LM Studio, MLX,
+                                  # llama.cpp or vLLM on its usual port), it puts that in the new .env too
+# then edit .env (LOCAL_LLM_URL if setup found none, optional OPENAI_API_KEY, TAVILY_API_KEY), profile.md (who you are,
 # see "Active memory" below) and policy.json (deny-by-default: turn on what you want)
 npm run web:build                 # build the interface (once; only needed again when web/ changes)
 npm run dashboard                 # http://localhost:8787 — chat, scheduler, API
 ```
+
+The first screen then offers **Test local answer**, until a model has answered once. The same button is under
+**Settings → Models** for every model you have, on the web, the Mac and the iPhone (a cloud one says "Test cloud
+answer", because it spends a few tokens and counts against the caps). It checks three things apart: the host is
+reachable, the model takes chat, and an answer came back, with how long it took and which model gave it. The one that
+fails says what to change. It sends one fixed, made-up question to that model alone: nothing about you, and no other
+model is tried when it fails. If the model host is busy it waits its turn and can be cancelled. `.env` is read only at
+start, so restart after changing it and before trying again.
 
 All of those copies are gitignored, so nothing that makes the install yours is committed. `.env` holds your keys; `policy.json` is what the agent may touch; `profile.md` holds standing facts about
 you and is injected as trusted context on every run, which makes it useful to the assistant
@@ -142,8 +152,11 @@ returns the card (`src/decision-card.ts`).
 
 **Small things on the line** (section 15, R10). For ten minutes after it added or finished a task, or wrote
 or edited a file, Today offers **Undo** (a task is dropped or reopened, a file gets its earlier version back
-or is moved to backups). A thread where the cloud model answered shows a cloud mark, and each turn says Local
-or Cloud. The weekly review is five cards. The Mac menu bar shows the same number as the Dock.
+or is moved to backups). A thread where the cloud model answered shows a cloud mark. Under each reply one line
+says where it ran ("Answered locally", "Answered in the cloud", or "Answered locally, cloud used" when any step or
+helper used the cloud), why the first choice did not answer, and how many sources it has. It opens on what was asked
+for, the last model to run, the time and the tokens. A turn from before the server recorded this says so. While a turn
+runs, a clock counts beside it. The weekly review is five cards. The Mac menu bar shows the same number as the Dock.
 
 **For today, before a 1:1** (section 15, R9). A person's page starts with what to bring: what you owe
 them, oldest first, the questions they raised that nothing has settled, then what they owe you. A 1:1 on
@@ -576,9 +589,19 @@ A format with no converter is skipped with a status naming the exact command tha
 
 **Re-indexing is incremental.** A file is re-read only when its size or timestamp changed;
 files you deleted have their excerpts dropped. That last part is the one that matters — an
-index that keeps answering from a document you removed is worse than no index, because
-nothing in the answer tells you it is stale. *Rebuild all* forces a full re-embed, which is
+index that keeps answering from a document you removed is worse than no index. *Rebuild all* forces a full re-embed, which is
 what you want after changing `EMBEDDINGS_MODEL` — timestamps cannot see that.
+
+**An answer says when it rests on an old copy.** Nothing reindexes by itself, so just before a
+project's excerpts go to the model the server compares each file's size and timestamp with what
+was stored (`src/projects/coverage.ts`; no model, 1.5 seconds at most). If a file the answer used
+has changed or is gone, or its folder can't be read, the answer carries a note with *Reindex and
+ask again* and *Review sources*, on web, iPhone and Mac. The note stays with that answer after a
+reindex, because that answer was still given from the old copy. When nothing matched, the same
+place says what was searched: how many files and meetings, and up to what date. A try that fails
+(a folder unmounted, a permission removed) keeps the date of the last good pass and the old
+excerpts, and the Documents tab says so. A volume that doesn't answer in time reads as "not
+checked".
 
 The important part is how the two kinds of project context enter the prompt, because they
 are not equally trustworthy:
@@ -2641,6 +2664,16 @@ Drafts are unchanged otherwise: nothing is sent.
   > meaning until they are embedded again, so a switch still wants a re-embed (projects: re-index
   > with force). Vectors stored before that date carry no record and are caught only by length.
 
+## What can leave this machine
+
+Settings → **What can leave** (web, iPhone and Mac) lists every way something can go out: each model, search,
+Google, MCP servers, `git push`, posting, notifications, Mail and Messages. Each row says whether it is open now, who
+receives it, what is sent, what holds private material back (or that nothing does), and which setting changes it. A
+cloud model's row lists the kinds of private material you accepted it for, with the dates.
+
+It shows what your settings allow, not what was sent. `GET /api/ways-out` (`src/ways-out.ts`) asks the code that
+enforces each switch, and `test/ways-out.test.mjs` fails when a source file opens a connection that no row covers.
+
 ## Security notes
 
 - **With no `DASHBOARD_TOKEN`** the server binds only to localhost, and since 2026-11-26 it also
@@ -2654,7 +2687,8 @@ Drafts are unchanged otherwise: nothing is sent.
   in a browser, not from curl or the apps; set a token to do it from the apps. Curl and the apps still pass
   everywhere else. With a token set the token is the guard and this steps aside.
 - Cloud is **off** unless `OPENAI_API_KEY` is set. Route private context with
-  `sensitivity:"private"` to guarantee it stays on the local model.
+  `sensitivity:"private"`: it stays on the local model unless you accepted a cloud provider for that kind of material
+  (Settings → Models, off by default).
 - **Cloud token caps.** When the cloud is on, a stuck unattended loop is the one thing that costs
   real money, so you can cap it in tokens (not dollars: a price changes, a token count is measured):
   `CLOUD_TOKENS_PER_DAY`, `CLOUD_TOKENS_PER_MONTH` and `CLOUD_TOKENS_PER_RUN` (the local day and

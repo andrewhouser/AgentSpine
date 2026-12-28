@@ -1,21 +1,23 @@
 import type { TurnSources } from "../../lib/moments.ts";
+import type { ReplyFacts } from "../../lib/privacy.ts";
 import type { RunNoteLike } from "../../lib/runNotes.ts";
-import type { ServedModel } from "../../lib/types.ts";
-import type { Attachment, LiveToolCall, PlanStep, VisionPass } from "../../lib/types.ts";
+import type { AnswerCoverage, Attachment, LiveToolCall, PlanStep, VisionPass } from "../../lib/types.ts";
 
 import { describeActivity } from "../../lib/activity.ts";
-import { turnDetour, turnWhere } from "../../lib/privacy.ts";
+import { roleWords } from "../../lib/privacy.ts";
 import { describeRunNote } from "../../lib/runNotes.ts";
 import { weatherCardOf } from "../../lib/weatherCard.ts";
 import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
 import { AssistantMessage } from "../AssistantMessage/AssistantMessage.tsx";
+import { CoverageNote } from "../CoverageNote/CoverageNote.tsx";
 import { DecisionNote } from "../DecisionNote/DecisionNote.tsx";
 import { DelegationCard } from "../DelegationCard/DelegationCard.tsx";
+import { Elapsed } from "../Elapsed/Elapsed.tsx";
 import { PlanCard } from "../PlanCard/PlanCard.tsx";
 import { ReplyActions } from "../ReplyActions/ReplyActions.tsx";
+import { ReplyFootnote } from "../ReplyFootnote/ReplyFootnote.tsx";
 import { Sources } from "../Sources/Sources.tsx";
 import { ThinkingIndicator } from "../ThinkingIndicator/ThinkingIndicator.tsx";
-import { TierBadge } from "../TierBadge/TierBadge.tsx";
 import { UserMessage } from "../UserMessage/UserMessage.tsx";
 import { VisionNote } from "../VisionNote/VisionNote.tsx";
 import { WeatherCard } from "../WeatherCard/WeatherCard.tsx";
@@ -27,9 +29,13 @@ interface TurnProps {
   confirmations: { id: number; summary: string; tool: string }[];
   /** Persisted turns only: what the assistant had in front of it, and the reply's star. */
   contextUsed?: string[];
+  /** Persisted turns only: whether the files behind it were current, and what was searched when nothing answered. */
+  coverage?: AnswerCoverage | null;
   /** Units this turn delegated to, live or persisted. */
-  delegations?: { actions?: LiveToolCall[]; agent: string; status: null | string; summary: null | string; task: null | string; tier: null | string }[];
+  delegations?: { actions?: LiveToolCall[]; agent: string; status: null | string; summary: null | string; task: null | string; tier: null | string; where?: string }[];
   error: null | string;
+  /** Persisted turns only: what the ledger holds about it, for the line under the reply (section 15, R10). */
+  facts?: ReplyFacts;
   /** "approval" draws the task as the user's decision rather than as a typed message. */
   kind?: null | string;
   live: boolean;
@@ -40,12 +46,16 @@ interface TurnProps {
   onEdit?: () => void;
   /** Send the message again as a new turn. Offered only on a finished turn. */
   onRetry?: () => void;
+  /** Open a project's documents, from a note about them. */
+  onReviewSources?: (projectId: number) => void;
+  /** Open the Trace tab, where each call and its verdict are. */
+  onTrace?: () => void;
   /** Live turns only: the plan card's newest snapshot (src/plan.ts). */
   plan?: PlanStep[];
   projectId?: null | number;
   runId?: number;
-  /** Persisted turns only: what answered it, for the privacy rail (section 15, R10). */
-  served?: null | ServedModel;
+  /** Live turns only: when this device sent it, or when the server started it. The running clock counts from here. */
+  runningSince?: string;
   /** Persisted turns only: what a knowledge answer rested on (section 15, R5). */
   sources?: null | TurnSources;
   starred?: boolean;
@@ -76,18 +86,22 @@ export const Turn = ({
   attachments = [],
   confirmations,
   contextUsed = [],
+  coverage,
   delegations = [],
   error,
+  facts,
   kind = null,
   live,
   notes = [],
   onConfirmationResolved,
   onEdit,
   onRetry,
+  onReviewSources,
+  onTrace,
   plan = [],
   projectId = null,
   runId,
-  served,
+  runningSince,
   sources,
   starred = false,
   startedAt,
@@ -144,6 +158,7 @@ export const Turn = ({
             summary={d.summary}
             task={d.task}
             tier={d.tier}
+            where={d.where}
           />
         ))}
       </div>
@@ -157,25 +172,17 @@ export const Turn = ({
       <>
         {weather && <WeatherCard card={weather} />}
         <AssistantMessage text={summary} />
+        {coverage && <CoverageNote coverage={coverage} onAskAgain={canResend ? onRetry : undefined} onReviewSources={onReviewSources} />}
         {sources && <Sources sources={sources} />}
         {runId !== undefined && !live && !error && (
           <ReplyActions contextUsed={contextUsed} projectId={projectId} runId={runId} starred={starred} />
         )}
-        {(tier || turnWhere(served)) && (
-          <div className={styles.footer}>
-            {tier && <TierBadge reason={tierReason} tier={tier} />}
-            {/* Where it ran (section 15, R10), from what the server recorded. */}
-            {turnWhere(served) && <span className={styles.where}>{turnWhere(served)}</span>}
-            {turnDetour(served) && (
-              <span className={styles.where} title={served?.firstChoice?.why}>
-                {turnDetour(served)}
-              </span>
-            )}
-          </div>
-        )}
       </>
     )}
     {error && <div className={styles.error}>{error}</div>}
+    {facts && <ReplyFootnote facts={facts} onTrace={onTrace} />}
+    {/* Not in the ledger yet, so where it ran is not known here: only what it asked for. */}
+    {!facts && summary && tier && <p className={styles.note}>{`Asked for a model for ${roleWords(tier)}${tierReason ? ` (${tierReason})` : ""}`}</p>}
 
     {/* After the reply, as a chat assistant asks: it says what it wants to do, then the
         buttons. Answering resumes the conversation with the result. */}
@@ -194,6 +201,8 @@ export const Turn = ({
       </p>
     ))}
     {live && !summary && !error && <ThinkingIndicator activity={describeActivity(toolCalls)} step={step} waitingBehind={waitingBehind} />}
+    {/* Outside the line above, so it keeps counting while the reply is being written. */}
+    {live && !error && runningSince && <Elapsed since={runningSince} />}
     </div>
   </article>
   );

@@ -205,6 +205,10 @@ struct TodaySections: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
+            if store.firstRun {
+                FirstRunSection()
+            }
+
             if let board = store.focus {
                 FocusSection(board: board, store: store, open: open)
             }
@@ -1127,6 +1131,138 @@ struct TurnSourcesView: View {
         }
         .padding(.leading, Spine.Space.md)
         .overlay(alignment: .leading) { Rectangle().fill(Spine.Palette.spine).frame(width: 3) }
+    }
+}
+
+/// The one line under a finished turn: where it ran, folded over the details (section 15, R10). Shared by the
+/// iPhone and the Mac, with the web's words (`PrivacyWords`). It opens on a tap, since a phone has no hover.
+/// Approvals are drawn by the thread, never in here: a question must not be folded.
+struct ReplyFootnote: View {
+    let facts: ReplyFacts
+    /// Opens the calls and their verdicts, where a screen keeps them elsewhere (the Mac's Trace tab).
+    var onTrace: (() -> Void)?
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.xs) {
+            Button { open.toggle() } label: {
+                HStack(alignment: .firstTextBaseline, spacing: Spine.Space.xs) {
+                    Text("\(PrivacyWords.replyLine(facts)) · Details")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").imageScale(.small)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? "Hides the details" : "Shows the details")
+            if open {
+                ForEach(PrivacyWords.replyDetails(facts)) { row in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.label)
+                        Text(row.value)
+                            .foregroundStyle(Spine.Palette.textDim)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+                if let onTrace, facts.tools > 0 {
+                    Button("See each call and its verdict", action: onTrace)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Spine.Palette.accent)
+                }
+            }
+        }
+        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+        .foregroundStyle(Spine.Palette.textFaint)
+    }
+}
+
+/// Under an answer: the files it rests on that changed or went missing before it was given, and what
+/// was searched when nothing answered. The words are the server's; the web's copy is CoverageNote.tsx.
+///
+/// Reindexing does not clear the warning, on purpose: this answer was still given from the old copy.
+/// It asks again only when something was actually read, or the same warning would come back.
+struct CoverageNoteView: View {
+    let coverage: AnswerCoverage
+    /// Sends the question again; nil where that cannot work.
+    var onAskAgain: (() -> Void)?
+    @State private var busy = false
+    @State private var note: String?
+    @State private var reviewing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.sm) {
+            if !coverage.warnings.isEmpty {
+                VStack(alignment: .leading, spacing: Spine.Space.sm) {
+                    ForEach(coverage.warnings, id: \.self) { line in
+                        Text(line)
+                            .foregroundStyle(Spine.Palette.warn)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: Spine.Space.md) {
+                        if !coverage.refresh.isEmpty {
+                            Button(busy ? "Reindexing…" : onAskAgain == nil ? "Reindex" : "Reindex and ask again") {
+                                Task { await reindex() }
+                            }
+                            .disabled(busy)
+                        }
+                        if coverage.projectId != nil {
+                            Button("Review sources") { reviewing = true }
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .tint(Spine.Palette.accent)
+                    if let note { Text(note).foregroundStyle(Spine.Palette.textDim) }
+                }
+                .padding(Spine.Space.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Spine.Palette.warnSoft, in: RoundedRectangle(cornerRadius: Spine.Radius.sm))
+            }
+            ForEach(coverage.searched, id: \.self) { line in
+                Text(line)
+                    .foregroundStyle(Spine.Palette.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("What this answer rests on")
+        // A sheet, not a push: the Mac's thread pane and thread window have no navigation stack to push onto.
+        .sheet(isPresented: $reviewing) {
+            if let project = coverage.projectId {
+                NavigationStack {
+                    ProjectDetailView(projectID: project, opensDocuments: true)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { reviewing = false } } }
+                }
+                #if os(macOS)
+                .frame(minWidth: 560, minHeight: 560)
+                #endif
+            }
+        }
+    }
+
+    private func reindex() async {
+        busy = true
+        note = nil
+        var read = 0
+        var problem = ""
+        for source in coverage.refresh {
+            do {
+                let result = try await APIClient.shared.reindexSource(projectID: source.projectId, sourceID: source.sourceId)
+                if let error = result.error { problem = error } else { read += 1 }
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+        busy = false
+        if read == 0 {
+            note = "Still can't be read: \(problem)"
+        } else if let onAskAgain {
+            onAskAgain()
+        } else {
+            note = "Reindexed. Ask again to use the current files."
+        }
     }
 }
 

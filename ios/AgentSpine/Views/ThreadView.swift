@@ -31,6 +31,8 @@ struct ThreadView: View {
     /// A stop was asked for and the turn has not ended yet; keeps a second tap from re-sending it.
     @State private var isStopping = false
     @State private var liveTask: String?
+    /// When this phone sent the turn in flight; nil when it was started elsewhere.
+    @State private var liveSentAt: Date?
     @State private var picked: [PhotosPickerItem] = []
     /// Uploaded and waiting to be sent with the next message. Uploading happens when the
     /// photo is chosen, not on send, so picking three and then writing a question does not
@@ -81,7 +83,7 @@ struct ThreadView: View {
                     }
 
                     if showsLiveTurn {
-                        LiveTurnView(task: liveTask ?? "", isDecision: liveIsDecision, stream: stream)
+                        LiveTurnView(task: liveTask ?? "", isDecision: liveIsDecision, stream: stream, since: liveSince)
                             .id("live")
                         ForEach(liveConfirmations) { confirmation in
                             ApprovalCard(confirmation: confirmation, answerable: cachedAt == nil) { await afterDecision() }
@@ -229,6 +231,9 @@ struct ThreadView: View {
         guard let live = stream.runID else { return nil }
         return thread?.turns.first { $0.id == live }
     }
+
+    /// From the moment of sending when this phone sent it: the server restarts a queued run's own start time.
+    private var liveSince: Date? { liveSentAt ?? SpineDate.parse(liveLedgerTurn?.started) }
 
     /// Open questions the live turn has raised so far.
     private var liveConfirmations: [Confirmation] { liveLedgerTurn?.confirmations ?? [] }
@@ -711,6 +716,7 @@ struct ThreadView: View {
             // Without this, reopening the app during a long run shows a thread that looks stuck.
             if !stream.isLive, let running = fresh.turns.last, running.isRunning {
                 liveTask = running.task
+                liveSentAt = nil
                 stream.start(runID: running.id)
             }
         } catch {
@@ -765,6 +771,7 @@ struct ThreadView: View {
         do {
             let started = try await APIClient.shared.send(message: task, to: conversationID, attachmentIDs: [])
             liveTask = task
+            liveSentAt = Date()
             stream.start(runID: started.runID)
             composerError = nil
         } catch {
@@ -818,6 +825,7 @@ struct ThreadView: View {
             // The server answers an image with no words as "What is this?", so the live
             // turn should say that rather than show an empty bubble.
             liveTask = task.isEmpty ? "What is this?" : task
+            liveSentAt = Date()
             stream.start(runID: started.runID)
             composerError = nil
             // Typed or spoken: with the switch on, this reply is read aloud and the microphone
@@ -919,20 +927,12 @@ struct TurnView: View {
                     .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
                     .foregroundStyle(Spine.Palette.danger)
             }
+            if let coverage = turn.coverage, turn.summary?.isEmpty == false {
+                CoverageNoteView(coverage: coverage, onAskAgain: onRetry)
+            }
 
             HStack(spacing: 6) {
                 Text(SpineDate.timeOfDay(turn.started))
-                if let tier = turn.tier { Text("·"); Text(tier) }
-                // Where it ran (section 15, R10), from what the server recorded.
-                let whereRan = PrivacyWords.turnWhere(cloud: turn.served?.cloud, via: turn.served?.via)
-                if !whereRan.isEmpty { Text("·"); Text(whereRan) }
-                // When the first-choice model did not answer, one quiet line says so (PLATFORM section 7, M1.5).
-                let detour = PrivacyWords.turnDetour(reason: turn.served?.firstChoice?.reason)
-                if !whereRan.isEmpty, !detour.isEmpty { Text("·"); Text(detour) }
-                if !turn.actions.isEmpty {
-                    Text("·")
-                    Text("\(turn.actions.count) tool call\(turn.actions.count == 1 ? "" : "s")")
-                }
                 if let summary = turn.summary, !summary.isEmpty {
                     Spacer()
                     Menu {
@@ -952,6 +952,9 @@ struct TurnView: View {
             }
             .font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2))
             .foregroundStyle(Spine.Palette.textFaint)
+
+            // Where it ran (section 15, R10). A turn still running has not been answered anywhere yet.
+            if !turn.isRunning { ReplyFootnote(facts: turn.replyFacts) }
 
             if let notice {
                 Text(notice).font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption)).foregroundStyle(Spine.Palette.textDim)
@@ -1038,7 +1041,8 @@ struct DelegationRow: View {
                     Image(systemName: "arrow.triangle.branch")
                         .foregroundStyle(.purple)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(child.agent ?? "subagent")
+                        let ran = PrivacyWords.servedWhere(cloud: child.served?.cloud, via: child.served?.via)
+                        Text([child.agent ?? "subagent", ran].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption).weight(.semibold))
                         if let task = child.task {
                             Text(task).font(SpineFont.sans(Spine.TypeSize.caption - 1, relativeTo: .caption2)).foregroundStyle(Spine.Palette.textDim).lineLimit(1)

@@ -412,9 +412,12 @@ export interface IngestResult {
 export interface ProjectSource {
   chunk_count: number;
   file_count: number;
+  /** Its state in words, checked against the disk by the server (src/projects/coverage.ts). Absent from an older server. */
+  health?: { text: string; tone: "bad" | "good" | "warn" };
   id: number;
   /** `path` for an indexed directory, `meeting` for a transcript. */
   kind: string;
+  /** The last pass that read it; a try that failed leaves this alone. */
   last_indexed: null | string;
   ref: string;
   status: null | string;
@@ -607,6 +610,8 @@ export interface ChildRun {
   actions: Action[];
   agent: null | string;
   id: number;
+  /** What answered this helper's own model calls. Null when not recorded; absent from an older server. */
+  served?: null | ServedModel;
   status: string;
   summary: null | string;
   task: null | string;
@@ -1020,6 +1025,30 @@ export interface ServedModel {
   via: "cloud" | "local";
 }
 
+/** One way something can leave this machine (src/ways-out.ts). */
+export interface WayRow {
+  /** A cloud model only: the kinds of private material a person accepted it for, and since when. */
+  accepted?: { at: null | string; kind: string; label: string }[];
+  change: string;
+  credential: "not set" | "set" | null;
+  id: string;
+  name: string;
+  on: boolean;
+  place: "outside" | "yours";
+  sends: string;
+  stops: string;
+  to: string;
+  why?: string;
+}
+
+/** GET /api/ways-out. `open` counts the rows that are on and go outside. */
+export interface WaysOut {
+  generated: string;
+  groups: { label: string; rows: WayRow[] }[];
+  limits: string[];
+  open: number;
+}
+
 /** Model calls and tokens for a turn and the child runs it started. A call with no reported usage adds none. */
 export interface RunUsage {
   byModel: { calls: number; completionTokens: number; model: string; ms: number; promptTokens: number; tier: null | string }[];
@@ -1029,6 +1058,16 @@ export interface RunUsage {
   /** Time spent on calls that reported output tokens. Absent from a server older than this field. */
   reportedMs?: number;
   unreported: number;
+}
+
+/** Whether the files behind an answer were current, and what was searched when nothing answered (src/projects/coverage.ts). */
+export interface AnswerCoverage {
+  /** The project whose documents page holds the sources, when there is one. */
+  projectId: null | number;
+  /** Sources a reindex might put right. */
+  refresh: { projectId: number; sourceId: number }[];
+  searched: string[];
+  warnings: string[];
 }
 
 export interface Turn {
@@ -1041,6 +1080,7 @@ export interface Turn {
   confirmations: Confirmation[];
   /** What the assistant had in front of it for this turn (short labels). */
   contextUsed?: string[];
+  coverage?: AnswerCoverage | null;
   finished: null | string;
   id: number;
   /** "chat" for a message the user typed; "approval" for the turn their decision resumed. */
@@ -1660,6 +1700,8 @@ export interface SpineAhead {
 export interface Spine extends Today {
   ahead: SpineAhead[];
   calendarAsOf: null | string;
+  /** Present, and true, only until a model has answered this install once: Today then offers the provider test. */
+  firstRun?: boolean;
   /** A meeting recording now, which the line opens (section 15, R4). */
   live?: { elapsedMs: number; meetingId: number; title: string } | null;
   /** Reversible actions from the last few minutes that can be taken back (section 15, R10). */
@@ -1725,7 +1767,28 @@ export interface ProviderRow {
   lease?: { held: boolean; pool: string; slots: number } | null;
   model: string;
   state: "broken" | "cooling" | "ready";
+  /** The last test a person ran since the server started, or the one going now. */
+  test?: ProviderTestResult;
   why?: string;
+}
+
+/** One step of a provider test. The server writes `label`, `says` and `remedy` (src/provider-test.ts). */
+export interface ProviderTestStep {
+  key: "answer" | "host" | "model";
+  label: string;
+  remedy?: string;
+  says: string;
+  state: "failed" | "ok" | "running" | "todo" | "unknown" | "waiting";
+}
+
+export interface ProviderTestResult {
+  at: string;
+  note?: string;
+  provider: string;
+  /** What the model said, clipped. Shown as plain text. */
+  reply?: string;
+  state: "cancelled" | "failed" | "passed" | "running" | "waiting";
+  steps: ProviderTestStep[];
 }
 
 export interface ProvidersView {
