@@ -145,6 +145,7 @@ if (!swiftc) {
     fs.writeFileSync(
       path.join(tmp, "main.swift"),
       [
+        "import Foundation",
         ...threads.map((t) => `print(PrivacyWords.threadWhere(localOnly: ${opt(t.local_only)}, projectID: ${opt(t.project_id)}, ranCloud: ${opt(t.ran_cloud)}))`),
         ...helpers.map((t) => `print(PrivacyWords.servedWhere(cloud: ${opt(t?.cloud)}, via: ${opt(t?.via)}))`),
         ...reasons.map((r) => `print(PrivacyWords.turnDetour(reason: ${opt(r)}))`),
