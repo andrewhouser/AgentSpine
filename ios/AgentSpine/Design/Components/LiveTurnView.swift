@@ -15,6 +15,8 @@ struct LiveTurnView: View {
     let task: String
     var isDecision = false
     let stream: RunStream
+    /// When this device sent it, or the server started it; the running clock counts from here.
+    var since: Date?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -47,6 +49,7 @@ struct LiveTurnView: View {
                 }
                 MarkdownText(summary)
             }
+            if stream.isLive { LiveClock(since: since) }
             if case .failed(let message) = stream.phase {
                 Text(message).font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote)).foregroundStyle(Spine.Palette.danger)
             }
@@ -87,6 +90,25 @@ struct LiveTurnView: View {
             .foregroundStyle(Spine.Palette.textDim)
         case .failed, .finished, .idle:
             EmptyView()
+        }
+    }
+}
+
+/// The running clock on a live turn, shared by both apps (web: `Elapsed`). The local model can take a minute before
+/// its first word, and a clock that moves is the difference between slow and stuck. Counted from the start time, so
+/// it is right again after the app was in the background.
+struct LiveClock: View {
+    let since: Date?
+
+    var body: some View {
+        if let since {
+            TimelineView(.periodic(from: since, by: 1)) { context in
+                Text(PrivacyWords.elapsedWords(context.date.timeIntervalSince(since)))
+                    .monospacedDigit()
+            }
+            .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+            .foregroundStyle(Spine.Palette.textFaint)
+            .accessibilityLabel("Time so far")
         }
     }
 }

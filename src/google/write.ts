@@ -33,6 +33,9 @@ import { GoogleAuthError } from "./client.ts";
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 const CAL = "https://www.googleapis.com/calendar/v3/calendars";
 
+/** Whether the write sign-in was ever done. For the "What can leave" page, which must not read the token itself. */
+export const writeSignedIn = (): boolean => fs.existsSync(GOOGLE_WRITE_TOKEN_PATH);
+
 const accessToken = async (): Promise<string> => {
   const creds = loadGoogleCreds();
   if (!creds) throw new GoogleAuthError("Google client credentials not found.");

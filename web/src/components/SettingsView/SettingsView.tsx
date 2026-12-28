@@ -29,6 +29,7 @@ import { PolicyProposals } from "../PolicyProposals/PolicyProposals.tsx";
 import { ProvidersPanel } from "../ProvidersPanel/ProvidersPanel.tsx";
 import { RecipesPanel } from "../RecipesPanel/RecipesPanel.tsx";
 import { StylesPanel } from "../StylesPanel/StylesPanel.tsx";
+import { WaysOutPanel } from "../WaysOutPanel/WaysOutPanel.tsx";
 import { WeeklyReviewPanel } from "../WeeklyReviewPanel/WeeklyReviewPanel.tsx";
 import styles from "./SettingsView.module.css";
 
@@ -64,6 +65,7 @@ const TABS = [
   // What each feature knows about you (M3.9): beside the dials, since both replace lines once kept in .env.
   { id: "features", label: "Features" },
   { id: "models", label: "Models" },
+  { id: "ways-out", label: "What can leave" },
   { id: "general", label: "General" },
   { id: "projects", label: "Projects" },
   { id: "memory", label: "Memory" },
@@ -570,6 +572,7 @@ export const SettingsView = ({ onOpenRun, projects }: { onOpenRun: (id: number) 
       {tab === "dials" && <DialsPanel />}
       {tab === "features" && <FeatureSettingsPanel />}
       {tab === "models" && <ProvidersPanel />}
+      {tab === "ways-out" && <WaysOutPanel />}
       {tab === "menu" && <NavOrderPanel />}
 
       {tab === "system" && (

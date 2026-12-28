@@ -22,6 +22,9 @@ export interface TickDeps {
   policy: Policy;
 }
 
+/** Whether a token is stored, for the "What can leave" page. */
+export const hasToken = (): boolean => tokenState().present;
+
 /** The token's state in one line, for a person. Never the token. */
 export const tokenLine = (now: Date = new Date()): string => {
   const t = tokenState(now);

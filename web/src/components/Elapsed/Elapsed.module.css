@@ -1,0 +1,7 @@
+.elapsed {
+  color: var(--text-faint);
+  display: block;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0;
+}

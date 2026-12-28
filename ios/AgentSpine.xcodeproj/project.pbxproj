@@ -106,6 +106,7 @@
 				Views/StudyView.swift,
 				Views/TasksView.swift,
 				Views/ThreadInspectorView.swift,
+				Views/WaysOutView.swift,
 			);
 			target = 36D8177030AE5E1E007D6CFE /* AgentSpine Mac */;
 		};

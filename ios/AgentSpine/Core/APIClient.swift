@@ -1269,6 +1269,11 @@ final class APIClient {
         try await send(request("/api/providers"), as: ProvidersView.self)
     }
 
+    /// Every way something can leave the server's machine, under the settings as they are now.
+    func waysOut() async throws -> WaysOut {
+        try await send(request("/api/ways-out"), as: WaysOut.self)
+    }
+
     /// Say a broken provider is fixed, so it is tried again. Answers with the whole view.
     func clearProvider(_ id: String) async throws -> ProvidersView {
         try await send(jsonRequest("/api/providers/\(id)/clear", method: "POST", body: [:]), as: ProvidersView.self)

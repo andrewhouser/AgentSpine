@@ -85,6 +85,7 @@ import {
 import { describeTiers, PROVIDERS, tierConfig, visionConfigured } from "./tiers.ts";
 import { clearProvider } from "./provider-state.ts";
 import { providersView } from "./provider-view.ts";
+import { waysOut } from "./ways-out.ts";
 import type { Tier } from "./tiers.ts";
 import { hasEnded, replay, subscribe } from "./events.ts";
 import type { RunEvent } from "./events.ts";
@@ -111,15 +112,15 @@ import { runWeeklyLearners } from "./learn/weekly.ts";
 import { deleteVoice, dismissSuggestion, listVoices } from "./meetings/voiceprints.ts";
 import { VOICEPRINTS_ENABLED } from "./config.ts";
 import { answerAfterCheck, openAfterChecks, queueRestore, scheduleHistory } from "./learn/versions.ts";
-import { tick as instagramTick } from "./instagram/index.ts";
-import { credentialLine as socialCredentialLine, tick as socialTick } from "./social/index.ts";
+import { hasToken as instagramHasToken, tick as instagramTick } from "./instagram/index.ts";
+import { credentialLine as socialCredentialLine, hasCredential as socialHasCredential, tick as socialTick } from "./social/index.ts";
 import { editPost as editSocialPost, maxFileBytes as socialMaxFileBytes } from "./social/edit.ts";
 import { plannedPosts } from "./social/planned.ts";
 import * as socialQueue from "./social/queue.ts";
 import { CALENDAR_SYNC, CLOSED_ON_SCREEN, PLATFORMS as SOCIAL_PLATFORMS } from "./social/rules.ts";
 import type { Platform as SocialPlatform } from "./social/rules.ts";
 import { modeOf as socialModeOf } from "./social/runner.ts";
-import { createCalendarSync, reportLine as socialCalendarLine } from "./social/calendar.ts";
+import { createCalendarSync, googleWriteSignedIn, reportLine as socialCalendarLine, configOf as socialCalendarConfig } from "./social/calendar.ts";
 import * as igEdit from "./instagram/edit.ts";
 import * as igMedia from "./instagram/media.ts";
 import { COVER_MAX_BYTES as IG_COVER_MAX_BYTES, MAX_BYTES_BY_SURFACE as IG_MAX_BYTES, MEDIA_SWEEP_EVERY_MS, MEDIA_SWEEP_FIRST_MS } from "./instagram/rules.ts";
@@ -739,6 +740,14 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
             actions: store.listActions(c.id),
             agent: c.agent,
             id: c.id,
+            // Where the helper's own model calls ran: a reply answered here can still have used the cloud through one.
+            served: (() => {
+              try {
+                return c.served ? JSON.parse(c.served) : null;
+              } catch {
+                return null;
+              }
+            })(),
             status: c.status,
             summary: c.note,
             task: c.task,
@@ -2687,6 +2696,24 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
         clearProvider(seg[2]);
         return sendJson(res, 200, providersView());
       }
+    }
+
+    // /api/ways-out: every way something can leave this machine, as the settings stand (src/ways-out.ts). Read-only, no key in it.
+    if (m === "GET" && seg[1] === "ways-out" && seg.length === 2) {
+      const calendar = socialCalendarConfig(loadPolicy());
+      return sendJson(
+        res,
+        200,
+        waysOut({
+          blueskySession: socialHasCredential("bluesky"),
+          calendar: "config" in calendar ? calendar.config.calendar : null,
+          dashboard: { host: HOST, token: TOKEN !== "" },
+          googleWrite: googleWriteSignedIn(),
+          instagramToken: instagramHasToken(),
+          mediaEndpoint: igMedia.readStore()?.endpoint ?? null,
+          threadsToken: socialHasCredential("threads"),
+        }),
+      );
     }
 
     /*

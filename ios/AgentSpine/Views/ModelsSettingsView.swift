@@ -50,7 +50,7 @@ struct ModelsSettingsView: View {
             } header: {
                 Text("Models")
             } footer: {
-                Text("Where the assistant's thinking happens. A model on your machine can see anything; a cloud model never gets private material (mail, meetings, files, your projects). When one is at its limit the next in line answers, and the reply says so. These come from .env on the server.")
+                Text("Where the assistant's thinking happens. A model on your machine can see anything; a cloud model gets no private material (mail, meetings, files, your projects) unless you accept it above, one kind at a time. When one is at its limit the next in line answers, and the reply says so. These come from .env on the server.")
             }
             Section {
                 ForEach(ProvidersView.roles, id: \.key) { role in

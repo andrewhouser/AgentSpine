@@ -147,6 +147,8 @@ struct ChildRun: Codable, Identifiable, Hashable {
     let actions: [Action]
     let agent: String?
     let id: Int
+    /// What answered this helper's own model calls; nil when not recorded, and from older servers.
+    let served: ServedModel?
     let status: String
     let summary: String?
     let task: String?
@@ -3392,11 +3394,6 @@ enum PrivacyWords {
         localOnly == 1 || projectID != nil ? "Local only" : ranCloud == 1 ? "Cloud used" : "Local so far"
     }
 
-    static func turnWhere(cloud: Bool?, via: String?) -> String {
-        guard let cloud, let via else { return "" }
-        return cloud || via == "cloud" ? "Cloud" : "Local"
-    }
-
     /// The quiet line when a turn's first-choice model did not answer; "" when it did. Mirrors `turnDetour`.
     static func turnDetour(reason: String?) -> String {
         switch reason {
@@ -3407,6 +3404,213 @@ enum PrivacyWords {
         default: return "stayed where this run moved"
         }
     }
+
+    /// The kind of model a turn asked for, in the words Settings, Models uses.
+    static func roleWords(_ tier: String) -> String {
+        switch tier {
+        case "deep": return "hard questions"
+        case "fast": return "quick steps"
+        case "standard": return "most work"
+        case "vision": return "pictures"
+        default: return tier
+        }
+    }
+
+    /// "12s", "1m 05s", "1h 02m": the running clock on a live turn, and how long a finished one took.
+    static func elapsedWords(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds.rounded(.down)))
+        func pad(_ n: Int) -> String { n < 10 ? "0\(n)" : "\(n)" }
+        if s < 60 { return "\(s)s" }
+        if s < 3600 { return "\(s / 60)m \(pad(s % 60))s" }
+        return "\(s / 3600)h \(pad(s % 3600 / 60))m"
+    }
+
+    /// A helper's row: where it ran, or "" when that was not recorded.
+    static func servedWhere(cloud: Bool?, via: String?) -> String {
+        guard let cloud, let via else { return "" }
+        return via == "cloud" ? "ran in the cloud" : cloud ? "ran locally, cloud used" : "ran locally"
+    }
+
+    /// The one line under a reply: where it ran, never the role asked for beside it. Cloud use is never dropped.
+    static func replyLine(_ f: ReplyFacts) -> String {
+        let did = f.answered ? "Answered" : "Ran"
+        let cloud = f.usedCloud ? ", cloud used" : ""
+        let place: String
+        if let served = f.served {
+            place = served.via == "cloud" ? "\(did) in the cloud" : "\(did) locally\(cloud)"
+        } else {
+            place = "Where it ran was not recorded\(cloud)"
+        }
+        let sources = f.citations > 0 ? count(f.citations, "source") : ""
+        return [place, turnDetour(reason: f.served?.firstChoice?.reason), sources].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// What opens under the line. A fact that was not recorded is left out or said to be missing, never guessed.
+    static func replyDetails(_ f: ReplyFacts) -> [ReplyDetail] {
+        var rows: [ReplyDetail] = []
+        func add(_ label: String, _ value: String) { rows.append(ReplyDetail(label: label, value: value)) }
+        if f.citations > 0 { add("Sources", "\(count(f.citations, "passage")), shown with the reply") }
+        if !f.context.isEmpty { add("Also in front of it", f.context.joined(separator: "; ")) }
+        if let tier = f.tier, !tier.isEmpty { add("Asked for", "a model for \(roleWords(tier))") }
+        if let served = f.served {
+            add("Last model to run", "\(served.model), \(served.via == "cloud" ? "in the cloud" : "on your own hardware")")
+            if let first = served.firstChoice {
+                let why = first.why.map { $0.isEmpty ? "" : " (\($0))" } ?? ""
+                add("First choice", "\(first.provider): \(turnDetour(reason: first.reason))\(why)")
+            }
+        }
+        let unknown = f.helpers.filter { $0 == nil }.count
+        if f.usedCloud {
+            add("Cloud model", "Used for at least one step")
+        } else if f.served == nil {
+            add("Cloud model", "Not recorded for this turn")
+        } else if unknown > 0 {
+            add("Cloud model", "Not used by this turn, and not recorded for \(count(unknown, "helper"))")
+        } else {
+            add("Cloud model", "Not used")
+        }
+        if let seconds = f.seconds { add("Time", elapsedWords(seconds)) }
+        if let t = f.tokens {
+            add("Tokens", "\(t.unreported > 0 ? "at least " : "")\(grouped(t.input)) in, \(grouped(t.output)) out")
+        }
+        if f.tools > 0 {
+            add("Tools", "\(count(f.tools, "call")). This line is about the model: a tool, such as web search, can send something out by itself")
+        }
+        return rows
+    }
+
+    private static func count(_ n: Int, _ one: String) -> String { "\(n) \(one)\(n == 1 ? "" : "s")" }
+
+    /// 12345 as "12,345", the same on every device whatever its region.
+    private static func grouped(_ n: Int) -> String {
+        var out = ""
+        for (i, digit) in String(n).reversed().enumerated() {
+            if i > 0, i % 3 == 0 { out.append(",") }
+            out.append(digit)
+        }
+        return String(out.reversed())
+    }
+}
+
+struct ReplyDetail: Codable, Hashable, Identifiable {
+    let label: String
+    let value: String
+    var id: String { label }
+}
+
+/// What the ledger holds about one finished turn, for the line under its reply. The same fields as the web's
+/// `ReplyFacts`; the test decodes one set of them on both sides. `Turn.replyFacts` fills it in.
+struct ReplyFacts: Codable {
+    struct First: Codable {
+        let provider: String
+        let reason: String
+        let why: String?
+    }
+
+    struct Served: Codable {
+        let cloud: Bool
+        let firstChoice: First?
+        let model: String
+        let via: String
+    }
+
+    struct Tokens: Codable {
+        let input: Int
+        let output: Int
+        let unreported: Int
+    }
+
+    /// False for a turn that failed or ended with no reply: it ran, but nothing was "answered".
+    let answered: Bool
+    let citations: Int
+    let context: [String]
+    /// One per helper it delegated to: whether that helper used the cloud, nil when not recorded.
+    let helpers: [Bool?]
+    let seconds: Double?
+    /// Nil for a turn from before the server recorded what answered.
+    let served: Served?
+    /// The role asked for, which is not where it ran.
+    let tier: String?
+    let tokens: Tokens?
+    let tools: Int
+
+    var usedCloud: Bool { served?.cloud == true || served?.via == "cloud" || helpers.contains(true) }
+}
+
+// MARK: - Reply facts from a turn
+
+extension Turn {
+    /// The same reading of a turn as the web's `replyFacts`.
+    var replyFacts: ReplyFacts {
+        var took: Double?
+        if let end = SpineDate.parse(finished), let start = SpineDate.parse(started), end >= start {
+            took = end.timeIntervalSince(start)
+        }
+        return ReplyFacts(
+            answered: status != "failed" && !(summary ?? "").isEmpty,
+            citations: sources?.claims.count ?? 0,
+            context: contextUsed ?? [],
+            helpers: children.map { child in child.served.map { $0.cloud || $0.via == "cloud" } },
+            seconds: took,
+            served: served.map { s in
+                ReplyFacts.Served(
+                    cloud: s.cloud,
+                    firstChoice: s.firstChoice.map { ReplyFacts.First(provider: $0.provider, reason: $0.reason, why: $0.why) },
+                    model: s.model,
+                    via: s.via
+                )
+            },
+            tier: tier,
+            // No tokens at all means nothing was reported, which is not the same as none spent.
+            tokens: usage.flatMap { u in
+                u.promptTokens + u.completionTokens > 0
+                    ? ReplyFacts.Tokens(input: u.promptTokens, output: u.completionTokens, unreported: u.unreported)
+                    : nil
+            },
+            tools: actions.count
+        )
+    }
+}
+
+// MARK: - What can leave (Settings → What can leave)
+
+/// One way something can leave the server's machine, as `GET /api/ways-out` reports it (src/ways-out.ts).
+struct WayRow: Codable, Hashable, Identifiable {
+    struct Accepted: Codable, Hashable {
+        let at: String?
+        let kind: String
+        let label: String
+    }
+
+    /// A cloud model only: the kinds of private material a person accepted it for.
+    let accepted: [Accepted]?
+    let change: String
+    /// "set" or "not set"; nil when it needs none.
+    let credential: String?
+    let id: String
+    let name: String
+    let on: Bool
+    /// "outside" or "yours".
+    let place: String
+    let sends: String
+    let stops: String
+    let to: String
+    let why: String?
+
+    var isOutside: Bool { place == "outside" }
+}
+
+struct WaysOut: Codable, Hashable {
+    struct Group: Codable, Hashable {
+        let label: String
+        let rows: [WayRow]
+    }
+
+    let generated: String
+    let groups: [Group]
+    let limits: [String]
+    /// Rows that are on and go outside.
+    let open: Int
 }
 
 // MARK: - Model providers (Settings → Models)

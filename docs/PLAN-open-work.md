@@ -1596,7 +1596,7 @@ This comes first because it stands alone and gives you the cloud harness soonest
   `POST /api/providers/:id/clear` (`src/provider-view.ts`: each provider's class, model and host, never a key, its
   state, and each role's order for ordinary and private work), and Settings → Models on the web, which shows them
   and clears a broken one. Built 2026-12-13, compile only, not yet run on a device: Settings → Models on the Mac and iPhone
-  (`ModelsSettingsView`) and the quiet line beside "Local"/"Cloud" on a reply there (web: from
+  (`ModelsSettingsView`) and the quiet line under a reply there (web: from
   `runs.served.firstChoice`, "first choice at its limit"). Acceptance per kind, built 2026-12-13: under each cloud
   provider, six switches with the date each was turned on, saying what never goes whatever is on (a marked
   project, an unfiled meeting, reflection and the learners), on the web, Mac and iPhone; checked on the web

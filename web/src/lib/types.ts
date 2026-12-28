@@ -601,6 +601,8 @@ export interface ChildRun {
   actions: Action[];
   agent: null | string;
   id: number;
+  /** What answered this helper's own model calls. Null when not recorded; absent from an older server. */
+  served?: null | ServedModel;
   status: string;
   summary: null | string;
   task: null | string;
@@ -1012,6 +1014,30 @@ export interface ServedModel {
   model: string;
   tier: string;
   via: "cloud" | "local";
+}
+
+/** One way something can leave this machine (src/ways-out.ts). */
+export interface WayRow {
+  /** A cloud model only: the kinds of private material a person accepted it for, and since when. */
+  accepted?: { at: null | string; kind: string; label: string }[];
+  change: string;
+  credential: "not set" | "set" | null;
+  id: string;
+  name: string;
+  on: boolean;
+  place: "outside" | "yours";
+  sends: string;
+  stops: string;
+  to: string;
+  why?: string;
+}
+
+/** GET /api/ways-out. `open` counts the rows that are on and go outside. */
+export interface WaysOut {
+  generated: string;
+  groups: { label: string; rows: WayRow[] }[];
+  limits: string[];
+  open: number;
 }
 
 /** Model calls and tokens for a turn and the child runs it started. A call with no reported usage adds none. */

@@ -142,8 +142,11 @@ returns the card (`src/decision-card.ts`).
 
 **Small things on the line** (section 15, R10). For ten minutes after it added or finished a task, or wrote
 or edited a file, Today offers **Undo** (a task is dropped or reopened, a file gets its earlier version back
-or is moved to backups). A thread where the cloud model answered shows a cloud mark, and each turn says Local
-or Cloud. The weekly review is five cards. The Mac menu bar shows the same number as the Dock.
+or is moved to backups). A thread where the cloud model answered shows a cloud mark. Under each reply one line
+says where it ran ("Answered locally", "Answered in the cloud", or "Answered locally, cloud used" when any step or
+helper used the cloud), why the first choice did not answer, and how many sources it has. It opens on what was asked
+for, the last model to run, the time and the tokens. A turn from before the server recorded this says so. While a turn
+runs, a clock counts beside it. The weekly review is five cards. The Mac menu bar shows the same number as the Dock.
 
 **For today, before a 1:1** (section 15, R9). A person's page starts with what to bring: what you owe
 them, oldest first, the questions they raised that nothing has settled, then what they owe you. A 1:1 on
@@ -2628,6 +2631,16 @@ Drafts are unchanged otherwise: nothing is sent.
   > meaning until they are embedded again, so a switch still wants a re-embed (projects: re-index
   > with force). Vectors stored before that date carry no record and are caught only by length.
 
+## What can leave this machine
+
+Settings → **What can leave** (web, iPhone and Mac) lists every way something can go out: each model, search,
+Google, MCP servers, `git push`, posting, notifications, Mail and Messages. Each row says whether it is open now, who
+receives it, what is sent, what holds private material back (or that nothing does), and which setting changes it. A
+cloud model's row lists the kinds of private material you accepted it for, with the dates.
+
+It shows what your settings allow, not what was sent. `GET /api/ways-out` (`src/ways-out.ts`) asks the code that
+enforces each switch, and `test/ways-out.test.mjs` fails when a source file opens a connection that no row covers.
+
 ## Security notes
 
 - **With no `DASHBOARD_TOKEN`** the server binds only to localhost, and since 2026-11-26 it also
@@ -2641,7 +2654,8 @@ Drafts are unchanged otherwise: nothing is sent.
   in a browser, not from curl or the apps; set a token to do it from the apps. Curl and the apps still pass
   everywhere else. With a token set the token is the guard and this steps aside.
 - Cloud is **off** unless `OPENAI_API_KEY` is set. Route private context with
-  `sensitivity:"private"` to guarantee it stays on the local model.
+  `sensitivity:"private"`: it stays on the local model unless you accepted a cloud provider for that kind of material
+  (Settings → Models, off by default).
 - **Cloud token caps.** When the cloud is on, a stuck unattended loop is the one thing that costs
   real money, so you can cap it in tokens (not dollars: a price changes, a token count is measured):
   `CLOUD_TOKENS_PER_DAY`, `CLOUD_TOKENS_PER_MONTH` and `CLOUD_TOKENS_PER_RUN` (the local day and

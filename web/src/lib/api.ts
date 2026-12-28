@@ -102,6 +102,7 @@ import type {
   VisionStatus,
   VoiceStatus,
   WakeResult,
+  WaysOut,
   WritingStyle,
 } from "./types.ts";
 import type { WhisperList, WhisperMark } from "./whispers.ts";
@@ -837,5 +838,7 @@ export const api = {
   voiceStatus: () => request<VoiceStatus>("/api/voice"),
   /** One spoken reply's time to its first sound (src/senses/voice-timings.ts). */
   voiceTiming: (t: { client: "web"; ms: number; streamed: boolean; typed: boolean }) => post<{ ok: boolean }>("/api/voice/timing", t),
+  /** Every way something can leave this machine, under the settings as they are now (src/ways-out.ts). */
+  waysOut: () => request<WaysOut>("/api/ways-out"),
   wouldHave: (feature: string, days = 7) => request<WouldHave[]>(`/api/modes/${encodeURIComponent(feature)}/would-have?days=${days}`),
 };

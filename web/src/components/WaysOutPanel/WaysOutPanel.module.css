@@ -1,0 +1,101 @@
+/* Matches the Settings section chrome (ProvidersPanel.module.css). */
+.subhead {
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 26px 0 8px;
+  padding-top: 18px;
+  text-transform: uppercase;
+}
+
+.note,
+.limits {
+  color: var(--text-dim);
+  font-size: 0.8125rem;
+  margin: 0 0 12px;
+  max-width: 70ch;
+}
+
+.limits {
+  padding-left: 18px;
+}
+
+.link {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+}
+
+.shut {
+  opacity: 0.7;
+}
+
+.title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+
+.tag,
+.open {
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  margin-left: 8px;
+  padding: 1px 6px;
+  vertical-align: 2px;
+}
+
+.open {
+  color: var(--danger);
+}
+
+.facts {
+  display: grid;
+  font-size: 0.8125rem;
+  gap: 3px 14px;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-faint);
+}
+
+.facts dd {
+  color: var(--text-dim);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (width <= 520px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .facts dd {
+    margin-bottom: 5px;
+  }
+}

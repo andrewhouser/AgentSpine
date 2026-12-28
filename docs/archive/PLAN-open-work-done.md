@@ -2466,3 +2466,9 @@ What is left is in `PLAN-open-work.md` section 20.
   boards, drafts, web sources) are never accepted; a run in an unmarked project holds sources and meetings; a
   memory recall seals while any sealed memory is recalled, and every memory from before this is sealed.
   The switches are on Settings → Models under each cloud provider, with that sentence (M1.11).*
+- **What can leave, on one page (built 2026-12-28).** From the OpenJarvis evaluations. Settings → What can leave on the
+  web, iPhone and Mac: `src/ways-out.ts`, README → "What can leave this machine". Built with it: the line under a reply
+  no longer shows the role asked for ("cloud") beside where it ran ("Local"); it says where it ran and opens on the
+  rest (`replyLine` and `replyDetails` in `web/src/lib/privacy.ts`, `PrivacyWords` in Models.swift, held equal by
+  `test/privacy-rail.test.mjs`). It counts a helper's cloud use, which the old line missed. A live turn has a running
+  clock on all three.

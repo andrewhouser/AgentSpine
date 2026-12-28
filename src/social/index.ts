@@ -22,6 +22,9 @@ export type NotifyFn = (title: string, body: string, opts: NotifyOpts) => Promis
 const clean = (s: unknown): string => String(s ?? "").replace(/^@/, "").trim().toLowerCase();
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
+/** Whether a credential is stored, for the "What can leave" page. */
+export const hasCredential = (platform: Platform): boolean => (platform === "bluesky" ? sessionState() : tokenState()).present;
+
 /** The stored credentials in one line, for a person. Never the secret. */
 export const credentialLine = (platform: Platform, now: Date = new Date()): string => {
   if (platform === "bluesky") {

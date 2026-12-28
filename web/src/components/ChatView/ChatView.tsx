@@ -9,6 +9,7 @@ import { useRunStream } from "../../hooks/useRunStream.ts";
 import { useVoiceConfig } from "../../hooks/useVoiceConfig.ts";
 import { useVoiceSession } from "../../hooks/useVoiceSession.ts";
 import { api } from "../../lib/api.ts";
+import { replyFacts, servedWhere } from "../../lib/privacy.ts";
 import { keepsFollowing } from "../../lib/scroll-follow.ts";
 import { takeVoice } from "../../lib/voiceHandoff.ts";
 import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
@@ -359,18 +360,20 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
                 summary: c.summary,
                 task: c.task,
                 tier: c.tier,
+                where: servedWhere(c.served),
               }))}
               error={turn.status === "failed" ? turn.summary : null}
+              facts={turn.status === "running" || turn.status === "queued" ? undefined : replyFacts(turn)}
               key={turn.id}
               kind={turn.kind ?? null}
               live={false}
               onConfirmationResolved={onDecided}
               onEdit={active ? undefined : () => setDraft({ text: turn.task ?? "" })}
               onRetry={active ? undefined : () => voiceTyped(send(turn.task ?? "", []))}
+              onTrace={() => setTab("trace")}
               plan={turn.plan}
               projectId={thread?.conversation.project_id ?? null}
               runId={turn.id}
-              served={turn.served ?? null}
               sources={turn.sources ?? null}
               starred={turn.starred}
               startedAt={turn.started}
@@ -401,6 +404,8 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
               notes={live.notes}
               onConfirmationResolved={onDecided}
               plan={live.plan}
+              // From the moment of sending when this page sent it: the server restarts a queued run's own start time.
+              runningSince={sentAt[live.runId] ?? turns.find((t) => t.id === live.runId)?.started}
               startedAt={turns.find((t) => t.id === live.runId)?.started ?? sentAt[live.runId]}
               step={live.step}
               summary={live.summary ?? (live.status === "queued" || live.status === "running" ? live.answer || null : null)}

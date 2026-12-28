@@ -11,6 +11,7 @@ records live in `docs/`; finished plans are in `docs/archive/` (history, not a t
 | Study tools | `docs/STUDY.md` |
 | Model host, tiers, vision server | `docs/MODELS.md` |
 | Voice / TTS, image generation, watchers | `docs/VOICE.md` (the Voice switch's rules are one table, `test/fixtures/voice-switch.json`: change it first, then web and Swift), `docs/IMAGE_GENERATION.md`, `docs/WATCHERS.md` |
+| What can leave the machine (the Settings page) | README → "What can leave this machine". A new connection, host or outgoing tool needs a row in `src/ways-out.ts` and its entry in `test/fixtures/ways-out-covers.mjs`, or `test/ways-out.test.mjs` fails |
 | Build loop (`run_command`, `git_write`, builder) | `docs/archive/PLAN-build-loop.md` (design record; all phases shipped) |
 | MCP client (remote MCP server tools) | `docs/MCP.md` |
 | Instagram publishing (queue, runner, insights, digest) | `docs/INSTAGRAM.md`: the design record and the setup steps. Dry run unless `policy.instagram.publish` is exactly `true`. The cleanup of hosted files (`src/instagram/media.ts`) is off without `policy.mediaCleanup`, and deletes only when its `delete` is exactly `true` |

@@ -38,7 +38,8 @@ export const ProvidersPanel = () => {
       <h2 className={styles.subhead}>Models</h2>
       <p className={styles.note}>
         Where the assistant&apos;s thinking happens. A model on <strong>your machine</strong> can see anything; a cloud
-        model never gets private material (mail, meetings, files, your projects). When one is at its limit the next in
+        model gets no private material (mail, meetings, files, your projects) unless you accept it below, one kind at a
+        time. When one is at its limit the next in
         line answers, and the reply says so. These come from <code>.env</code>.
       </p>
       {error && <p className={styles.error}>{error}</p>}

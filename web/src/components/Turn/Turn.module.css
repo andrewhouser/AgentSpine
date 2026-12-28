@@ -24,13 +24,6 @@
   white-space: pre-wrap;
 }
 
-/* The tier badge sits under the answer, quiet but always present — see TierBadge. */
-.footer {
-  display: flex;
-  gap: 6px;
-  margin: 2px 0 4px;
-}
-
 /* The spine. A 2px line down the left of everything the assistant did; nodes sit on it at
    x = 6px, which is why the gutter is 22px and the nodes are 12px wide. See ToolCallCard
    and ApprovalCard for the nodes themselves. */
@@ -52,11 +45,4 @@
   position: absolute;
   top: 6px;
   width: 2px;
-}
-
-/* Where the turn ran (section 15, R10). */
-.where {
-  color: var(--text-faint);
-  font-size: 0.75rem;
-  margin-left: 8px;
 }

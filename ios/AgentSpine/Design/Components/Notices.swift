@@ -1068,6 +1068,50 @@ struct TurnSourcesView: View {
     }
 }
 
+/// The one line under a finished turn: where it ran, folded over the details (section 15, R10). Shared by the
+/// iPhone and the Mac, with the web's words (`PrivacyWords`). It opens on a tap, since a phone has no hover.
+/// Approvals are drawn by the thread, never in here: a question must not be folded.
+struct ReplyFootnote: View {
+    let facts: ReplyFacts
+    /// Opens the calls and their verdicts, where a screen keeps them elsewhere (the Mac's Trace tab).
+    var onTrace: (() -> Void)?
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.xs) {
+            Button { open.toggle() } label: {
+                HStack(alignment: .firstTextBaseline, spacing: Spine.Space.xs) {
+                    Text("\(PrivacyWords.replyLine(facts)) · Details")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").imageScale(.small)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? "Hides the details" : "Shows the details")
+            if open {
+                ForEach(PrivacyWords.replyDetails(facts)) { row in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.label)
+                        Text(row.value)
+                            .foregroundStyle(Spine.Palette.textDim)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+                if let onTrace, facts.tools > 0 {
+                    Button("See each call and its verdict", action: onTrace)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Spine.Palette.accent)
+                }
+            }
+        }
+        .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+        .foregroundStyle(Spine.Palette.textFaint)
+    }
+}
+
 /// A finished meeting's marks by the transcript line each goes in front of (section 15, R4), shared by the
 /// iPhone and the Mac. Placement is `MomentWords.placeMarks`, the same rule as the web's.
 struct TranscriptMarks {
