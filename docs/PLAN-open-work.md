@@ -271,6 +271,12 @@ whiteboards (`src/boards/store.ts`, tools `board_read / board_add / board_update
 - **Web, Mac and iPhone matched (2026-11-21).** Not done: looking at the thread inspector (web `ThreadInspector`, shared `ThreadInspectorView.swift`), the project screen split (Conversations, Documents, Tasks, Settings) and the project Settings on a running app. Fixed 2026-11-26, compiles, not seen running: on Mac the Projects list owns which project is open, so deleting it closes the pane.
 - **Files page folders (built 2026-11-25).** Not done: I have not seen it on a running app (web `FilesView.tsx`, iPhone and Mac `FilesView.swift`).
 
+**The Mac's ask shortcut: try it (You).** Built 2026-12-28 from `docs/CLAUDE_OpenJarvis_eval.md` idea 4:
+⌃⇧Space opens the menu bar's ask box over any app (`MacAskBox.swift`, `MacHotKey.swift`, `MacQuickAsk.swift`;
+`test/mac-ask-shortcut.test.mjs`). Look at: over an app in full screen, on a second display, Return opening the
+thread in front of the other app, Escape leaving you where you were, the microphone light going out when the box
+closes, and changing the keys in Settings, Assistant, Ask shortcut.
+
 **Open decisions:** how many tabs the iPhone bar should allow now that Heads-up sits second (the mock shows four
 plus More); whether to cut a Swift package once there is a compiler to check the `public` changes.
 

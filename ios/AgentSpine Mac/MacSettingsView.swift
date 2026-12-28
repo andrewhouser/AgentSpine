@@ -57,6 +57,7 @@ struct MacAssistantSettings: View {
         case cloudUsage = "Cloud usage"
         case policy = "Policy"
         case sidebarMenu = "Sidebar menu"
+        case askShortcut = "Ask shortcut"
 
         var id: Self { self }
 
@@ -76,6 +77,7 @@ struct MacAssistantSettings: View {
             case .cloudUsage: "cloud"
             case .policy: "lock.shield"
             case .sidebarMenu: "sidebar.left"
+            case .askShortcut: "keyboard"
             }
         }
     }
@@ -114,6 +116,7 @@ struct MacAssistantSettings: View {
         case .cloudUsage: CloudUsageView()
         case .policy: PolicyView()
         case .sidebarMenu: MacMenuSettingsView()
+        case .askShortcut: MacAskShortcutSettings()
         }
     }
 }
