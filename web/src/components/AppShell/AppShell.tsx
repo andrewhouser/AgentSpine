@@ -89,6 +89,7 @@ export const AppShell = () => {
   const [route, setRoute] = useState(readRoute);
   const [statusKey, setStatusKey] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sourcesOf, setSourcesOf] = useState<null | number>(null);
   const [namingProject, setNamingProject] = useState(false);
   // Desktop only: narrow screens already have the drawer, which is its own show/hide.
   const [sidebarHidden, setSidebarHidden] = useState(readSidebarHidden);
@@ -164,6 +165,7 @@ export const AppShell = () => {
 
   const go = useCallback((next: { conversationId?: null | number; projectId?: null | number; runId?: null | number; view: View }) => {
     setPersonToOpen(null);
+    setSourcesOf(null);
     const value = {
       conversationId: next.conversationId ?? null,
       projectId: next.projectId ?? null,
@@ -327,6 +329,8 @@ export const AppShell = () => {
         {route.view === "people" && <PeopleView initialId={personToOpen} key={personToOpen ?? "list"} />}
         {route.view === "project" && route.projectId !== null && (
           <ProjectView
+            // A note under an answer opens the documents themselves, not the project's first tab.
+            initialTab={sourcesOf === route.projectId ? "documents" : undefined}
             key={route.projectId}
             onAsk={(text) => ask(text, route.projectId ?? undefined)}
             onOpenConversation={(id) => go({ conversationId: id, view: "chat" })}
@@ -355,6 +359,10 @@ export const AppShell = () => {
               attention={conversations.find((c) => c.id === route.conversationId)?.attention ?? 0}
               conversationId={route.conversationId}
               key={route.conversationId}
+              onReviewSources={(projectId) => {
+                go({ projectId, view: "project" });
+                setSourcesOf(projectId); // after go, which clears it for every other way in
+              }}
               onTitleMayHaveChanged={onTurnComplete}
               unread={(conversations.find((c) => c.id === route.conversationId)?.unread ?? 0) > 0}
             />

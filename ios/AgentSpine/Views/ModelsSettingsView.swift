@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings → Models: which model providers this server has, which stay on your own hardware, whether
 /// each is answering, and the order each kind of work tries them in, for ordinary and for private
 /// material. Shared by the iPhone and the Mac, with the same words as the web panel
-/// (`ProvidersPanel`). The one action is saying a broken provider is fixed; the providers themselves
+/// (`ProvidersPanel`). Two actions: test one, and say a broken one is fixed. The providers themselves
 /// are set in the server's `.env`.
 struct ModelsSettingsView: View {
     @State private var view = ProvidersView(order: [:], providers: [])
@@ -37,6 +37,7 @@ struct ModelsSettingsView: View {
                                     .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
                                     .foregroundStyle(Spine.Palette.textDim)
                             }
+                            ProviderTestView(provider: p)
                             if !p.isLocal { AcceptanceSection(id: p.id) }
                         }
                         if p.state == "broken" {
@@ -98,6 +99,135 @@ struct ModelsSettingsView: View {
             error = nil
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// "Test local answer": is the host there, does the model take chat, did an answer come back, each shown
+/// apart, with what to change under the one that failed. The server runs it and writes the words; this
+/// starts it, reads it until it ends, and picks up one already going. Same layout as the web's `ProviderTest`.
+struct ProviderTestView: View {
+    let provider: ProviderRow
+    @State private var mine: ProviderTestResult?
+    @State private var busy = false
+    @State private var error: String?
+
+    private var test: ProviderTestResult? { mine ?? provider.test }
+    private var going: Bool { test?.isLive ?? false }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spine.Space.sm) {
+            HStack(spacing: Spine.Space.sm) {
+                Button(going ? "Testing…" : test?.state == "failed" ? "Try again" : ProviderTestWords.label(isLocal: provider.isLocal)) {
+                    Task { await act { try await APIClient.shared.startProviderTest(provider.id) } }
+                }
+                .disabled(busy || going)
+                if test?.state == "waiting" {
+                    Button("Cancel") { Task { await act { try await APIClient.shared.cancelProviderTest(provider.id) } } }
+                        .disabled(busy)
+                }
+            }
+            // Bordered, so each button in the row is its own target; a plain one in a List takes the whole row.
+            .buttonStyle(.bordered)
+            small(ProviderTestWords.note(isLocal: provider.isLocal), dim: true)
+            if let error {
+                small(error, dim: false).foregroundStyle(Spine.Palette.danger)
+            }
+            if let test {
+                ForEach(test.steps) { step($0, reply: test.reply) }
+                if test.state == "cancelled", !test.steps.isEmpty { small("Called off before anything was asked.", dim: true) }
+                if let note = test.note { small(note, dim: false) }
+            }
+        }
+        .padding(.top, Spine.Space.xs)
+        // Runs while a test is going, and stops with the screen or the test.
+        .task(id: going) { await follow() }
+    }
+
+    private func step(_ s: ProviderTestStep, reply: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spine.Space.sm) {
+            Image(systemName: Self.symbol(s.state))
+                .foregroundStyle(s.state == "ok" ? Spine.Palette.ok : s.state == "failed" ? Spine.Palette.danger : Spine.Palette.textDim)
+                .accessibilityLabel(ProviderTestWords.step(s.state))
+            VStack(alignment: .leading, spacing: 2) {
+                small(s.label, dim: false).fontWeight(.semibold)
+                if !s.says.isEmpty { small(s.says, dim: true) }
+                if s.key == "answer", let reply { small("It said: “\(reply)”", dim: true) }
+                if let remedy = s.remedy { small(remedy, dim: false) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func small(_ text: String, dim: Bool) -> Text {
+        // Verbatim: a model's reply and a server's model names are shown as they are, never read as Markdown.
+        Text(verbatim: text)
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+            .foregroundStyle(dim ? Spine.Palette.textDim : Spine.Palette.text)
+    }
+
+    private static func symbol(_ state: String) -> String {
+        switch state {
+        case "ok": return "checkmark.circle.fill"
+        case "failed": return "xmark.circle.fill"
+        case "running", "waiting": return "clock"
+        case "unknown": return "questionmark.circle"
+        default: return "circle"
+        }
+    }
+
+    private func follow() async {
+        while going, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled { return }
+            do {
+                if let next = try await APIClient.shared.providerTest(provider.id) {
+                    mine = next
+                    error = nil
+                } else {
+                    // The test went with a restart of the server, so say so rather than wait for ever.
+                    mine = ProviderTestResult(at: "", provider: provider.id, state: "cancelled", steps: [], reply: nil, note: nil)
+                    error = "The server restarted, so the test was lost. Run it again."
+                }
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func act(_ call: () async throws -> ProviderTestResult?) async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            mine = try await call()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// The first thing on Today until a model has answered once. Everything else there needs one, so an install
+/// whose model does not work says so before a chat fails. Same words as the web's `FirstRun`.
+struct FirstRunSection: View {
+    @State private var main: ProviderRow?
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: Spine.Space.xs) {
+                Text("First, check that your model answers")
+                    .font(SpineFont.sans(Spine.TypeSize.body, relativeTo: .headline).weight(.semibold))
+                    .foregroundStyle(Spine.Palette.text)
+                if let main {
+                    Text(verbatim: "AgentSpine is set to use \(main.model) at \(main.host). This goes away once a model has answered. All of your models are under Settings, Models.")
+                        .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+                        .foregroundStyle(Spine.Palette.textDim)
+                    ProviderTestView(provider: main)
+                }
+            }
+            .padding(.vertical, Spine.Space.xs)
+            // The provider most work goes to; the others are in Settings.
+            .task { main = try? await APIClient.shared.providers().providers.first { $0.id == "local" } }
         }
     }
 }

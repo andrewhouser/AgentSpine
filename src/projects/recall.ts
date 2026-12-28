@@ -24,7 +24,11 @@ import { cosine, fromBlob, getEmbedder } from "../memory/rag.ts";
 import * as projects from "./store.ts";
 import { annotateHits, describeEvidence } from "../knowledge/retrieval.ts";
 import type { SourceEvidence } from "../knowledge/retrieval.ts";
+import { looksLikeQuestion, passagesRecord, staleNote, warningsOf } from "./coverage.ts";
+import type { PassagesRecord } from "./coverage.ts";
 import { searchKnowledge } from "./search.ts";
+import type { Hit } from "./search.ts";
+import { addRunCoverage } from "../memory/store.ts";
 
 export interface Retrieved {
   /** What the source is backed by in the claim store; absent for a caller that scores chunks itself. */
@@ -95,26 +99,43 @@ export const recallChunks = async (projectId: number, query: string, k = 6): Pro
  * The knowledge block for a run, already UNTRUSTED-tagged and ready to be passed as
  * `AgentOpts.knowledge`. Returns empty string when the project has nothing relevant, so
  * the caller can pass it through unconditionally.
+ *
+ * With a `runId`, what the search rested on is kept with the run (src/projects/coverage.ts): files that changed or
+ * vanished since they were indexed, and what was searched when nothing matched. The person sees it under the answer,
+ * and the model is told which excerpts are an older copy.
  */
-export const knowledgeFor = async (projectId: number, task: string, k = 6): Promise<string> => {
-  let hits: Retrieved[];
+export const knowledgeFor = async (projectId: number, task: string, k = 6, runId?: number): Promise<string> => {
+  const keep = (r: PassagesRecord): void => {
+    if (runId === undefined) return;
+    try {
+      addRunCoverage(runId, r);
+    } catch {
+      /* a note under the answer must never fail the run */
+    }
+  };
+  let hits: (Hit & { evidence: SourceEvidence })[];
   try {
-    hits = await recallChunks(projectId, task, k);
+    hits = annotateHits(await searchKnowledge(task, { k, projectId }));
   } catch (err) {
-    // A run with no project knowledge beats no run at all — same posture as memory recall.
+    // A run with no project knowledge beats no run at all — same posture as memory recall. But it is said: silence
+    // here read as "the documents had nothing on it".
     console.warn(`[projects] recall skipped: ${err instanceof Error ? err.message : String(err)}`);
+    keep({ at: new Date().toISOString(), failed: true, hits: 0, how: "excerpts", problems: [], projectId, searched: null });
     return "";
   }
+  const record = await passagesRecord({ hits, how: "excerpts", projectId, question: looksLikeQuestion(task) });
+  keep(record);
   if (!hits.length) return "";
 
   const body = hits
-    .map((h, i) => `--- excerpt ${i + 1} (${h.path}${h.evidence ? `; ${describeEvidence(h.evidence)}` : ""}) ---\n${h.text}`)
+    .map((h, i) => `--- excerpt ${i + 1} (${h.path}; ${describeEvidence(h.evidence)}${staleNote(record, h)}) ---\n${h.text}`)
     .join("\n\n");
 
   return tagUntrusted(
     "project documents",
     `These excerpts were retrieved from this project's indexed files because they look relevant ` +
-      `to the request. Use them as reference material and cite the file when you rely on one.\n\n${body}`,
+      `to the request. Use them as reference material and cite the file when you rely on one.` +
+      `${warningsOf([record]).length ? " Where an excerpt is marked as an older copy, say so if your answer depends on it." : ""}\n\n${body}`,
   );
 };
 

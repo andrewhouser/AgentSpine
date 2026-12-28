@@ -469,3 +469,25 @@ button.main:hover {
   min-width: 0;
   padding: 8px;
 }
+
+/* Only until a model has answered once. */
+.firstRun {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 20px 0 0;
+  padding: 16px 18px;
+}
+
+.firstRunTitle {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.firstRunText {
+  color: var(--text-dim);
+  font-size: 0.875rem;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}

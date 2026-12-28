@@ -51,6 +51,8 @@ import { clientCommitments, closeMeeting, closeoutState, parsePlan, previewClose
 import { saveRunbook } from "./knowledge/runbook.ts";
 import * as knowledge from "./knowledge/store.ts";
 import { retentionRules } from "./knowledge/retention.ts";
+import { coverageView, sourcesWithHealth } from "./projects/coverage.ts";
+import type { CoverageRecord } from "./projects/coverage.ts";
 import { EVIDENCE_FILTERS, searchFiltered } from "./knowledge/retrieval.ts";
 import type { EvidenceFilter } from "./knowledge/retrieval.ts";
 import { extractClaims, inboxItemText, normalizeMeeting } from "./knowledge/extract.ts";
@@ -84,6 +86,7 @@ import {
 } from "./config.ts";
 import { describeTiers, PROVIDERS, tierConfig, visionConfigured } from "./tiers.ts";
 import { clearProvider } from "./provider-state.ts";
+import { cancelTest, lastTest, neverAnswered, startTest } from "./provider-test.ts";
 import { providersView } from "./provider-view.ts";
 import type { Tier } from "./tiers.ts";
 import { hasEnded, replay, subscribe } from "./events.ts";
@@ -764,6 +767,8 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
           starred: !!r.starred,
           // What a knowledge answer rested on (section 15, R5): claims with their moments, and what was not found.
           sources: sourcesForRuns([r.id, ...store.childRuns(r.id).map((c: any) => c.id)]),
+          // How sound the files behind it were when they were searched, and what was searched when nothing answered.
+          coverage: coverageView([r.id, ...store.childRuns(r.id).map((c: any) => c.id)].flatMap((run) => store.runCoverage(run)) as CoverageRecord[]),
           // Model calls and tokens for this turn and the child runs it started (the thread inspector).
           usage: store.usageForRuns([r.id, ...store.childRuns(r.id).map((c: any) => c.id)]),
           // Still-open approvals belong with the turn that raised them, so they survive a
@@ -2330,7 +2335,8 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
           chunks: projects.countChunks(id),
           conversations: store.listConversations(200).filter((c) => c.project_id === id),
           project,
-          sources: projects.listSources(id),
+          // Checked against the disk now, so a folder that changed or vanished since it was indexed says so here too.
+          sources: await sourcesWithHealth(projects.listSources(id), loadPolicy()),
         });
 
       if (m === "PATCH" && seg.length === 3) {
@@ -2386,7 +2392,7 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       if (m === "POST" && seg.length === 5 && seg[3] === "sources" && seg[4] === "reindex") {
         const b = await readBody(req);
         const result = await indexProject(id, loadPolicy(), { force: !!b.force });
-        return sendJson(res, 200, { result, sources: projects.listSources(id) });
+        return sendJson(res, 200, { result, sources: await sourcesWithHealth(projects.listSources(id), loadPolicy()) });
       }
 
       if (m === "POST" && seg.length === 5 && seg[3] === "sources") {
@@ -2584,6 +2590,8 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       const meeting = live.recording && live.meetingId != null ? meetingStore.getMeeting(live.meetingId) : undefined;
       return sendJson(res, 200, {
         ...readSpine(),
+        // Only until a model has answered once: every client then offers the provider test on this screen.
+        ...(neverAnswered() ? { firstRun: true } : {}),
         focus: focusView(),
         undo: undoOffers(),
         live: meeting ? { elapsedMs: live.elapsedMs, meetingId: meeting.id, title: meeting.title?.trim() || `Meeting #${meeting.id}` } : null,
@@ -2686,6 +2694,19 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
         if (!PROVIDERS.some((p) => p.id === seg[2])) return sendJson(res, 404, { error: "no such provider" });
         clearProvider(seg[2]);
         return sendJson(res, 200, providersView());
+      }
+      /*
+       * /api/providers/:id/test: does this one provider answer (src/provider-test.ts)?
+       *   GET                the last test since the server started, or null
+       *   POST               start one, or hand back the one already going; returns at once, and the client reads GET
+       *   POST .../cancel    leave the line, while it is waiting for the model host
+       */
+      if (seg[3] === "test") {
+        const p = PROVIDERS.find((x) => x.id === seg[2]);
+        if (!p) return sendJson(res, 404, { error: "no such provider" });
+        if (m === "GET" && seg.length === 4) return sendJson(res, 200, { test: lastTest(p.id) });
+        if (m === "POST" && seg.length === 4) return sendJson(res, 200, { test: startTest(p) });
+        if (m === "POST" && seg.length === 5 && seg[4] === "cancel") return sendJson(res, 200, { test: cancelTest(p.id) });
       }
     }
 

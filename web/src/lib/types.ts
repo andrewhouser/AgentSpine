@@ -406,9 +406,12 @@ export interface IngestResult {
 export interface ProjectSource {
   chunk_count: number;
   file_count: number;
+  /** Its state in words, checked against the disk by the server (src/projects/coverage.ts). Absent from an older server. */
+  health?: { text: string; tone: "bad" | "good" | "warn" };
   id: number;
   /** `path` for an indexed directory, `meeting` for a transcript. */
   kind: string;
+  /** The last pass that read it; a try that failed leaves this alone. */
   last_indexed: null | string;
   ref: string;
   status: null | string;
@@ -1025,6 +1028,16 @@ export interface RunUsage {
   unreported: number;
 }
 
+/** Whether the files behind an answer were current, and what was searched when nothing answered (src/projects/coverage.ts). */
+export interface AnswerCoverage {
+  /** The project whose documents page holds the sources, when there is one. */
+  projectId: null | number;
+  /** Sources a reindex might put right. */
+  refresh: { projectId: number; sourceId: number }[];
+  searched: string[];
+  warnings: string[];
+}
+
 export interface Turn {
   actions: Action[];
   /** Images the user sent with this turn. */
@@ -1035,6 +1048,7 @@ export interface Turn {
   confirmations: Confirmation[];
   /** What the assistant had in front of it for this turn (short labels). */
   contextUsed?: string[];
+  coverage?: AnswerCoverage | null;
   finished: null | string;
   id: number;
   /** "chat" for a message the user typed; "approval" for the turn their decision resumed. */
@@ -1652,6 +1666,8 @@ export interface SpineAhead {
 export interface Spine extends Today {
   ahead: SpineAhead[];
   calendarAsOf: null | string;
+  /** Present, and true, only until a model has answered this install once: Today then offers the provider test. */
+  firstRun?: boolean;
   /** A meeting recording now, which the line opens (section 15, R4). */
   live?: { elapsedMs: number; meetingId: number; title: string } | null;
   /** Reversible actions from the last few minutes that can be taken back (section 15, R10). */
@@ -1717,7 +1733,28 @@ export interface ProviderRow {
   lease?: { held: boolean; pool: string; slots: number } | null;
   model: string;
   state: "broken" | "cooling" | "ready";
+  /** The last test a person ran since the server started, or the one going now. */
+  test?: ProviderTestResult;
   why?: string;
+}
+
+/** One step of a provider test. The server writes `label`, `says` and `remedy` (src/provider-test.ts). */
+export interface ProviderTestStep {
+  key: "answer" | "host" | "model";
+  label: string;
+  remedy?: string;
+  says: string;
+  state: "failed" | "ok" | "running" | "todo" | "unknown" | "waiting";
+}
+
+export interface ProviderTestResult {
+  at: string;
+  note?: string;
+  provider: string;
+  /** What the model said, clipped. Shown as plain text. */
+  reply?: string;
+  state: "cancelled" | "failed" | "passed" | "running" | "waiting";
+  steps: ProviderTestStep[];
 }
 
 export interface ProvidersView {

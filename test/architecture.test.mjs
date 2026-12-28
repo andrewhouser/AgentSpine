@@ -317,6 +317,8 @@ console.log("\nSC6: THE FILES THAT ENFORCE THE GATES ARE PROTECTED");
     "src/projects/store.ts",
     "src/protected-paths.ts",
     "src/provider-state.ts",
+    // The one model call outside the router and the rail: it may send its fixed question and nothing else.
+    "src/provider-test.ts",
     "src/providers.ts",
     "src/queue.ts",
     "src/reflect.ts",

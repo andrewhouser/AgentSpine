@@ -26,6 +26,7 @@ import { ApprovalCard } from "../ApprovalCard/ApprovalCard.tsx";
 import { VoiceAskBar } from "../AskBar/VoiceAskBar.tsx";
 import { DecisionPanel } from "../DecisionPanel/DecisionPanel.tsx";
 import { Icon } from "../Icon/Icon.tsx";
+import { FirstRun } from "./FirstRun.tsx";
 import { Focus } from "./Focus.tsx";
 import own from "./TodayView.module.css";
 
@@ -163,6 +164,8 @@ export const TodayView = ({ onAsk, onChanged, onOpenConversation, onOpenDropZone
         <p className={own.first}>{todayFirstLine(today.brief.first)}</p>
 
         {error && <div className={own.error}>{error}</div>}
+
+        {today.firstRun && <FirstRun />}
 
         {today.focus && (
           <Focus
