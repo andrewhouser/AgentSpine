@@ -31,6 +31,7 @@ import {
   NOTIFY_ON_SCHEDULE,
 } from "./config.ts";
 import { runAgent } from "./agent.ts";
+import { followUpMaterial, followUpPolicy } from "./followup.ts";
 import { shapeHistory } from "./history.ts";
 import type { ShapedHistory } from "./history.ts";
 import { sizeTask } from "./dispatch.ts";
@@ -58,6 +59,7 @@ import { getProject, projectNeverLeaves, projectOverlay } from "./projects/store
 import { route } from "./router.ts";
 import { look, NoVisionError, priorImagesContext } from "./vision.ts";
 import { setFrame } from "./tools/subagent.ts";
+import { workReason } from "./tools/draft.ts";
 import { projectWriteDir, setWriteDefault, writeDefaultDir } from "./tools/write-file.ts";
 import { areaMapFor } from "./area-map.ts";
 import { stallNote, unwatchRun, watchRun } from "./stall.ts";
@@ -501,7 +503,10 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
     const basePolicy = opts.policy ?? loadPolicy();
     // Narrowing only: `narrowPolicy` cannot widen anything, which is what makes it safe for
     // a project row (writable through the API) to influence the security boundary at all.
-    const policy = project ? narrowPolicy(basePolicy, projectOverlay(project)) : basePolicy;
+    const narrowed = project ? narrowPolicy(basePolicy, projectOverlay(project)) : basePolicy;
+    // The finished run this thread asks about, if any (src/followup.ts).
+    const aboutRun = conversationId != null ? (store.getConversation(conversationId)?.about_run ?? null) : null;
+    const policy = aboutRun != null ? followUpPolicy(narrowed) : narrowed;
 
     /**
      * Look at anything attached, before the turn is sized or run.
@@ -601,7 +606,15 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
     // concatenated rather than one winning. See AgentOpts.knowledge.
     if (projectKnowledge) used.push("project documents");
     if (seen) used.push("the attached image");
-    const knowledge = [projectKnowledge, seen].filter(Boolean).join("\n\n");
+    // A thread started from a finished run gets that run's record every turn, since the history keeps only what was
+    // said here. Its pin is already on the thread; whether it was work material is copied to this run, on record
+    // before the job's own rows are pruned, so a draft written here stays a file wherever the job's would.
+    const askedAbout = aboutRun != null ? followUpMaterial(aboutRun) : "";
+    if (aboutRun != null) {
+      used.push(`the record of run #${aboutRun}`);
+      if (store.getRun(aboutRun) && (await workReason(aboutRun))) store.markRunWorkPrivate(runId);
+    }
+    const knowledge = [projectKnowledge, askedAbout, seen].filter(Boolean).join("\n\n");
     // Outside content enters here as a message, not a tool result, so the loop's check never sees it: a project's
     // documents and an image's description are someone else's words (security review, 2026-11-26).
     if (knowledge) store.markReadOutside(runId);

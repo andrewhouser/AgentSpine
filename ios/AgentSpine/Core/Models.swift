@@ -216,12 +216,22 @@ struct RunUsage: Codable, Hashable {
 }
 
 struct Thread: Codable {
+    /// The finished run this thread asks about. Null on an ordinary thread, absent from older servers.
+    let aboutRun: AboutRun?
     /// Open questions no turn here raised — the inbox thread's. Drawn after the last turn.
     let confirmations: [Confirmation]?
     let conversation: Conversation
     /// The system's own thread, where questions nobody's chat raised are asked.
     let inbox: Bool?
     let turns: [Turn]
+}
+
+/// The run a follow-up thread came from (src/followup.ts), in the server's words so every client says the same.
+struct AboutRun: Codable, Hashable {
+    /// False once retention has cleared the run.
+    let available: Bool
+    let id: Int
+    let text: String
 }
 
 // MARK: - Status
@@ -307,10 +317,18 @@ struct Run: Codable, Identifiable, Hashable {
 /// run behaves oddly, because it shows what the assistant thought it knew going in.
 struct RunDetail: Codable {
     let actions: [Action]
+    /// Whether this run can be asked about. Absent from an older server or saved copy, which reads as no.
+    let followUp: FollowUp?
     /// What happened along the way that is not a tool call (LP3). Absent from an older server or saved copy.
     let notes: [RunNote]?
     let run: Run
     let trace: [TraceMessage]
+}
+
+/// Whether a finished run can be asked about, and what an answer would be missing (src/followup.ts).
+struct FollowUp: Codable, Hashable {
+    let note: String?
+    let ok: Bool
 }
 
 struct TraceMessage: Codable, Identifiable, Hashable {

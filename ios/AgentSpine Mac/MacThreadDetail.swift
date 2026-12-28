@@ -64,6 +64,7 @@ struct MacThreadDetail: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spine.Space.lg) {
+                        if let about = thread?.aboutRun { AboutRunNotice(about: about) }
                         if thread?.conversation.isLocalOnly == true { LocalOnlyNotice() }
                         if let loadError {
                             ErrorNotice(message: loadError) { Task { await load() } }

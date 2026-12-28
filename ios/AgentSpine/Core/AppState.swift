@@ -251,8 +251,13 @@ final class TodayStore {
     /// The ask bar (section 15, R1): a new conversation, in the project when there is one, with
     /// the typed text as its first message. The scope is the conversation's project and nothing
     /// else, and the text sent is exactly what was typed. Returns the conversation to open.
-    func ask(_ text: String, projectID: Int? = nil) async throws -> Int {
-        let conversation = try await api.createConversation(projectID: projectID)
+    /// With `aboutRun`, the conversation is about that finished run and has its record instead.
+    func ask(_ text: String, projectID: Int? = nil, aboutRun: Int? = nil) async throws -> Int {
+        let conversation = if let aboutRun {
+            try await api.createFollowUp(aboutRun: aboutRun)
+        } else {
+            try await api.createConversation(projectID: projectID)
+        }
         _ = try await api.send(message: text, to: conversation.id)
         return conversation.id
     }

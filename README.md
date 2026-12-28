@@ -287,7 +287,8 @@ model's context in about three turns. Tune with `CHAT_HISTORY_TURNS` and
 
 Everything else lives one click away in the sidebar: **Schedules** (scheduled tasks and watchers), **Study**
 (review due flash cards, recall first and then the answer, plus each topic's level and curriculum; see
-`docs/STUDY.md`), **Activity** (every run — chat, scheduled, watcher — with its full trace and audit log), and
+`docs/STUDY.md`), **Activity** (every run — chat, scheduled, watcher — with its full trace and audit log, and an ask box under a
+finished job: see [Asking about a finished job](#asking-about-a-finished-job)), and
 **Settings** (appearance, memory, recipes, and the current policy), and **Overview**: everything set
 up on one read-only page (connections, memory by kind, schedules with their recent runs, recipes,
 projects, study, the policy in brief, and tool use over 30 days), topped by a **Worth a look** list
@@ -921,6 +922,18 @@ an approved action, `npm run do`) is taken before scheduled jobs that have not s
 scheduled job that is running gives up the model at its next step, lets the chat turn answer, and
 then carries on (`src/queue.ts`). It is never cut off mid-step, and the time it spends paused does
 not count towards the stall watchdog's idle limit.
+
+### Asking about a finished job
+
+Open a finished run from Activity, Today or Schedules and there is an ask box at its foot, on web, iPhone and Mac. A
+question there opens an ordinary conversation that has the run's task, result and tool calls in front of it on every turn, so
+"which one moved more?" needs no explaining. A run that belongs to a conversation has no box: ask in that conversation.
+
+The conversation inherits what the job touched. If the job read mail, every reply runs on the local model, and a draft
+written from work material stays a file. The job's output is treated as untrusted, so a page it read cannot give
+orders, and a change to any schedule from such a conversation always waits for your approval, even where
+`trust.chatAutoTools` lets an ordinary chat make one. An old run says what retention has already cleared. The code is
+`src/followup.ts`.
 
 ## Asking it to change itself
 

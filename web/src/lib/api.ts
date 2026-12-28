@@ -40,6 +40,7 @@ import type {
   Confirmation,
   Conversation,
   DictationStatus,
+  FollowUp,
   Headsup,
   HeadsupDateEdit,
   HeadsupDates,
@@ -273,6 +274,8 @@ export const api = {
   /** Memory you can read (section 15, R6): confirm, fix, and take cloud-safe away. There is no call that sets it. */
   confirmMemory: (id: number) => post<{ id: number }>(`/api/memories/${id}/confirm`),
   createConversation: (projectId?: number) => post<Conversation>("/api/conversations", { projectId }),
+  /** A conversation about one finished run (src/followup.ts). The server refuses a run that cannot be asked about. */
+  createFollowUp: (aboutRunId: number) => post<Conversation>("/api/conversations", { aboutRunId }),
   /** Write, change or remove a queued post by hand. An edit ends the post's approval (src/instagram/edit.ts). */
   createInstagram: (fields: InstagramPostFields) => post<InstagramQueueRow>("/api/instagram/queue", fields),
   createProject: (name: string, instructions = "") =>
@@ -604,7 +607,7 @@ export const api = {
   reviewStudyCard: (id: number, answer: string) => post<StudyReview>(`/api/study/cards/${id}/review`, { answer }),
   revokeInstagram: (id: string) => post<InstagramQueueRow>(`/api/instagram/queue/${encodeURIComponent(id)}/revoke`),
   revokeSocial: (platform: SocialPlatform, id: string) => post<SocialQueueRow>(`/api/social/${platform}/queue/${encodeURIComponent(id)}/revoke`),
-  run: (id: number) => request<{ actions: unknown[]; notes?: RunNote[]; run: Run; trace: unknown[] }>(`/api/runs/${id}`),
+  run: (id: number) => request<{ actions: unknown[]; followUp?: FollowUp; notes?: RunNote[]; run: Run; trace: unknown[] }>(`/api/runs/${id}`),
 
   runCheckin: () => post<CheckinResult>("/api/checkin/run"),
   runHeadsups: () => post<HeadsupRun>("/api/headsups/run"),

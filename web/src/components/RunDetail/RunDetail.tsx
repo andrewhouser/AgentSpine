@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 
-import type { Action, Run, RunNote } from "../../lib/types.ts";
+import type { Action, FollowUp, Run, RunNote } from "../../lib/types.ts";
 
 import { api } from "../../lib/api.ts";
 import { isRefused } from "../../lib/refusals.ts";
 import { describeRunNote } from "../../lib/runNotes.ts";
+import { AskBar } from "../AskBar/AskBar.tsx";
 import { DecisionBadge } from "../DecisionBadge/DecisionBadge.tsx";
 import styles from "./RunDetail.module.css";
 
 interface RunDetailProps {
+  /** Ask about this run: a new conversation that has its record. */
+  onAsk: (text: string) => Promise<void>;
   onBack: () => void;
   runId: number;
 }
@@ -17,6 +20,14 @@ interface TraceMessage {
   content: string;
   role: string;
   seq: number;
+}
+
+interface RunData {
+  actions: Action[];
+  followUp?: FollowUp;
+  notes?: RunNote[];
+  run: Run;
+  trace: TraceMessage[];
 }
 
 /**
@@ -28,12 +39,12 @@ interface TraceMessage {
  * first thing you want when a run behaves oddly, because it shows what the assistant
  * thought it knew going in.
  */
-export const RunDetail = ({ onBack, runId }: RunDetailProps) => {
-  const [data, setData] = useState<{ actions: Action[]; notes?: RunNote[]; run: Run; trace: TraceMessage[] } | null>(null);
+export const RunDetail = ({ onAsk, onBack, runId }: RunDetailProps) => {
+  const [data, setData] = useState<null | RunData>(null);
   const [showTrace, setShowTrace] = useState(false);
 
   useEffect(() => {
-    void api.run(runId).then((d) => setData(d as unknown as { actions: Action[]; notes?: RunNote[]; run: Run; trace: TraceMessage[] }));
+    void api.run(runId).then((d) => setData(d as unknown as RunData));
   }, [runId]);
 
   if (!data) return <div className={styles.page}>Loading…</div>;
@@ -100,6 +111,13 @@ export const RunDetail = ({ onBack, runId }: RunDetailProps) => {
             <pre className={styles.pre}>{m.content}</pre>
           </div>
         ))}
+
+      {data.followUp?.ok && (
+        <>
+          <AskBar onAsk={onAsk} placeholder="Ask about this run…" />
+          {data.followUp.note && <p className={styles.askNote}>{data.followUp.note}</p>}
+        </>
+      )}
     </div>
   );
 };

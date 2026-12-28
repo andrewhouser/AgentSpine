@@ -337,6 +337,12 @@ export interface Run {
   task: null | string;
 }
 
+/** Whether a finished run can be asked about, and what an answer would be missing (src/followup.ts). */
+export interface FollowUp {
+  note: null | string;
+  ok: boolean;
+}
+
 export interface Schedule {
   enabled: number;
   id: number;
@@ -1054,6 +1060,8 @@ export interface Turn {
 }
 
 export interface Thread {
+  /** The finished run this thread asks about, in the server's words. `available` is false once it has been cleared. */
+  aboutRun?: { available: boolean; id: number; text: string } | null;
   /** Open questions no turn here raised (the inbox's) — drawn after the last turn. */
   confirmations?: Confirmation[];
   conversation: Conversation;

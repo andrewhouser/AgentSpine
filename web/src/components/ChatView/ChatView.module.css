@@ -57,6 +57,14 @@
   font-weight: 600;
 }
 
+.noteLink {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  padding: 0;
+}
+
 .scroll {
   flex: 1;
   overflow-y: auto;

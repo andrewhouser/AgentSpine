@@ -139,6 +139,7 @@ import { agreement, clampDays, isWatched, setThumbsDown, wouldHave } from "./mod
 import { INBOX_MAX_BYTES, INBOX_WATCH_DIR } from "./config.ts";
 import { BASE, CLOUD_BASE_URL, LOCAL_BASE_URL, VISION_MAX_BYTES, VISION_MAX_IMAGES, VISION_MODEL } from "./config.ts";
 import * as store from "./memory/store.ts";
+import { aboutRun, followUpFor, startFollowUp } from "./followup.ts";
 import { planFromActions } from "./plan.ts";
 import { isDeliverable, listDeliverables } from "./deliverables.ts";
 import { projectWriteDir, writeFile, WRITE_EXTENSIONS } from "./tools/write-file.ts";
@@ -669,7 +670,7 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
       const run = store.getRun(id);
       if (!run) return sendJson(res, 404, { error: "no such run" });
       // `notes`: what happened along the way that is not a tool call (paused, compacted, budget; LP3 and LP5).
-      return sendJson(res, 200, { run, trace: store.getTrace(id), actions: store.listActions(id), notes: store.runNotes(id) });
+      return sendJson(res, 200, { run, trace: store.getTrace(id), actions: store.listActions(id), followUp: followUpFor(run), notes: store.runNotes(id) });
     }
 
     // /api/builds , /api/builds/:runId/diff — a view over the actions log, not a table of
@@ -689,6 +690,12 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
 
       if (m === "POST" && seg.length === 2) {
         const b = await readBody(req);
+        // {aboutRunId}: a thread that asks about a finished run (src/followup.ts). Not for a device, which may not
+        // read any run but its own; its field is ignored like the two below.
+        if (b.aboutRunId != null && !viaDevice) {
+          const made = startFollowUp(Number(b.aboutRunId));
+          return "error" in made ? sendJson(res, 409, made) : sendJson(res, 200, store.getConversation(made.id));
+        }
         // A device's thread is never inside a project: a project opens that project's sources to the run.
         const id = store.createConversation(viaDevice ? null : (b.title ?? null), viaDevice ? null : (b.projectId ?? null));
         if (viaDevice) deviceThreads.add(id);
@@ -784,9 +791,11 @@ const handle = async (req: http.IncomingMessage, res: Res, door: "device" | "mai
           task: r.task,
           };
         });
+        const conversation = store.getConversation(id);
         return sendJson(res, 200, {
+          aboutRun: aboutRun(conversation?.about_run),
           confirmations: open.filter((c) => !claimed.has(c.id)),
-          conversation: store.getConversation(id),
+          conversation,
           inbox: store.isInbox(id),
           turns,
         });

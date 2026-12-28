@@ -110,6 +110,8 @@ slider and contrast test are better practice.
 
 ### 1. Ask about a finished job
 
+*Built 2026-12-28: `src/followup.ts`, README "Asking about a finished job".*
+
 **Today.** Activity shows a scheduled run's result, tool calls and trace, and that is all. If a watcher says "two
 competitors changed their pricing", asking "which one moved more?" means starting a new conversation and
 explaining what you are looking at.

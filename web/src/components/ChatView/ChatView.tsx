@@ -23,6 +23,7 @@ interface ChatViewProps {
   /** Open questions in this thread, from the conversation list — a change means reload. */
   attention: number;
   conversationId: number;
+  onOpenRun: (id: number) => void;
   onTitleMayHaveChanged: () => void;
   /** The list says a reply here finished since it was last seen. Being on screen reads it. */
   unread: boolean;
@@ -70,7 +71,7 @@ const passFor = (attachments: Attachment[]): null | VisionPass => {
 const persistedKind = (turns: Thread["turns"], runId: number): null | string =>
   turns.find((t) => t.id === runId)?.kind ?? null;
 
-export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unread }: ChatViewProps) => {
+export const ChatView = ({ attention, conversationId, onOpenRun, onTitleMayHaveChanged, unread }: ChatViewProps) => {
   // AppShell keys this component on the conversation, so switching threads remounts it and
   // no state has to be reset by hand.
   const load = useCallback(() => api.thread(conversationId), [conversationId]);
@@ -307,6 +308,17 @@ export const ChatView = ({ attention, conversationId, onTitleMayHaveChanged, unr
           </svg>
         </button>
       </div>
+      {/* Which finished job this thread asks about; without it the first question reads as if from nowhere. */}
+      {thread?.aboutRun && (
+        <p className={styles.localNote} role="note">
+          {thread.aboutRun.text}{" "}
+          {thread.aboutRun.available && (
+            <button className={styles.noteLink} onClick={() => thread.aboutRun && onOpenRun(thread.aboutRun.id)} type="button">
+              Open the run
+            </button>
+          )}
+        </p>
+      )}
       {thread?.conversation.local_only === 1 && (
         <p className={styles.localNote} role="note">
           <strong>Local only.</strong> This thread has touched private material, so every reply runs on the local

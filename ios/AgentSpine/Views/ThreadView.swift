@@ -62,6 +62,7 @@ struct ThreadView: View {
                     if let cachedAt {
                         CachedNotice(savedAt: cachedAt) { Task { await load() } }
                     }
+                    if let about = thread?.aboutRun { AboutRunNotice(about: about) }
                     if thread?.conversation.isLocalOnly == true { LocalOnlyNotice() }
 
                     ForEach(ledgerTurns) { turn in

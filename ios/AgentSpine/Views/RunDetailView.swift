@@ -72,6 +72,7 @@ struct RunDetailView: View {
         }
         .navigationTitle("Run #\(runID)")
         .spineInlineTitle()
+        .modifier(FollowUpFoot(runID: runID, followUp: cachedAt == nil ? detail?.followUp : nil))
         .refreshable { await load() }
         .task { await load() }
     }

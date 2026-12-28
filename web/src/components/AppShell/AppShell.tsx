@@ -194,6 +194,14 @@ export const AppShell = () => {
     go({ conversationId: created.id, view: "chat" });
   };
 
+  /** The ask box under a finished run: the same, in a conversation that has the run's record. */
+  const askRun = async (runId: number, text: string): Promise<void> => {
+    const created = await api.createFollowUp(runId);
+    refresh();
+    await api.sendMessage(created.id, text);
+    go({ conversationId: created.id, view: "chat" });
+  };
+
   const newProject = async (name: string): Promise<void> => {
     const created = await api.createProject(name);
     reloadProjects();
@@ -274,12 +282,12 @@ export const AppShell = () => {
 
         {route.view === "activity" &&
           (route.runId !== null ? (
-            <ActivityView onSelectRun={(id) => go({ runId: id, view: "activity" })} runId={route.runId} />
+            <ActivityView onAskRun={askRun} onSelectRun={(id) => go({ runId: id, view: "activity" })} runId={route.runId} />
           ) : (
             <TabbedPlace
               subtitle="Every run, with the broker's decision on each tool call; coding runs with their diffs."
               tabs={[
-                { content: <ActivityView embedded onSelectRun={(id) => go({ runId: id, view: "activity" })} runId={null} />, id: "all", label: "All runs" },
+                { content: <ActivityView embedded onAskRun={askRun} onSelectRun={(id) => go({ runId: id, view: "activity" })} runId={null} />, id: "all", label: "All runs" },
                 { content: <BuildsView embedded />, id: "coding", label: "Coding runs" },
               ]}
               title="Activity"
@@ -355,6 +363,7 @@ export const AppShell = () => {
               attention={conversations.find((c) => c.id === route.conversationId)?.attention ?? 0}
               conversationId={route.conversationId}
               key={route.conversationId}
+              onOpenRun={(id) => go({ runId: id, view: "activity" })}
               onTitleMayHaveChanged={onTurnComplete}
               unread={(conversations.find((c) => c.id === route.conversationId)?.unread ?? 0) > 0}
             />

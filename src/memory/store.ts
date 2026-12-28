@@ -282,6 +282,9 @@ addColumn("conversations", "local_only", "INTEGER");
  */
 addColumn("conversations", "pin", "TEXT");
 addColumn("runs", "pin", "TEXT");
+// The finished run this thread was started to ask about (src/followup.ts). Null on every ordinary thread. It may
+// outlive the run, which retention can take first; readers then say the run is gone.
+addColumn("conversations", "about_run", "INTEGER");
 
 /** A pin as written down on a run or a thread. */
 export interface PinRecord {
@@ -333,6 +336,8 @@ const now = () => new Date().toISOString();
  * add one. A run with a null `conversation_id` is exactly what it always was.
  */
 export interface ConversationRow {
+  /** The finished run this thread asks about (src/followup.ts), or null. */
+  about_run?: null | number;
   archived: number;
   created: string;
   id: number;
@@ -422,6 +427,19 @@ export const createConversation = (title: string | null = null, projectId: numbe
   const r = db
     .prepare("INSERT INTO conversations (project_id, title, created, updated) VALUES (?,?,?,?)")
     .run(projectId, title, ts, ts);
+  return Number(r.lastInsertRowid);
+};
+
+/**
+ * A thread about one finished run (src/followup.ts). One insert, so there is no moment when the thread exists
+ * without what it inherits: the run's pin with its kinds and seal, and that it had read outside content.
+ */
+export const createFollowUp = (aboutRun: number, title: null | string): number => {
+  const ts = now();
+  const pin = runPin(aboutRun);
+  const r = db
+    .prepare("INSERT INTO conversations (title, created, updated, about_run, local_only, pin, read_outside) VALUES (?,?,?,?,?,?,?)")
+    .run(title, ts, ts, aboutRun, pin ? 1 : null, pin ? JSON.stringify(pin) : null, readOutsideFor(aboutRun) ? 1 : null);
   return Number(r.lastInsertRowid);
 };
 

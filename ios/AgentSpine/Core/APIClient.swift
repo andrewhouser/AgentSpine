@@ -285,6 +285,14 @@ final class APIClient {
         )
     }
 
+    /// A thread about one finished run (src/followup.ts). The server refuses a run that cannot be asked about.
+    func createFollowUp(aboutRun runID: Int) async throws -> Conversation {
+        try await send(
+            jsonRequest("/api/conversations", method: "POST", body: ["aboutRunId": runID]),
+            as: Conversation.self
+        )
+    }
+
     func rename(_ id: Int, to title: String) async throws {
         try await sendRaw(
             jsonRequest("/api/conversations/\(id)", method: "PATCH", body: ["title": title])

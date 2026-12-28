@@ -15,7 +15,7 @@ import styles from "./ActivityView.module.css";
  * watchers, and heartbeats never appear in a conversation, so this is where they surface —
  * with the same tool-call detail and the same broker decisions.
  */
-export const ActivityView = ({ embedded = false, onSelectRun, runId }: { embedded?: boolean; onSelectRun: (id: null | number) => void; runId: null | number }) => {
+export const ActivityView = ({ embedded = false, onAskRun, onSelectRun, runId }: { embedded?: boolean; onAskRun: (runId: number, text: string) => Promise<void>; onSelectRun: (id: null | number) => void; runId: null | number }) => {
   const [runs, setRuns] = useState<Run[]>([]);
   const [refusals, setRefusals] = useState<Refusal[]>([]);
 
@@ -28,7 +28,7 @@ export const ActivityView = ({ embedded = false, onSelectRun, runId }: { embedde
 
   // The selected run lives in the URL (/activity/12) rather than here, so a memory in Settings can
   // link straight to the run that wrote it, and the back button returns to where you were.
-  if (runId !== null) return <RunDetail onBack={() => onSelectRun(null)} runId={runId} />;
+  if (runId !== null) return <RunDetail onAsk={(text) => onAskRun(runId, text)} onBack={() => onSelectRun(null)} runId={runId} />;
 
   return (
     <div className={embedded ? undefined : styles.page}>

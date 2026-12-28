@@ -54,6 +54,23 @@ struct LocalOnlyNotice: View {
     }
 }
 
+/// Which finished job a follow-up thread asks about, at its top. Without it the first question reads as if from nowhere.
+struct AboutRunNotice: View {
+    let about: AboutRun
+
+    var body: some View {
+        Label(about.text, systemImage: "clock.arrow.circlepath")
+            .font(SpineFont.sans(Spine.TypeSize.footnote, relativeTo: .footnote))
+            .foregroundStyle(Spine.Palette.textDim)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Spine.Space.md)
+            .background(Spine.Palette.bgInset, in: RoundedRectangle(cornerRadius: Spine.Radius.md))
+            .overlay(RoundedRectangle(cornerRadius: Spine.Radius.md).strokeBorder(Spine.Palette.border, lineWidth: 0.5))
+            .padding(.horizontal)
+    }
+}
+
 /// This screen is the phone's saved copy, because the server cannot be reached. Always stated, with its age, so an old
 /// answer is never read as the current one.
 struct CachedNotice: View {
@@ -640,6 +657,8 @@ extension View {
 struct AskBar: View {
     let placeholder: String
     var projectID: Int?
+    /// The finished run the question is about, on the run screen.
+    var aboutRun: Int?
     var scopeLabel: String?
     /// The Voice switch (PLAN-open-work section 17, V4), for the screens that ask for it: Today, since
     /// 2026-11-29. Nil shows no switch, which is every other ask bar. The screen makes it, because the
@@ -755,7 +774,7 @@ struct AskBar: View {
         error = nil
         defer { busy = false }
         do {
-            let id = try await TodayStore.shared.ask(t, projectID: projectID)
+            let id = try await TodayStore.shared.ask(t, projectID: projectID, aboutRun: aboutRun)
             text = ""
             // Named before the thread is opened, so only this conversation takes the switch.
             if withVoice { VoiceChat.handOffVoice(to: id) }
@@ -772,6 +791,49 @@ struct AskBar: View {
 /// Schedules), and two destinations for one type would clash.
 struct AskedThread: Hashable, Identifiable {
     let id: Int
+}
+
+/// The thread a question about a run opened. Not `AskedThread`: Schedules pushes the run screen in a stack that already
+/// has a destination for that type.
+struct FollowUpThread: Hashable, Identifiable {
+    let id: Int
+}
+
+/// The ask box at the foot of a finished run (src/followup.ts), opening its thread in the same stack. Nothing is drawn
+/// for a run that cannot be asked about, or one read from the saved copy, which cannot send.
+struct FollowUpFoot: ViewModifier {
+    let runID: Int
+    let followUp: FollowUp?
+
+    @State private var asked: FollowUpThread?
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom) {
+                if let followUp, followUp.ok {
+                    VStack(alignment: .leading, spacing: 0) {
+                        AskBar(placeholder: "Ask about this run…", aboutRun: runID) { asked = FollowUpThread(id: $0) }
+                        if let note = followUp.note {
+                            Text(note)
+                                .font(SpineFont.sans(Spine.TypeSize.caption, relativeTo: .caption))
+                                .foregroundStyle(Spine.Palette.textDim)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, Spine.Space.md)
+                                .padding(.bottom, Spine.Space.sm)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Spine.Palette.bg)
+                }
+            }
+            .navigationDestination(item: $asked) { thread in
+                #if os(macOS)
+                MacThreadDetail(conversationID: thread.id)
+                #else
+                ThreadView(conversationID: thread.id)
+                #endif
+            }
+    }
 }
 
 /// The ask bar at the foot of a screen (section 15, R1), opening the thread it starts in that screen's own stack.
