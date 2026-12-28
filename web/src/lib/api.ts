@@ -575,10 +575,13 @@ export const api = {
   reindexProject: (id: number, force = false) =>
     post<{ result: IngestResult }>(`/api/projects/${id}/sources/reindex`, { force }),
 
+  reindexSource: (projectId: number, sourceId: number) =>
+    post<{ result: IngestResult }>(`/api/projects/${projectId}/sources/${sourceId}`, {}),
   rejectConfirmation: (id: number, reason: string) =>
     post<{ message: string; ok: boolean }>(`/api/confirmations/${id}/reject`, { reason }),
   rejectStyleProposal: (name: string) => request<{ name: string; removed: boolean }>(`/api/style-proposals/${encodeURIComponent(name)}`, { method: "DELETE" }),
   removeInstagram: (id: string) => post<{ ok: boolean }>(`/api/instagram/queue/${encodeURIComponent(id)}/remove`),
+
   removeProjectSource: (projectId: number, sourceId: number) =>
     request<{ ok: boolean }>(`/api/projects/${projectId}/sources/${sourceId}`, { method: "DELETE" }),
   renameBoard: (id: number, name: string) => patch<Board>(`/api/boards/${id}`, { name }),

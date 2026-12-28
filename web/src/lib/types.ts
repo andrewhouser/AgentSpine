@@ -406,9 +406,12 @@ export interface IngestResult {
 export interface ProjectSource {
   chunk_count: number;
   file_count: number;
+  /** Its state in words, checked against the disk by the server (src/projects/coverage.ts). Absent from an older server. */
+  health?: { text: string; tone: "bad" | "good" | "warn" };
   id: number;
   /** `path` for an indexed directory, `meeting` for a transcript. */
   kind: string;
+  /** The last pass that read it; a try that failed leaves this alone. */
   last_indexed: null | string;
   ref: string;
   status: null | string;
@@ -1025,6 +1028,16 @@ export interface RunUsage {
   unreported: number;
 }
 
+/** Whether the files behind an answer were current, and what was searched when nothing answered (src/projects/coverage.ts). */
+export interface AnswerCoverage {
+  /** The project whose documents page holds the sources, when there is one. */
+  projectId: null | number;
+  /** Sources a reindex might put right. */
+  refresh: { projectId: number; sourceId: number }[];
+  searched: string[];
+  warnings: string[];
+}
+
 export interface Turn {
   actions: Action[];
   /** Images the user sent with this turn. */
@@ -1035,6 +1048,7 @@ export interface Turn {
   confirmations: Confirmation[];
   /** What the assistant had in front of it for this turn (short labels). */
   contextUsed?: string[];
+  coverage?: AnswerCoverage | null;
   finished: null | string;
   id: number;
   /** "chat" for a message the user typed; "approval" for the turn their decision resumed. */

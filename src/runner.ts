@@ -595,7 +595,7 @@ export const startTask = (task: string, opts: RunOpts = {}): StartedTask => {
           'To file a task created earlier under it, call task_update with project "this".',
       );
     }
-    const projectKnowledge = project ? await knowledgeFor(project.id, task) : "";
+    const projectKnowledge = project ? await knowledgeFor(project.id, task, undefined, runId) : "";
     // Both are UNTRUSTED-tagged blocks bound for the same slot — project excerpts are file
     // content, the description is what a model saw in a picture — so they are simply
     // concatenated rather than one winning. See AgentOpts.knowledge.

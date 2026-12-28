@@ -590,6 +590,10 @@ private struct TurnBlock: View {
                 onDecided: onDecided
             )
 
+            if let coverage = turn.coverage, turn.summary?.isEmpty == false {
+                CoverageNoteView(coverage: coverage, onAskAgain: onRetry)
+            }
+
             // Where it ran (section 15, R10), from what the server recorded.
             let whereRan = PrivacyWords.turnWhere(cloud: turn.served?.cloud, via: turn.served?.via)
             let detour = PrivacyWords.turnDetour(reason: turn.served?.firstChoice?.reason)

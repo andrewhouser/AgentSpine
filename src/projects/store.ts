@@ -104,6 +104,44 @@ try {
   // already there
 }
 
+// What a pass over a source did, apart from the sentence in `status` (2026-12-28). Until then `last_indexed` was
+// written by a pass that failed too, and the counts were set to 0 while the old chunks went on answering, so a
+// folder that had vanished read as "indexed just now, 0 files" on the phone. `last_indexed` is now the last pass
+// that READ the source, `last_attempt` the last try, and `outcome` says how that try ended.
+// One transaction, because a database left with the columns and not the correction would never get it.
+if (!(rawDb.prepare("PRAGMA table_info(project_sources)").all() as { name: string }[]).some((c) => c.name === "outcome")) {
+  rawDb.exec(`
+    BEGIN;
+    ALTER TABLE project_sources ADD COLUMN outcome TEXT;
+    ALTER TABLE project_sources ADD COLUMN last_attempt TEXT;
+    ALTER TABLE project_sources ADD COLUMN detail TEXT;
+    UPDATE project_sources SET last_attempt = last_indexed, outcome = CASE
+      WHEN last_indexed IS NULL THEN NULL
+      WHEN status LIKE 'denied%' THEN 'denied'
+      WHEN status LIKE 'error%' THEN 'failed'
+      WHEN status LIKE '%skipped: %' THEN 'partial'
+      ELSE 'ok' END;
+    UPDATE project_sources SET last_indexed = NULL,
+      chunk_count = (SELECT COUNT(*) FROM chunks c WHERE c.source_id = project_sources.id),
+      file_count = (SELECT COUNT(DISTINCT c.path) FROM chunks c WHERE c.source_id = project_sources.id)
+      WHERE outcome IN ('denied', 'failed');
+    COMMIT;
+  `);
+}
+
+// The files a pass saw and has no text from: unreadable, a format with no converter, or empty. They have no chunks,
+// so without this the check for changed files (src/projects/coverage.ts) would call each one new, forever.
+rawDb.exec(`
+  CREATE TABLE IF NOT EXISTS source_skips (
+    source_id INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    stamp TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    failed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (source_id, path)
+  );
+`);
+
 const now = () => new Date().toISOString();
 
 export interface ProjectRow {
@@ -121,13 +159,31 @@ export interface ProjectRow {
   transcript_retention_days: null | number;
 }
 
+/** How the last try at a source ended. `partial`: it was read, and some of its files were not. */
+export type SourceOutcome = "denied" | "failed" | "ok" | "partial";
+
+/** What a pass noted beside its counts, as fields, so no screen has to read it back out of a sentence. */
+export interface SourceDetail {
+  /** The walk stopped at the file limit, so there are files it never saw. */
+  capped: boolean;
+  /** No embeddings endpoint answered: exact words are found, meaning is not. */
+  keywordOnly: boolean;
+  /** Folders inside the source that could not be opened. */
+  unreadableDirs: number;
+}
+
 export interface SourceRow {
   added: string;
   chunk_count: number;
+  /** JSON `SourceDetail`; null for a pass from before it was kept, and for a source that is not a path. */
+  detail: null | string;
   file_count: number;
   id: number;
   kind: string;
+  last_attempt: null | string;
+  /** The last pass that read the source. A failed try leaves it alone; null when that is not known. */
   last_indexed: null | string;
+  outcome: null | SourceOutcome;
   project_id: number;
   ref: string;
   status: null | string;
@@ -274,6 +330,7 @@ export const deleteProject = (id: number): void => {
   const was = rawDb.prepare("SELECT name FROM projects WHERE id = ?").get(id) as undefined | { name: string };
   if (was) logDataEvent("project_deleted", `project #${id}`, `${was.name}; its sources and indexed chunks were removed`);
   rawDb.prepare("DELETE FROM chunks WHERE project_id = ?").run(id);
+  rawDb.prepare("DELETE FROM source_skips WHERE source_id IN (SELECT id FROM project_sources WHERE project_id = ?)").run(id);
   rawDb.prepare("DELETE FROM project_sources WHERE project_id = ?").run(id);
   rawDb.prepare("DELETE FROM projects WHERE id = ?").run(id);
 };
@@ -305,20 +362,57 @@ export const listSources = (projectId: number): SourceRow[] =>
 export const getSource = (id: number): SourceRow | undefined =>
   rawDb.prepare("SELECT * FROM project_sources WHERE id = ?").get(id) as SourceRow | undefined;
 
+/** Record a pass that read the source. */
 export const setSourceStatus = (
   id: number,
   status: string,
-  counts?: { chunks: number; files: number },
+  counts: { chunks: number; files: number },
+  pass: { detail?: SourceDetail; outcome: "ok" | "partial" } = { outcome: "ok" },
 ): void => {
+  const at = now();
   rawDb
-    .prepare("UPDATE project_sources SET status=?, last_indexed=?, file_count=?, chunk_count=? WHERE id=?")
-    .run(status, now(), counts?.files ?? 0, counts?.chunks ?? 0, id);
+    .prepare("UPDATE project_sources SET status=?, last_indexed=?, last_attempt=?, outcome=?, detail=?, file_count=?, chunk_count=? WHERE id=?")
+    .run(status, at, at, pass.outcome, pass.detail ? JSON.stringify(pass.detail) : null, counts.files, counts.chunks, id);
+};
+
+/**
+ * Record a try that could not read the source at all. The time of the last good pass and the counts stay, because
+ * the chunks do: what is still being searched is the copy from then.
+ */
+export const setSourceFailure = (id: number, outcome: "denied" | "failed", status: string): void => {
+  rawDb.prepare("UPDATE project_sources SET status=?, last_attempt=?, outcome=? WHERE id=?").run(status, now(), outcome, id);
+};
+
+export const sourceDetail = (s: SourceRow): null | SourceDetail => {
+  try {
+    return s.detail ? (JSON.parse(s.detail) as SourceDetail) : null;
+  } catch {
+    return null;
+  }
+};
+
+export interface SourceSkip {
+  /** 1 when reading it went wrong; 0 when there is nothing to read (a format with no converter, an empty file). */
+  failed: number;
+  path: string;
+  reason: string;
+  stamp: string;
+}
+
+export const skipsForSource = (sourceId: number): SourceSkip[] =>
+  rawDb.prepare("SELECT path, stamp, reason, failed FROM source_skips WHERE source_id = ? ORDER BY path").all(sourceId) as unknown as SourceSkip[];
+
+export const replaceSkips = (sourceId: number, skips: SourceSkip[]): void => {
+  rawDb.prepare("DELETE FROM source_skips WHERE source_id = ?").run(sourceId);
+  const put = rawDb.prepare("INSERT OR REPLACE INTO source_skips (source_id, path, stamp, reason, failed) VALUES (?,?,?,?,?)");
+  for (const s of skips) put.run(sourceId, s.path, s.stamp, s.reason, s.failed);
 };
 
 export const removeSource = (id: number, audit = true): void => {
   const src = rawDb.prepare("SELECT ref, kind, project_id FROM project_sources WHERE id = ?").get(id) as undefined | { kind: string; project_id: number; ref: string };
   if (src && audit) logDataEvent("project_source_removed", `${src.kind} source ${src.ref}`, `from project #${src.project_id}; its indexed chunks were removed`);
   rawDb.prepare("DELETE FROM chunks WHERE source_id = ?").run(id);
+  rawDb.prepare("DELETE FROM source_skips WHERE source_id = ?").run(id);
   rawDb.prepare("DELETE FROM project_sources WHERE id = ?").run(id);
 };
 

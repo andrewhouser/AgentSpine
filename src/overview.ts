@@ -180,8 +180,8 @@ const projects = (): Overview["projects"] =>
   listProjects().map((p) => {
     const sources = listSources(p.id);
     return {
-      // A source that was denied or not found never indexed: its documents are invisible to recall.
-      badSources: sources.filter((s) => /^(error|denied)/.test(s.status ?? "")).map((s) => `${s.ref}: ${s.status}`),
+      // The last try at these could not read them: recall sees nothing from them, or an older copy.
+      badSources: sources.filter((s) => s.outcome === "failed" || s.outcome === "denied").map((s) => `${s.ref}: ${s.status}`),
       chunks: sources.reduce((n, s) => n + (s.chunk_count ?? 0), 0),
       id: p.id,
       name: p.name,

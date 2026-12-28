@@ -161,6 +161,22 @@ struct Attachment: Codable, Identifiable, Hashable {
     let name: String?
 }
 
+/// Whether the files behind an answer were current when it was given, and what was searched when
+/// nothing answered. The words are the server's (src/projects/coverage.ts), the same on every client.
+struct AnswerCoverage: Codable, Hashable {
+    struct Source: Codable, Hashable {
+        let projectId: Int
+        let sourceId: Int
+    }
+
+    /// The project whose documents hold the sources, when there is one.
+    let projectId: Int?
+    /// Sources a reindex might put right.
+    let refresh: [Source]
+    let searched: [String]
+    let warnings: [String]
+}
+
 /// One exchange: what was asked, what came back, and every tool call in between.
 struct Turn: Codable, Identifiable, Hashable {
     let actions: [Action]
@@ -181,6 +197,8 @@ struct Turn: Codable, Identifiable, Hashable {
     let served: ServedModel?
     /// What the assistant had in front of it for this turn; absent from older servers.
     let contextUsed: [String]?
+    /// Nil when there is nothing to say about it, and from older servers.
+    let coverage: AnswerCoverage?
     let starred: Bool?
     /// What a knowledge answer rested on, with its moments, and what was not found (section 15, R5).
     let sources: TurnSources?
@@ -394,18 +412,28 @@ struct RetentionRule: Codable, Hashable {
     let setting: String?
 }
 
+/// A source's state in words, checked against the disk by the server (src/projects/coverage.ts).
+struct SourceHealth: Codable, Hashable {
+    let text: String
+    /// "good", "warn" or "bad".
+    let tone: String
+}
+
 struct ProjectSource: Codable, Identifiable, Hashable {
     let chunkCount: Int
     let fileCount: Int
+    /// Absent from an older server, which sends only `status`.
+    let health: SourceHealth?
     let id: Int
     /// `path` for an indexed directory, `meeting` for a transcript.
     let kind: String
+    /// The last pass that read it; a try that failed leaves this alone.
     let lastIndexed: String?
     let ref: String
     let status: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, ref, status
+        case health, id, kind, ref, status
         case chunkCount = "chunk_count"
         case fileCount = "file_count"
         case lastIndexed = "last_indexed"

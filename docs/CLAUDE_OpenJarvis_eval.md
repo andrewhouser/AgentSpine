@@ -132,6 +132,8 @@ task, result and sources.
 
 ### 2. Show when an answer rests on old files
 
+**Built 2026-12-28** on web, iPhone and Mac (`src/projects/coverage.ts`). What follows is the case for it as it stood.
+
 **Today.** A project's folders are indexed when you add them and when you press reindex. Nothing else does it. That
 leads to two quiet problems, both reproduced on a temporary database at `441cd5c`:
 
