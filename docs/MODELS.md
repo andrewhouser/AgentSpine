@@ -660,7 +660,7 @@ Measured on this host, warm:
 | model | simple question | tool call | throughput | verdict |
 |---|---|---|---|---|
 | `Llama-3.2-3B-Instruct-4bit` | 0.60s | 1.0s | 39.1 tok/s | replaced as the fast tier 2026-12-10 by Qwen3-4B-Instruct-2507; still cached |
-| `Qwen3-Coder-30B-A3B-Instruct-4bit-DWQ` | 0.82s | 1.4s | 32.7 tok/s | superseded 2026-09-08 by the 35B; still cached |
+| `Qwen3-Coder-30B-A3B-Instruct-4bit-DWQ` | 0.82s | 1.4s | 32.7 tok/s | superseded 2026-09-08 by the 35B; deleted 2026-12-30 |
 | `Qwen2.5-Coder-14B-Instruct-8bit` | 1.35s | 6.6s | **5.6 tok/s** | ~~remove~~ — deleted **2026-09-12**; this doc wrongly claimed 2026-07-31, see below |
 | `Qwen3-4B-8bit` | 1.57s | 6.9s | 12.8 tok/s | ~~remove~~ — deleted 2026-07-31 |
 | `Qwen3.5-4B-8bit` | — | — | — | ~~broken~~ — deleted 2026-07-31 |
@@ -682,6 +682,10 @@ As of the 2026-09-12 snapshot the cache held exactly three models (the vision mo
 added after this and is not counted): `Llama-3.2-3B-Instruct-4bit` (1.7GB),
 `Qwen3-Coder-30B-A3B-Instruct-4bit-DWQ` (16GB, the one-line revert), and
 `Qwen3.6-35B-A3B-4bit-DWQ` (19GB, the `standard` tier) — 37GB total, verified 2026-09-12.
+
+**The 30B was deleted on 2026-12-30**, reclaiming 16GB, so going back to it is no longer a
+one-line revert: download it again first, then change `--model` in the 8080 plist and
+`LOCAL_MODEL` on the AgentSpine host.
 
 **`Qwen3.6-35B-A3B-4bit-DWQ` is the `standard` tier as of 2026-09-08.** The reasoning
 behaviour that made it look unusable — a `message.reasoning` field, 255 completion tokens to
