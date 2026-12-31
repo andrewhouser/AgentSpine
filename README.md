@@ -29,6 +29,7 @@ Neither gate is a prompt the model could be talked out of — both are code.
 
 ```bash
 npm install
+npm run browser:install           # the headless browser web pages are read with, kept apart from your own Chrome
 npm run setup                     # copies .env, policy.json, goals.md, profile.md and inbox-rules.md
                                   # from their *.example files and adds a DASHBOARD_TOKEN to .env.
                                   # If one model server is running on this machine (Ollama, LM Studio, MLX,
@@ -1791,7 +1792,11 @@ endpoint directly.
 
 ## Chrome control
 
-The `browser` tool drives real Chrome via `playwright-core` (no bundled-browser download).
+The `browser` tool drives Chrome via `playwright-core`. Headless runs use Playwright's own headless
+build, installed by `npm run browser:install` (and by `update.sh`), never your Google Chrome app: a
+headless copy of that app makes macOS send new windows and tabs to it, so Chrome looks stuck. If the
+build is missing, AgentSpine falls back to the installed Chrome and logs a warning. It closes after five
+minutes with no page open; a page the tool left open stays, because an approved click may still need it.
 `BROWSER_MODE` (in `.env`) decides how it gets a Chrome:
 
 - **`auto`** (default) — attach to a debugging Chrome at `CHROME_CDP_URL` if one is

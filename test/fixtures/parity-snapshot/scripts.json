@@ -27,6 +27,7 @@
   "prune": "node src/prune.ts",
   "timing": "node src/timing-report.ts",
   "browser:check": "node src/browser-check.ts",
+  "browser:install": "playwright-core install chromium-headless-shell",
   "web:dev": "vite",
   "web:build": "vite build",
   "web:preview": "vite preview",

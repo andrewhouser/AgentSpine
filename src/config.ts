@@ -160,7 +160,7 @@ export const CHROME_CDP_URL = env.CHROME_CDP_URL ?? "http://localhost:9222";
 //   "cdp"      — only attach to an already-running debugging Chrome
 //   "headless" — always launch our own headless Chrome (ephemeral, logged-out)
 export const BROWSER_MODE = (env.BROWSER_MODE ?? "auto") as "auto" | "cdp" | "headless";
-// Explicit Chrome/Chromium binary if channel auto-detection fails.
+// Explicit Chrome/Chromium binary, tried if Playwright's own headless build and the installed Chrome fail.
 export const CHROME_PATH = env.CHROME_PATH ?? "";
 // Web-search provider order. First that returns results wins; the rest are fallbacks.
 // Default is tavily-first: public search engines (DuckDuckGo, Google) serve a CAPTCHA to

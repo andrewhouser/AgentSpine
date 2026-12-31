@@ -246,6 +246,7 @@
   "test/runbook-words.test.mjs",
   "test/watch-list.test.mjs",
   "test/web-url-scheme.test.mjs",
+  "test/browser-own.test.mjs",
   "test/dashboard-auth.test.mjs",
   "test/device-door.test.mjs",
   "test/headsup-sequence.test.mjs",

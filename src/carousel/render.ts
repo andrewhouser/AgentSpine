@@ -10,9 +10,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "playwright-core";
-import type { Browser } from "playwright-core";
-import { CHROME_PATH } from "../config.ts";
+import { launchHeadless } from "../tools/browser.ts";
 import { SLIDE_HEIGHT, SLIDE_WIDTH } from "./plan.ts";
 import type { CarouselPlan, Slide } from "./plan.ts";
 
@@ -55,22 +53,6 @@ ${slide.lines.map((l) => `<div class="line ${l.tone}" style="font-size:${Math.ro
 <div class="foot"><span>${handle ? `@${esc(handle.replace(/^@+/, ""))}` : ""}</span><span>${at} / ${of}</span><span class="bar"></span></div>
 </div></body></html>`;
 
-const launch = async (): Promise<Browser> => {
-  try {
-    return await chromium.launch({ channel: "chrome", headless: true });
-  } catch {
-    /* no Chrome channel: try the paths */
-  }
-  for (const executablePath of [CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"].filter(Boolean)) {
-    try {
-      return await chromium.launch({ executablePath, headless: true });
-    } catch {
-      /* try the next */
-    }
-  }
-  throw new Error("could not launch headless Chrome. Set CHROME_PATH in .env.");
-};
-
 export interface Kit {
   dir: string;
   files: string[];
@@ -87,7 +69,7 @@ export const renderKit = async (plan: CarouselPlan, dir: string, handle = ""): P
   fs.mkdirSync(dir, { recursive: true });
 
   const files: string[] = [];
-  const browser = await launch();
+  const browser = await launchHeadless();
   try {
     const ctx = await browser.newContext({ deviceScaleFactor: 1, javaScriptEnabled: false, viewport: { height: SLIDE_HEIGHT, width: SLIDE_WIDTH } });
     const page = await ctx.newPage();

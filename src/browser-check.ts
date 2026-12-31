@@ -37,7 +37,7 @@ try {
     );
     console.error("  ...or set BROWSER_MODE=auto to fall back to headless.");
   } else {
-    console.error("  Could not launch headless Chrome. Install Google Chrome, or set CHROME_PATH in .env.");
+    console.error("  Could not launch headless Chrome. Run `npm run browser:install`, or set CHROME_PATH in .env.");
   }
   process.exit(1);
 }

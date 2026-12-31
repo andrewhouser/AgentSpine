@@ -36,7 +36,6 @@ export const COVERS = {
  */
 export const NOT_A_WAY = {
   "src/attachments.ts": "runs sips on this machine to shrink a picture",
-  "src/carousel/render.ts": "opens a headless Chrome on a page made from local files, to draw slides",
   "src/dashboard-address.ts": "works out whether an address is this dashboard; it only looks names up",
   "src/eval/injection-cli.ts": "starts a copy of itself for a test run a person asks for; its model calls go through src/llm.ts",
   "src/eval/injection.ts": "a test run a person starts; it wraps fetch to block and record connections",

@@ -1,10 +1,11 @@
 /**
- * Chrome control via playwright-core (no bundled browser download).
+ * Chrome control via playwright-core.
  *
  * How it gets a Chrome depends on BROWSER_MODE:
  *   - "headless" (or "auto" when no debugging Chrome is up): launches our OWN headless
  *     Chrome in a fresh, logged-out, ephemeral profile. This is the default — nothing
- *     to launch by hand.
+ *     to launch by hand. It is Playwright's separate headless build (`npm run browser:install`),
+ *     not the installed Google Chrome: see `launchHeadless`.
  *   - "cdp" (or "auto" when CHROME_CDP_URL is reachable): attaches to a Chrome you
  *     started with --remote-debugging-port, e.g. a dedicated visible profile:
  *       /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
@@ -34,11 +35,35 @@ let lastVia: "cdp" | "headless" | null = null;
 /** How the current browser was obtained: attached over CDP, or launched headless. */
 export const getConnectionVia = (): "cdp" | "headless" | null => lastVia;
 
+/** How long our headless browser stays up with no page open, so a run of searches reuses one. */
+const IDLE_CLOSE_MS = 5 * 60_000;
+let idleTimer: NodeJS.Timeout | null = null;
+
+/**
+ * Close our own headless browser once it has sat unused. Only when no page is open: an approved
+ * click or submit acts on the page as it was left, however long the approval took, so the shared
+ * page keeps its browser. One attached over CDP is the person's, and is never closed here.
+ */
+export const closeWhenIdle = (ms = IDLE_CLOSE_MS): void => {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+  if (lastVia !== "headless") return;
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    if (lastVia === "headless" && browser?.contexts().length === 0) void closeBrowser();
+  }, ms);
+  idleTimer.unref();
+};
+
 /** Close any open browser so a short-lived process (do/browser:check) can exit. */
 export const closeBrowser = async (): Promise<void> => {
-  if (browser && browser.isConnected()) await browser.close().catch(() => {});
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+  // Let go of it first, so a caller that arrives while it closes launches a new one.
+  const closing = browser;
   browser = null;
   lastVia = null;
+  if (closing?.isConnected()) await closing.close().catch(() => {});
 };
 
 const CHROME_CANDIDATES = [
@@ -48,8 +73,21 @@ const CHROME_CANDIDATES = [
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 ].filter(Boolean);
 
-/** Exported for the site audit (src/siteaudit/measure.ts), which only ever uses a fresh logged-out headless Chrome. */
+/**
+ * A fresh, logged-out headless browser. Exported for the site audit (src/siteaudit/measure.ts) and the
+ * carousel (src/carousel/render.ts), which only ever use one of their own.
+ *
+ * Playwright's own headless build comes first. Launching the installed Google Chrome headless registers
+ * it with macOS as the running Chrome, so opening Chrome or a new tab went to a copy with no window
+ * (2026-12-31). The installed browsers stay as a fallback, and say so.
+ */
 export const launchHeadless = async (): Promise<Browser> => {
+  try {
+    return await chromium.launch({ headless: true });
+  } catch (err) {
+    const why = err instanceof Error ? err.message.split("\n")[0] : String(err);
+    console.warn(`browser: Playwright's headless browser did not start (${why}). Using an installed one, which can stop Chrome opening on this Mac. Run: npm run browser:install`);
+  }
   try {
     return await chromium.launch({ channel: "chrome", headless: true });
   } catch {
@@ -62,12 +100,15 @@ export const launchHeadless = async (): Promise<Browser> => {
       /* try next */
     }
   }
-  throw new Error("could not launch headless Chrome — set CHROME_PATH in .env");
+  throw new Error("could not launch headless Chrome — run `npm run browser:install`, or set CHROME_PATH in .env");
 };
 
 /** Get a live browser per BROWSER_MODE, reconnecting/relaunching if needed. */
 export const getBrowser = async (): Promise<Browser> => {
-  if (browser && browser.isConnected()) return browser;
+  if (browser && browser.isConnected()) {
+    closeWhenIdle(); // in use again: start the wait over
+    return browser;
+  }
   if (BROWSER_MODE !== "headless") {
     try {
       browser = await chromium.connectOverCDP(CHROME_CDP_URL);
@@ -79,6 +120,7 @@ export const getBrowser = async (): Promise<Browser> => {
   }
   browser = await launchHeadless();
   lastVia = "headless";
+  closeWhenIdle();
   return browser;
 };
 
@@ -94,7 +136,7 @@ export const openScratchPage = async (): Promise<{ page: Page; close: () => Prom
   const b = await getBrowser();
   const ctx = await b.newContext();
   const page = await ctx.newPage();
-  return { page, close: async () => void ctx.close().catch(() => {}) };
+  return { page, close: async () => void ctx.close().catch(() => {}).then(() => closeWhenIdle()) };
 };
 
 type Action = "navigate" | "read" | "click" | "type" | "submit";

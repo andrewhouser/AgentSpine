@@ -12,6 +12,9 @@ git pull origin
 for f in policy.json goals.md; do [[ -f $f || ! -f $keep/$f ]] || { cp -p "$keep/$f" "$f"; echo "restored $f"; }; done
 echo "Installing dependencies..."
 npm install
+# Kept apart from Google Chrome, which macOS cannot open normally while a headless copy of it runs.
+# Each playwright-core version wants its own build. Already there: a no-op. A failure falls back to Chrome.
+npm run browser:install || echo "WARNING: could not install the headless browser; AgentSpine will use Google Chrome, which can stop Chrome opening normally."
 echo "Building web client..."
 npm run web:build
 # The Calendar/Reminders helper. The Info.plist is linked into the binary because macOS
